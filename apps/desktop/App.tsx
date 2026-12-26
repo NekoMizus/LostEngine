@@ -2,7 +2,7 @@ import { findRoute } from '../../packages/core/route.ts'
 import { buildCollisionIndex } from '../../packages/core/collision.ts'
 import { projectRoom } from '../../packages/core/room.ts'
 import type { Patch } from '../../packages/core/api.ts'
-import { SourceEditor } from '../../packages/editors/source.tsx'
+import { ScriptDialog, SourceEditor } from '../../packages/editors/source.tsx'
 import { CacheBrowser } from '../../packages/editors/cache.tsx'
 import { createRoot } from 'react-dom/client'
 import { lazy, Suspense, useState, useEffect, useMemo } from 'react'
@@ -106,6 +106,7 @@ function Modal() {
     dungeon: 'Generate Dungeon',
     biome: 'Generate Biome',
     source: 'Source editor',
+    script: 'New script',
     help: 'Viewport controls',
     build: result?.full ? 'Project build complete' : 'Map build complete',
     problems: 'Project diagnostics',
@@ -133,12 +134,17 @@ function Modal() {
           {panel === 'dungeon' && <DungeonEditor />}
           {panel === 'biome' && <BiomeEditor />}
         </Suspense>
+        {panel === 'script' && <ScriptDialog close={close} />}
         {panel === 'review' && review && (
           <>
             <div className="diff">
               {reviewFiles(review.patches).map((patch) => (
                 <div key={patch.file}>
-                  <code>{patch.file}</code>
+                  <code>
+                    {patch.create && 'New file · '}
+                    {patch.file}
+                  </code>
+                  {patch.create && !patch.after && <p>Empty file</p>}
                   {patch.allocations.map(({ id, symbol }) => (
                     <p key={id}>
                       Also append{' '}
@@ -165,7 +171,9 @@ function Modal() {
             </div>
             <footer>
               <button className="danger" onClick={discard}>
-                Discard changes
+                {review.patches.length > 1 && review.patches.some((p) => p.create)
+                  ? 'Discard all changes'
+                  : 'Discard changes'}
               </button>
               <button className="right" onClick={close}>
                 Cancel
@@ -638,8 +646,8 @@ function App() {
     return () => window.removeEventListener('keydown', keys)
   }, [])
   useEffect(() => {
-    window.studio.dirty(changed)
-  }, [changed])
+    window.studio.dirty(changed || !!s.sourceDirty)
+  }, [changed, s.sourceDirty])
   useEffect(() => {
     if (s.message) {
       const id = setTimeout(() => set({ message: '' }), 4500)

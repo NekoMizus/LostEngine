@@ -60,6 +60,7 @@ export type Panel =
   | 'build'
   | 'help'
   | 'source'
+  | 'script'
   | 'problems'
   | 'cache'
   | 'island'
@@ -126,7 +127,8 @@ type State = {
   undoStack: Frame[]
   redoStack: Frame[]
   panel: Panel
-  modalSource?: { file: string; line: number }
+  modalSource?: { file: string; line: number; initial?: string }
+  sourceDirty?: boolean
   review?: Review
   result?: BuildResult
   busy: string
@@ -461,7 +463,7 @@ export async function createSquare(reviewId: string) {
 async function loadProject(mode: 'default' | 'choose' | 'reload' | number, target?: string) {
   const project = await window.studio.open(mode)
   if (!project) {
-    if (target) throw Error('Project unavailable.')
+    if (target || mode === 'reload') throw Error('Project unavailable.')
     return
   }
   if (target && !project.maps.includes(target)) throw Error('Missing ' + target)
@@ -1229,33 +1231,42 @@ export function review(patch?: Patch) {
     before,
     after: s.region[name].source,
   }))
-  set({
-    panel: 'review',
-    review: patch ? { kind: 'source', patches: [patch] } : { kind: 'maps', patches: [...s.related, ...maps] },
-  })
+  const patches = [...s.related, ...maps]
+  if (patch) patches.push(patch)
+  set({ panel: 'review', review: { kind: patch ? 'source' : 'maps', patches } })
 }
 export async function save() {
   const { review, related } = get()
   if (!review) return
   const { patches } = review
-  let reload = false
+  const created = patches.find((p) => p.create)
   await task('Saving changes', async () => {
     await window.studio.save(patches)
-    reload = review.kind === 'source' || !!related.length
-    set({ drafts: {}, related: [], panel: null, review: undefined })
+    set({ drafts: {}, related: [], panel: null, review: undefined, modalSource: undefined })
+    if (review.kind === 'source' || related.length) {
+      try {
+        await loadProject('reload')
+        if (created) set({ assetCategory: 'files' })
+      } catch (e) {
+        report(e)
+        set({ error: 'Changes saved, but reload failed. Reload the project. ' + get().error })
+        return
+      }
+    }
     notice(
-      related.length
-        ? 'Saved island and supporting files'
-        : patches.length === 1
-          ? 'Saved ' + patches[0].file
-          : 'Saved ' + patches.length + ' squares',
+      created
+        ? 'Saved ' + created.file + (patches.length > 1 ? ' and related changes' : '')
+        : related.length
+          ? 'Saved island and supporting files'
+          : patches.length === 1
+            ? 'Saved ' + patches[0].file
+            : 'Saved ' + patches.length + ' squares',
     )
   })
-  if (reload) await open('reload')
 }
 export function discard() {
   const s = get()
-  if (s.review?.kind === 'maps') {
+  if (s.review && dirty(s)) {
     const region = { ...s.region }
     for (const [name, draft] of Object.entries(s.drafts)) region[name] = readMap(draft.before)
     const { x, z, level } = s.selection
@@ -1273,7 +1284,7 @@ export function discard() {
       selected: undefined,
     })
   }
-  set({ panel: null, review: undefined, error: '' })
+  set({ panel: null, review: undefined, modalSource: undefined, error: '' })
 }
 export function source(file: string, line = 1) {
   if (!ready()) return

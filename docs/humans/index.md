@@ -28,7 +28,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 **Change what things do**
 
 - [Edit or duplicate a definition](definitions.md)
-- [Change a spell or open a script](scripts-and-spells.md)
+- [Change a spell, create or edit a script](scripts-and-spells.md)
 - [Preview a model or animation](models-and-animations.md)
 
 **Test and get help**

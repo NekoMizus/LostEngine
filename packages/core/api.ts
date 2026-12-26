@@ -22,7 +22,19 @@ export type Project = {
 }
 export type Region = Record<string, Square>
 export type Match = { file: string; line: number; preview: string }
-export type Patch = { file: string; before: string; after: string; allocate?: { symbol: string; id: number } }
+export type ScriptOptions = { folder: string; filename: string } & (
+  { template: 'blank' } | { template: 'procedure'; name: string }
+)
+export type NewScript = { file: string; create: true; before: ''; after: string; allocate?: never }
+export type Patch =
+  | NewScript
+  | {
+      file: string
+      before: string
+      after: string
+      allocate?: { symbol: string; id: number }
+      create?: never
+    }
 export type SquareOptions = { x: number; z: number; preset: 'grass' | 'ocean'; label?: string }
 export type SquareReview = { reviewId: string; name: string; patches: Patch[] }
 export interface ContentProvider {
@@ -31,6 +43,8 @@ export interface ContentProvider {
   open(mode: 'default' | 'choose' | 'reload' | number): Promise<Project | null>
   region(name: string): Promise<Region>
   squares(names: string[]): Promise<Region>
+  scriptFolders(): Promise<string[]>
+  prepareScript(options: ScriptOptions): Promise<NewScript>
   source(file: string): Promise<string>
   save(patch: Patch | Patch[]): Promise<void>
   find(symbol: string): Promise<Match[]>

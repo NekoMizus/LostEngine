@@ -7,6 +7,8 @@ interface ContentProvider {
   open(mode: 'default' | 'choose' | 'reload' | number): Promise<Project | null>
   region(name: string): Promise<Region>
   squares(names: string[]): Promise<Region>
+  scriptFolders(): Promise<string[]>
+  prepareScript(options: ScriptOptions): Promise<NewScript>
   source(file: string): Promise<string>
   previewSquare(options: SquareOptions): Promise<SquareReview>
   createSquare(reviewId: string): Promise<string>
@@ -32,6 +34,7 @@ interface Desktop extends ContentProvider {
 | `region('m50_50')` | [Workspace](workspace.md) returns available 3×3 squares keyed by name. |
 | `squares(['m50_50'])` | Reads only requested project squares. Returns a Region keyed by unique name. Unknown names reject. |
 | `previewSquare / createSquare` | [Workspace creation](workspace.md#create-a-square) returns the complete review. Submit its ID once to write and receive the new name. |
+| `scriptFolders / prepareScript` | List existing folders and prepare a [new script](workspace.md#create-a-script) without writing. Submit the edited creation patch via `save`. |
 | `source / save / find` | Project-relative script paths. Map text via `region`, map saves via `Patch`. |
 | `build` | Square name → one. Empty string → all. `full` → reuse eligible previous output. `clean` → fresh. [BuildResult](packing.md) |
 | `listPrefabs / editPrefab` | [Prefab storage](#prefab-storage) scoped to the active project and revision. |

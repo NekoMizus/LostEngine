@@ -1763,3 +1763,34 @@ kbd {
 .removeSpawn {
   color: #ff918a;
 }
+
+.newScript {
+  border-style: dashed;
+  background: var(--tint);
+}
+.newScript,
+.newScript > svg {
+  color: var(--accent);
+}
+.scriptDialog,
+.scriptDialog label,
+.folderPicker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scriptDialog {
+  gap: 14px;
+  overflow: auto;
+  padding: 2px;
+}
+.scriptDialog code {
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+.scriptDialog [role='alert'] {
+  color: #ffa18f;
+}
+.scriptDialog footer {
+  padding-top: 0;
+}

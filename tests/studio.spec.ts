@@ -1628,3 +1628,128 @@ test('Edit one stacked spawn and save a ground item quantity', async ({}, info) 
     await close()
   }
 })
+
+test('Create RuneScript, recover a mixed review, compile and reopen by symbol', async ({}, info) => {
+  const { app, close, root, map, before, restart } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    await expect(page.locator('.identity')).toContainText('1278', { timeout: 15000 })
+    const folder = 'scripts/general/scripts'
+    const file = (stem: string) => path.join(root, folder, stem + '.rs2')
+    const dialog = page.getByRole('dialog')
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true }).click()
+    const newScript = async (name: string) => {
+      await page.getByLabel('Asset category').selectOption('files')
+      await page.getByRole('button', { name: 'New script' }).click()
+      await expect(dialog.getByLabel('Folder', { exact: true })).toHaveValue(folder)
+      await dialog.getByLabel('Filename').fill(name)
+    }
+    const source = dialog.getByLabel('Source', { exact: true })
+    await newScript('unused')
+    await dialog.getByLabel('Filter folders').fill('general/scripts/misc')
+    await dialog.getByLabel('Folder', { exact: true }).selectOption(folder + '/misc')
+    await expect(dialog).toContainText(folder + '/misc/unused.rs2')
+    await button('Cancel')
+    await newScript('unused')
+    await button('Start editing')
+    await expect(source).toHaveValue('')
+    expect(
+      await app.evaluate(({ BrowserWindow, dialog }) => {
+        const original = dialog.showMessageBoxSync
+        let prompted = false
+        try {
+          dialog.showMessageBoxSync = () => {
+            prompted = true
+            return 0
+          }
+          BrowserWindow.getAllWindows()[0].close()
+          return prompted
+        } finally {
+          dialog.showMessageBoxSync = original
+        }
+      }),
+    ).toBe(true)
+    await button('Review changes')
+    await expect(dialog).toContainText('Empty file')
+    await button('Discard changes')
+    expect(fs.existsSync(file('unused'))).toBe(false)
+    await newScript('empty_draft')
+    await button('Start editing')
+    await button('Review changes')
+    await button('Save file')
+    await expect(page.locator('.busy')).toHaveCount(0)
+    await page.getByPlaceholder('Search source files').fill('empty_draft')
+    await page.getByTitle(folder + '/empty_draft.rs2').click()
+    await expect(source).toBeFocused()
+    await source.fill('// blank\n')
+    await button('Review changes')
+    await button('Save file')
+    await expect(page.locator('.busy')).toHaveCount(0)
+    expect(fs.readFileSync(file('empty_draft'), 'utf8')).toBe('// blank\n')
+    await page.getByTitle('Rotate left').click()
+    await newScript('discard_batch')
+    await button('Start editing')
+    await button('Review changes')
+    await button('Discard all changes')
+    expect(fs.existsSync(file('discard_batch'))).toBe(false)
+    expect(fs.readFileSync(map, 'utf8')).toBe(before)
+    await expect(page.getByRole('group', { name: 'Unsaved squares' })).toHaveCount(0)
+    await page.getByLabel('Block movement').check()
+    await newScript('practice_file.rs2')
+    await dialog.getByLabel('Template').selectOption('procedure')
+    await expect(dialog.getByLabel('Procedure name')).toHaveValue('practice_file')
+    const symbol = 'lostengine_practice_proc'
+    await dialog.getByLabel('Procedure name').fill(symbol)
+    await page.screenshot({ path: info.outputPath('new-script.png') })
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await page.screenshot({ path: info.outputPath('compact-script.png') })
+    await button('Start editing')
+    const text = '[proc,' + symbol + ']\nreturn;\n'
+    await expect(source).toHaveValue(text)
+    await source.fill('// draft\n' + text)
+    await page.screenshot({ path: info.outputPath('source.png') })
+    await button('Review changes')
+    await expect(dialog).toContainText('maps/m50_50.jm2')
+    await expect(dialog).toContainText('New file · ' + folder + '/practice_file.rs2')
+    await expect(dialog).toContainText('+[proc,' + symbol + ']')
+    await page.screenshot({ path: info.outputPath('review.png') })
+    fs.writeFileSync(file('practice_file'), '// external\n', { flag: 'wx' })
+    await button('Save all changes')
+    await expect(page.getByRole('status')).toContainText('already exists')
+    expect(fs.readFileSync(map, 'utf8')).toBe(before)
+    await button('Cancel')
+    await expect(source).toHaveValue('// draft\n' + text)
+    await button('Change destination')
+    await dialog.getByLabel('Filename').fill('saved_file')
+    await button('Use destination')
+    await expect(source).toHaveValue('// draft\n' + text)
+    await button('Review changes')
+    await button('Save all changes')
+    await expect(page.locator('.busy')).toHaveCount(0)
+    expect(fs.readFileSync(map, 'utf8')).not.toBe(before)
+    expect(fs.readFileSync(file('practice_file'), 'utf8')).toBe('// external\n')
+    expect(fs.readFileSync(file('saved_file'), 'utf8')).toBe('// draft\n' + text)
+    if (fs.existsSync('dist/engine289.mjs')) {
+      await page.getByText('Build', { exact: true }).click()
+      await page.getByText('Compile project · 289').click()
+      await expect(dialog).toContainText('Verified 2136', { timeout: 40000 })
+      const output = await dialog.locator('.filepath').innerText()
+      expect(fs.readFileSync(path.join(output, 'data/pack/server/script.dat')).includes(symbol)).toBe(true)
+      await page.keyboard.press('Escape')
+    }
+    await page.getByPlaceholder('Search source files').fill(symbol)
+    await page.getByTitle(folder + '/saved_file.rs2').click()
+    await expect(source).toHaveValue('// draft\n' + text)
+    await source.fill('// edited\n' + text)
+    await button('Review changes')
+    await button('Save file')
+    await expect(page.locator('.busy')).toHaveCount(0)
+    const reopened = await restart()
+    await expect(reopened.locator('.identity')).toBeVisible({ timeout: 15000 })
+    expect(await reopened.evaluate((name) => window.studio.find(name), symbol)).toEqual([
+      { file: folder + '/saved_file.rs2', line: 2, preview: '[proc,' + symbol + ']' },
+    ])
+  } finally {
+    await close()
+  }
+})

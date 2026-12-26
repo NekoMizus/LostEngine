@@ -7,7 +7,7 @@ A revision is a version of the game data. Check the number beside **World** befo
 | Revision | What works |
 | --- | --- |
 | 289 | Edit maps and sources, pack maps, compile and play locally with the optional Engine setup |
-| 225, 244, 245.2, 254, 274 and 291 | Edit JM2 maps and pack them. Client playtests cover 289 only. |
+| 225, 244, 245.2, 254, 274 and 291 | Edit and pack JM2 maps. Create and edit RuneScript files. Full compilation and client playtests cover 289 only. |
 
 The original 289 example has 534 map squares. Historical checks compare terrain and scenery. Full compilation compares all four streams per square, or 2,136 streams for that example. Other listed revisions have been checked against available historical map checksums and model files.
 

@@ -37,6 +37,12 @@ parentPort!.on('message', ({ id, op, arg }) => {
       case 'editPrefab':
         value = prefabLibrary(workerData.prefabs, ws, op === 'editPrefab' ? arg : undefined)
         break
+      case 'scriptFolders':
+        value = ws.scriptFolders()
+        break
+      case 'prepareScript':
+        value = ws.prepareScript(arg)
+        break
       case 'source':
         value = ws.source(arg)
         break

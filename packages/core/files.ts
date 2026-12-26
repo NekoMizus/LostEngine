@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { scriptFilename } from './script.ts'
 import type { Patch } from './api.ts'
 
 export function filePath(root: string, relative: string) {
@@ -37,7 +38,7 @@ export function saveFile(root: string, file: string, before: string, after: stri
   )
 }
 
-export function withStagedFile(target: string, text: string, publish: (tmp: string) => void, mode?: number) {
+export function withStagedFile<T>(target: string, text: string, publish: (tmp: string) => T, mode?: number) {
   const tmp = target + '.' + randomUUID() + '.tmp'
   const fd = fs.openSync(tmp, 'wx', mode)
   try {
@@ -47,7 +48,7 @@ export function withStagedFile(target: string, text: string, publish: (tmp: stri
     } finally {
       fs.closeSync(fd)
     }
-    publish(tmp)
+    return publish(tmp)
   } finally {
     // After publication, a cleanup failure must not turn success into a retry.
     try {
@@ -58,19 +59,78 @@ export function withStagedFile(target: string, text: string, publish: (tmp: stri
   }
 }
 
+function validFolderName(name: string) {
+  return name.length > 0 && !/[\\:\0]|[. ]$/.test(name)
+}
+
+function scriptFolder(root: string, folder: string) {
+  const parts = folder.split('/')
+  if (parts[0] !== 'scripts' || !parts.every(validFolderName))
+    throw Error('Choose an existing folder under scripts.')
+  const dir = path.join(root, ...parts)
+  if (fs.realpathSync(dir) !== dir || !fs.statSync(dir).isDirectory())
+    throw Error('Choose a folder without links.')
+  return dir
+}
+
+export function scriptFolders(root: string, folder = 'scripts'): string[] {
+  const dir = scriptFolder(root, folder)
+  return [
+    folder,
+    ...fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && validFolderName(e.name))
+      .flatMap((e) => scriptFolders(root, folder + '/' + e.name)),
+  ]
+}
+
+export function scriptTarget(root: string, file: string) {
+  const split = file.lastIndexOf('/')
+  const name = file.slice(split + 1)
+  if (split < 0 || scriptFilename(name) !== name) throw Error('Expected a .rs2 file under scripts.')
+  const dir = scriptFolder(root, file.slice(0, split))
+  if (fs.readdirSync(dir).some((entry) => entry.toLowerCase() === name.toLowerCase()))
+    throw Error(file + ' already exists. Choose another filename.')
+  return path.join(dir, name)
+}
+
+function createScript(root: string, file: string, after: string) {
+  const target = scriptTarget(root, file)
+  const staged = withStagedFile(target, after, (tmp) => {
+    const identity = fs.lstatSync(tmp, { bigint: true })
+    fs.linkSync(tmp, scriptTarget(root, file))
+    return identity
+  })
+  // A replacement may have identical text. Only remove the file we published.
+  return () => {
+    const current = fs.lstatSync(filePath(root, file), { bigint: true })
+    if (
+      current.dev !== staged.dev ||
+      current.ino !== staged.ino ||
+      current.birthtimeNs !== staged.birthtimeNs ||
+      readText(root, file) !== after
+    )
+      throw Error('Created file changed.')
+    fs.unlinkSync(target)
+  }
+}
+
 export function saveBatch(root: string, patches: Iterable<Patch>, publish?: () => void) {
-  const written: Patch[] = []
+  const written: { file: string; rollback: () => void }[] = []
   try {
     for (const p of patches) {
-      saveFile(root, p.file, p.before, p.after)
-      written.push(p)
+      if (p.create) written.push({ file: p.file, rollback: createScript(root, p.file, p.after) })
+      else {
+        saveFile(root, p.file, p.before, p.after)
+        written.push({ file: p.file, rollback: () => saveFile(root, p.file, p.after, p.before) })
+      }
     }
     publish?.()
   } catch (e) {
     const failed: string[] = []
     for (const p of written.reverse()) {
       try {
-        saveFile(root, p.file, p.after, p.before)
+        p.rollback()
       } catch {
         failed.push(p.file)
       }

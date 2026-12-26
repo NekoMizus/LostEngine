@@ -14,7 +14,7 @@ build(name: string, output: string): BuildResult
 
 type Region = Record<string, Square>
 type Match = { file: string; line: number; preview: string }
-type Patch = { file: string; before: string; after: string; allocate?: { symbol: string; id: number } }
+type Patch = NewScript | { file: string; before: string; after: string; allocate?: { symbol: string; id: number }; create?: never }
 ```
 
 `squares(names)` parses only the listed project squares once per unique name. Unknown names reject. `region(name)` uses it for the initial 3×3 window.
@@ -37,10 +37,24 @@ createSquare(reviewId: string): string
 ```
 
 - Preview validates square indices against `mapCodec(revision).maxSquare` (255), checks the index and disk, resolves current floors, parses and encodes the [JM2](content-formats.md). No writes. The first patch describes the new file with empty `before`. Remaining patches describe appends.
-- Only the latest review in this workspace is valid. Commit consumes its ID, regenerates and compares the batch, stages the JM2, saves supporting files and publishes the map by exclusive hard link. On failure restore matching writes in reverse order. Never pass creation patches to `save`.
+- Only the latest review in this workspace is valid. Commit consumes its ID, regenerates and compares the batch, stages the JM2, saves supporting files and publishes the map by exclusive hard link. On failure restore matching writes in reverse order. Never pass square creation patches to `save`.
 - For an unused location, call `const review = ws.previewSquare({ x: 36, z: 47, preset: 'ocean' })` and display `review.patches`. After confirmation, `ws.createSquare(review.reviewId)` returns `m36_47`. The editor reloads and focuses the plane-0 center.
 
-## Writes
+## Create a script
+
+```ts
+type ScriptOptions = { folder: string; filename: string } &
+  ({ template: 'blank' } | { template: 'procedure'; name: string })
+type NewScript = { file: string; create: true; before: ''; after: string; allocate?: never }
+scriptFolders(): string[]
+prepareScript(options: ScriptOptions): NewScript
+```
+
+- `scriptFolders()` lists `scripts` and existing unlinked subfolders, including empty ones. Pass a separate filename with 1–210 ASCII letters, digits, underscores or hyphens and optional lowercase `.rs2`. Reject device names, links, traversal and occupied names ignoring case.
+- `ws.prepareScript({folder:'scripts', filename:'sample', template:'procedure', name:'sample_proc'})` returns a draft with `[proc,sample_proc]` and `return;` on separate LF-terminated lines. Names match `^[A-Za-z_]\w*$`. Blank gives empty text. No disk or index changes.
+- Review the final `after`, then pass the patch to `save` alone or in a batch. Allow one creation per path, UTF-8 ≤16 MiB. Recheck the destination before exclusive hard-link publication. Rollback removes only matching file identities and text. Success updates sorted `files` and the SQLite index. Later edits use ordinary update patches.
+
+## Update existing files
 
 1. Read `before` via `source(file)` or `region(name)[name].source`. Preserve exact text.
 2. `file` ∈ `project.files`, `maps/labels.txt` or `maps/<known square>.jm2`. Map save parses `after` with current pack IDs. [Allocation](definitions.md) for scripts only.

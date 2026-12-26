@@ -9,8 +9,18 @@ import { origin, squareName } from '../formats/map.ts'
 import { mapCodec } from '../revisions/index.ts'
 import { sourceDefinitions, type Catalog } from '../formats/definitions.ts'
 import { idMap, mapIds, mapNames, MapBuild } from '../packer/build.ts'
-import { filePath, walk, readText, saveBatch } from './files.ts'
-import type { Project, Patch, Region, Match, SquareOptions, SquareReview } from './api.ts'
+import { filePath, walk, readText, saveBatch, scriptFolders, scriptTarget } from './files.ts'
+import { scriptFilename, scriptTemplate } from './script.ts'
+import type {
+  ScriptOptions,
+  NewScript,
+  Project,
+  Patch,
+  Region,
+  Match,
+  SquareOptions,
+  SquareReview,
+} from './api.ts'
 
 export class Workspace {
   root: string
@@ -139,6 +149,20 @@ export class Workspace {
     }
     return region
   }
+  scriptFolders() {
+    return scriptFolders(this.root).sort()
+  }
+  private checkScript(file: string) {
+    if (this.files.some((f) => f.toLowerCase() === file.toLowerCase()))
+      throw Error(file + ' already exists in this project.')
+    scriptTarget(this.root, file)
+  }
+  prepareScript(options: ScriptOptions): NewScript {
+    if (typeof options.folder !== 'string') throw Error('Choose a script folder.')
+    const file = options.folder + '/' + scriptFilename(options.filename)
+    this.checkScript(file)
+    return { file, create: true, before: '', after: scriptTemplate(options) }
+  }
   source(file: string) {
     if (file !== 'maps/labels.txt' && !this.files.includes(file)) throw Error('Unknown project source')
     return readText(this.root, file)
@@ -172,7 +196,8 @@ export class Workspace {
         throw Error(file + ' changed outside LostEngine. Reopen the project before saving.')
       staged.set(file, { file, before: prev?.before ?? before, after })
     }
-    for (const { file, before, after, allocate } of patches) {
+    const created = new Set<string>()
+    for (const { file, before, after, allocate, create } of patches) {
       if (
         typeof before !== 'string' ||
         typeof after !== 'string' ||
@@ -180,6 +205,22 @@ export class Workspace {
         after.includes('\0')
       )
         throw Error('Invalid source text')
+      if (create !== undefined) {
+        if (
+          create !== true ||
+          typeof file !== 'string' ||
+          before !== '' ||
+          allocate !== undefined ||
+          created.has(file.toLowerCase()) ||
+          Buffer.byteLength(after) > 16 * 1024 * 1024 ||
+          Buffer.from(after).toString() !== after
+        )
+          throw Error('Invalid script creation')
+        this.checkScript(file)
+        created.add(file.toLowerCase())
+        staged.set(file, { create, file, before, after })
+        continue
+      }
       if (this.files.includes(file)) {
         if (allocate) {
           const kind = file.split('.').at(-1)!
@@ -209,11 +250,24 @@ export class Workspace {
     for (const { file, after } of staged.values()) {
       if (file.endsWith('.jm2') && file.startsWith('maps/')) mapCodec(this.revision).parse(after, ids)
     }
-    saveBatch(this.root, staged.values())
+    const sources = [...staged.values()].filter((p) => p.create || this.files.includes(p.file))
+    saveBatch(this.root, staged.values(), () => {
+      if (!sources.length) return
+      this.index.exec('BEGIN')
+      try {
+        const upsert = this.index.prepare('INSERT OR REPLACE INTO sources VALUES (?,?)')
+        for (const { file, after } of sources) upsert.run(file, after)
+        this.index.exec('COMMIT')
+      } catch (e) {
+        this.index.exec('ROLLBACK')
+        throw e
+      }
+    })
     this.ids = ids
-    for (const { file, after } of staged.values())
-      if (this.files.includes(file))
-        this.index.prepare('UPDATE sources SET body=? WHERE file=?').run(after, file)
+    if (created.size) {
+      for (const patch of sources) if (patch.create) this.files.push(patch.file)
+      this.files.sort()
+    }
   }
   find(symbol: string) {
     if (!symbol || symbol.length > 128) return []

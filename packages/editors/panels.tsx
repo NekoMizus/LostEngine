@@ -314,13 +314,33 @@ export function Browser() {
     const scores = new Map(featured.map((id, i) => [id, i]))
     return [...list].sort((a, b) => (scores.get(a.id) ?? 100) - (scores.get(b.id) ?? 100))
   }, [project, kind])
-  const filtered = useMemo(
-    () =>
-      defs.filter(
-        (d) => !q || (d.name + ' ' + d.symbol).toLowerCase().includes(q.toLowerCase()) || String(d.id) === q,
-      ),
-    [defs, q],
-  )
+  const [matches, found] = useState<Match[]>([])
+  useEffect(() => {
+    found([])
+    if (kind !== 'files' || !q) return
+    let live = true
+    const timer = setTimeout(() => {
+      window.studio
+        .find(q)
+        .then((hits) => {
+          if (live) found(hits)
+        })
+        .catch(report)
+    }, 180)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [q, kind, project])
+  const filtered = useMemo(() => {
+    const paths = defs.filter(
+      (d) => !q || (d.name + ' ' + d.symbol).toLowerCase().includes(q.toLowerCase()) || String(d.id) === q,
+    )
+    if (kind !== 'files' || !matches.length) return paths
+    const lines = new Map(matches.map((m) => [m.file, m.line] as const).reverse())
+    const hits = defs.filter((d) => lines.has(d.file) && !paths.includes(d))
+    return [...paths, ...hits].map((d) => ({ ...d, line: lines.get(d.file) ?? d.line }))
+  }, [defs, q, kind, matches])
   useEffect(() => {
     move(0)
     scroll.current?.scrollTo(0, 0)
@@ -402,6 +422,12 @@ export function Browser() {
         <Prefabs query={prefabQuery} search={searchPrefabs} />
       ) : tab === 'Assets' ? (
         <div className="assetScroll" ref={scroll}>
+          {kind === 'files' && (
+            <button className="asset newScript" onClick={() => set({ panel: 'script', error: '' })}>
+              <Plus />
+              New script
+            </button>
+          )}
           {filtered.slice(offset, offset + size).map((d) => {
             const graphical = ['texture', 'model', 'loc', 'npc', 'obj', 'flo', 'spotanim'].includes(kind)
             return (
@@ -409,7 +435,7 @@ export function Browser() {
                 className={'asset ' + (d === focus ? 'active' : '')}
                 title={d.symbol + (d.id >= 0 ? ' • ' + d.id : '')}
                 key={d.file + d.line}
-                onClick={() => (kind === 'files' ? source(d.file) : choose(d))}
+                onClick={() => (kind === 'files' ? source(d.file, d.line) : choose(d))}
               >
                 {graphical ? <Preview def={d} /> : kind === 'spell' ? <Sparkles /> : <FileCode2 />}
                 <span className="ellipsis">{label(d)}</span>
