@@ -45,7 +45,9 @@ import {
   local,
   selected,
   rotate,
-  edit,
+  previewSpawn,
+  previewPlacement,
+  placeSpawn,
   report,
   notice,
 } from '../core/store.ts'
@@ -115,8 +117,13 @@ function preview(
   drag?: BrushCell[],
   start?: Point,
 ) {
+  const { tool, collisionMode, routeOptions, spawnDraft } = get()
+  if (spawnDraft) {
+    const { point, asset, error, names } = previewSpawn(spawnDraft)
+    stream.preview(names)
+    return view.hover(point ? [point] : [], [], !!error, asset, 0x65cfff)
+  }
   stream.preview([])
-  const { tool, collisionMode, routeOptions } = get()
   if (tool === 'Collision' && collisionMode === 'Route') {
     const points: Point[] = []
     if (p)
@@ -126,9 +133,10 @@ function preview(
   }
   if (!p) return view.hover([])
   const s = get()
-  const outside = squareName(p.x, p.z) !== s.map
   if (s.tool === 'Place' && (s.brush?.kind === 'npc' || s.brush?.kind === 'obj')) {
-    view.hover([p], [], outside, s.brush)
+    const { error, names } = previewPlacement(p, s.brush, s)
+    stream.preview(names)
+    view.hover([p], [], !!error, s.brush)
     return
   }
   let points: BrushCell[] = []
@@ -255,9 +263,7 @@ export function interact(view: Viewport, x: number, y: number, alt: boolean, shi
     commitBrush(view, [hit])
   else if (['npc', 'obj'].includes(brush.kind) && action === 'Place') {
     if (name !== s.map) return report('Select this neighboring square before editing it.')
-    const at = local(hit)
-    const npc = brush.kind === 'npc'
-    edit({ kind: 'spawn', at, type: npc ? 'NPC' : 'OBJ', id: brush.id, count: 1 }, hit)
+    placeSpawn(hit, brush)
   } else notice('Choose a compatible asset from the browser.')
 }
 function AreaOptions({ area, warning }: { area?: Area; warning: string }) {
@@ -362,6 +368,7 @@ export function World({
     route,
     direction,
     channel,
+    spawnDraft,
     collisionPreview,
     routeOptions,
     sculptMode,
@@ -484,6 +491,7 @@ export function World({
     collisionMode,
     direction,
     channel,
+    spawnDraft,
     collisionPreview,
     routeOptions,
     sculptMode,
@@ -641,7 +649,7 @@ export function World({
           hover.current = null
           drag.current = null
           down.current = null
-          if (!outlining && !inspecting) view.current?.hover([])
+          if (!outlining && !inspecting && !spawnDraft) view.current?.hover([])
         }}
         onPointerDown={(e) => {
           down.current = { x: e.clientX, y: e.clientY, button: e.button, id: e.pointerId }
@@ -694,7 +702,7 @@ export function World({
             const rect = e.currentTarget.getBoundingClientRect()
             hover.current = null
             if (outlining) setAreaHover(null)
-            else if (!inspecting) view.current!.hover([])
+            else if (!inspecting && !spawnDraft) view.current!.hover([])
             showMenu(menuAt(hit, assets, e.clientX - rect.left, e.clientY - rect.top))
           } else if (!e.button && routing && !e.altKey) {
             if (busy || panel || pending) return
@@ -725,7 +733,7 @@ export function World({
             interact(view.current!, e.clientX, e.clientY, e.altKey, e.shiftKey)
         }}
         onPointerLeave={() => {
-          if (get().pending || drag.current || inspecting) return
+          if (get().pending || drag.current || inspecting || spawnDraft) return
           if (outlining) return setAreaHover(null)
           hover.current = null
           preview(view.current!, loader.current, null)
@@ -760,7 +768,7 @@ export function World({
             if (last && last.x === pt.x && last.z === pt.z && last.level === pt.level) return
             if (cursor.current) cursor.current.textContent = pt.x + ', ' + pt.z
             hover.current = pt
-            preview(v, loader.current, pt)
+            if (!spawnDraft) preview(v, loader.current, pt)
           } else {
             if (!hover.current) return
             hover.current = null

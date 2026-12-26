@@ -50,6 +50,14 @@ discard(): void
 - `copyGroup()` → `pasteTool()` → repeated click. Move/Paste/Place scenery rotate preview via `angle`.
 - `stroke(points,from,to,size,shape?,falloff?)` interpolates into a Map keyed by world level, X and Z. Defaults to Square, no falloff. Only [Sculpt](islands.md#sculpt-terrain) uses optional shapes, weights and sizes above 5. Cancel pending strokes when mode, shape, falloff or strength changes. Commit on release. Floor writes `id+1` to `o` when `overlay=yes` else `u`. Sample prefers `o || u`. NPC/OBJ single click.
 
+## Individual spawns
+
+`packages/core/spawns.ts` · [Walkthrough](../humans/objects-and-spawns.md#edit-one-spawn) · [JM2 rows](maps.md)
+
+- `inspectSpawn({ map, square, row })` takes a current active-square snapshot and one of its `spawns` rows. Keep `selection.line` for scenery. `spawnDraft.fields` holds world X/Z, level, ID and count. Selection and preview leave history and map text untouched.
+- `previewSpawn(draft)` projects a world point, local destination, asset, neighboring map names and validation error. Pin bank dependencies through the viewport stream. `applySpawn(draft)` requires the live draft and rechecks it before committing a single row in one frame. `removeSpawn(target)` checks the snapshot and removes the original row. Navigation, tool changes, hiding the layer or replacing the square clears the draft.
+- Stay inside the active square on plane 0–3. Resolve the same asset kind, including pending island NPCs. Allow up to 255 rows per type per tile. Quantities are 1–255, preserving an existing zero. `placeSpawn(point, brush)` starts items at 1. New fishing destinations require the water overlay and a cardinal non-water bank with movement bit clear on the same plane.
+
 ## Directional collision
 
 `packages/core/collision.ts` · Static revision 289 rules. No Engine dependency.

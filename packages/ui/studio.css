@@ -1744,3 +1744,22 @@ kbd {
 .routePoint.end::before {
   border-color: #ffd354;
 }
+.spawnFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.spawnFields .search,
+.spawnFields .field {
+  margin: 0;
+}
+.spawnFields .numeric {
+  min-width: 0;
+}
+.spawnFields .pair button {
+  flex: 1;
+}
+.spawnFields [role='alert'],
+.removeSpawn {
+  color: #ff918a;
+}

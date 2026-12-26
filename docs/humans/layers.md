@@ -24,7 +24,7 @@ Right-click without dragging. The menu shows the coordinates and plane, then lis
 2. Choose **Tree** (ID 1278), then **Rotate right**. Only the tree turns. The grass and any other selected objects stay put. Press **Ctrl+Z** to undo.
 3. Try **Terrain** to inspect the tile or sample its underlay or overlay. For scenery, **Copy** copies one placement. Right-click a destination and choose **Paste here**. Use [group controls](map-editing.md) for multiple placements.
 
-The row number distinguishes identical scenery. For a visible spawn, choose **Inspect definition**, sample it for placement or use **Remove spawn** to remove one entry from the draft. Select a neighboring square to use its right-click editing actions or place spawns there. The floor, collision and scenery brushes work across boundaries directly.
+The row number distinguishes identical scenery and spawns. For a visible spawn, choose **Select and inspect** to [edit one entry](objects-and-spawns.md#edit-one-spawn). **Inspect definition** shows its shared asset. You can also sample the asset for placement or use **Remove spawn** to delete that row. Select a neighboring square to use its right-click editing actions or place spawns there. The floor, collision and scenery brushes work across boundaries directly.
 
 Use **↑** and **↓** to move, **→** to open actions, **←** to go back and **Enter** to choose. Press **Esc** or click outside to dismiss the menu without changing tools.
 

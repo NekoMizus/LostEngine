@@ -1,3 +1,4 @@
+import { projectSpawn, spawnPoint, type SpawnDraft, type SpawnTarget } from './spawns.ts'
 import { routeMaps, type Route, type RouteOptions } from './route.ts'
 import {
   collisionTile,
@@ -114,6 +115,7 @@ type State = {
   sampledShape?: number
   clipboard: Placement[]
   areaLayers: AreaLayers
+  spawnDraft?: SpawnDraft
   room?: RoomDraft
   rectangle?: Area
   areaClipboard?: AreaStamp
@@ -190,6 +192,18 @@ useStudio.subscribe((s, prev) => {
     set({ route: undefined })
   if (s.showFailure && (s.route !== prev.route || s.routeOptions !== prev.routeOptions))
     set({ showFailure: false })
+  const draft = s.spawnDraft
+  if (
+    draft &&
+    (s.tool !== 'Select' ||
+      s.selected ||
+      !s.layers.has(draft.row.type === 'NPC' ? 'NPC spawns' : 'Ground items') ||
+      s.map !== draft.map ||
+      s.region[draft.map] !== draft.square ||
+      s.project !== prev.project ||
+      (draft === prev.spawnDraft && s.selection !== prev.selection))
+  )
+    set({ spawnDraft: undefined })
   const preview = s.collisionPreview
   if (
     preview &&
@@ -770,6 +784,87 @@ export function pendingName(id: number) {
   const symbol = get().related.find((p) => p.allocate?.id === id)?.allocate?.symbol
   if (symbol) return symbol === symbols.ferry ? 'Island Ferryman' : 'Fishing spot'
 }
+function liveSpawn(s: State, target: SpawnTarget) {
+  return (
+    target.map === s.map && s.region[s.map] === target.square && target.square.spawns.includes(target.row)
+  )
+}
+
+export function inspectSpawn(target: SpawnTarget) {
+  const s = get()
+  if (s.busy || s.panel || s.pending || !liveSpawn(s, target)) return
+  const selection = spawnPoint(target)
+  const { id, count, type } = target.row
+  set({
+    selection,
+    tool: 'Select',
+    selected: undefined,
+    error: '',
+    layers: showLayer(type === 'NPC' ? 'NPC spawns' : 'Ground items'),
+    spawnDraft: { ...target, fields: { ...selection, id, count } },
+  })
+}
+
+export function previewSpawn(draft: SpawnDraft, s = get()) {
+  const { map, row, fields } = draft
+  return projectSpawn(s.project!, s.region, map, row.type, fields, pendingName(fields.id), row)
+}
+
+export function applySpawn(draft: SpawnDraft) {
+  editBatch([], (s, batch) => {
+    if (s.spawnDraft !== draft || !liveSpawn(s, draft)) throw Error('Select the spawn again.')
+    const { error, changed, point, at } = previewSpawn(draft, s)
+    if (error || !point) throw Error(error)
+    const {
+      map,
+      row,
+      fields: { id, count },
+    } = draft
+    if (changed)
+      batch.set(map, { point, changes: [{ kind: 'spawn', type: row.type, before: row, at, id, count }] })
+    return () => point
+  })
+}
+
+export function removeSpawn(target: SpawnTarget) {
+  editBatch([], (s, batch) => {
+    if (!liveSpawn(s, target)) throw Error('Select the spawn again.')
+    const { map, row } = target
+    const point = spawnPoint(target)
+    batch.set(map, {
+      point,
+      changes: [
+        {
+          kind: 'spawn',
+          type: row.type,
+          before: row,
+          at: row,
+          id: row.id,
+          count: row.count,
+          remove: true,
+        },
+      ],
+    })
+    return () => point
+  })
+}
+
+export function previewPlacement(point: Point, brush: Definition, s = get()) {
+  const type = brush.kind === 'npc' ? 'NPC' : 'OBJ'
+  return projectSpawn(s.project!, s.region, s.map, type, { ...point, id: brush.id, count: 1 })
+}
+
+export function placeSpawn(point: Point, brush: Definition) {
+  const { map } = get()
+  const type = brush.kind === 'npc' ? 'NPC' : 'OBJ'
+  editBatch(previewPlacement(point, brush).names, (s, batch) => {
+    const { error, at, asset } = previewPlacement(point, brush, s)
+    if (error || asset?.kind !== brush.kind) throw Error(error || 'Choose a compatible spawn.')
+    batch.set(map, { point, changes: [{ kind: 'spawn', type, at, id: brush.id, count: 1 }] })
+    return () => point
+  })
+}
+
 function guardFishing(s: State, before: Square, square: Square, changes: MapChange[]) {
   if (!s.project || !square.npcs.size || !changes.some((c) => c.kind === 'tile')) return
   const water = s.project.catalog.flo?.find((d) => d.symbol === 'water')
@@ -903,6 +998,8 @@ function commitBatch(s: State, batch: Batch, select: (region: Region) => Selecti
   const parsed: Region = {}
   for (const [name, { point, changes }] of batch) {
     const before = s.region[name]
+    if (changes.length > 1 && changes.some((c) => c.kind === 'spawn' && c.before))
+      throw Error('Edit an individual spawn separately from other map changes.')
     // LOC row numbers refer to the original text. Patch those before shifting any other rows.
     let after = before.source
     for (const kind of ['loc', 'tile', 'NPC', 'OBJ']) {

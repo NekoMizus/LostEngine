@@ -18,7 +18,7 @@
 
 [Choose a layer, right-click a target or paint collision](humans/layers.md). [Preview a walking route](humans/layers.md#preview-a-walking-route) before saving. [Inspect a blocked step](humans/layers.md#inspect-a-blocked-step) to find the wall or terrain flag responsible.
 
-[Select and copy groups](humans/map-editing.md), [rotate a room with its floor](humans/map-editing.md#copy-or-move-a-rectangular-area), [save and reuse prefabs](humans/map-editing.md#save-and-reuse-a-prefab), [sample and paint tiles](humans/terrain-and-brushes.md) or [place scenery and spawns](humans/objects-and-spawns.md).
+[Select and copy groups](humans/map-editing.md), [rotate a room with its floor](humans/map-editing.md#copy-or-move-a-rectangular-area), [save and reuse prefabs](humans/map-editing.md#save-and-reuse-a-prefab), [sample and paint tiles](humans/terrain-and-brushes.md) or [place scenery and spawns](humans/objects-and-spawns.md). [Edit one spawn](humans/objects-and-spawns.md#edit-one-spawn) to move a character or change a ground item quantity.
 
 ## Build and play
 

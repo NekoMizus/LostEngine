@@ -20,6 +20,8 @@ import {
   notice,
   paintCollision,
   inspectEdge,
+  inspectSpawn,
+  removeSpawn,
   set,
   world,
   type EditableLayer,
@@ -111,34 +113,31 @@ function contextTargets(hit: ContextHit, assets: Catalog) {
       }
     }
   }
-  for (const [layer, type, entries] of [
-    ['NPC spawns', 'NPC', square.npcs.get(key(at))?.map((id) => ({ id, count: 1 }))],
-    ['Ground items', 'OBJ', square.objects.get(key(at))],
-  ] as const) {
-    if (!s.layers.has(layer) || !entries) continue
-    for (const entry of entries) {
-      const d = s.project?.catalog[type.toLowerCase()]?.find((d) => d.id === entry.id)
-      const actions: Action[] = []
-      if (d)
-        actions.push(
-          [
-            'Inspect definition',
-            () => set({ selected: d, tool: 'Select', ...(editable ? { selection: p } : {}) }),
-          ],
-          ['Sample ' + (type === 'NPC' ? 'NPC' : 'item'), () => sample(d)],
-        )
-      if (editable)
-        actions.push(['Remove spawn', () => edit({ kind: 'spawn', type, at, ...entry, remove: true }, p)])
-      else actions.push(['Select tile', () => void go(p, false)])
-      targets.push({
-        layer,
-        name:
-          ((type === 'NPC' && pendingName(entry.id)) || label(d)) +
-          (type === 'OBJ' ? ' ×' + entry.count : ''),
-        detail: layer + ' · ID ' + entry.id,
-        actions,
-      })
-    }
+  for (const entry of square.spawns) {
+    const { type } = entry
+    const layer = type === 'NPC' ? 'NPC spawns' : 'Ground items'
+    if (!s.layers.has(layer) || key(entry) !== key(at)) continue
+    const target = { map, square, row: entry }
+    const d = s.project?.catalog[type.toLowerCase()]?.find((d) => d.id === entry.id)
+    const actions: Action[] = []
+    if (editable) actions.push(['Select and inspect', () => inspectSpawn(target)])
+    if (d)
+      actions.push(
+        [
+          'Inspect definition',
+          () => set({ selected: d, tool: 'Select', ...(editable ? { selection: p } : {}) }),
+        ],
+        ['Sample ' + (type === 'NPC' ? 'NPC' : 'item'), () => sample(d)],
+      )
+    if (editable) actions.push(['Remove spawn', () => removeSpawn(target)])
+    else actions.push(['Select tile', () => void go(p, false)])
+    targets.push({
+      layer,
+      name:
+        ((type === 'NPC' && pendingName(entry.id)) || label(d)) + (type === 'OBJ' ? ' ×' + entry.count : ''),
+      detail: layer + ' · ID ' + entry.id + ' · Row ' + entry.line,
+      actions,
+    })
   }
   if (s.layers.has('Terrain')) {
     const actions: Action[] = [

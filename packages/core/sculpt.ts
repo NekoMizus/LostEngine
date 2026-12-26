@@ -15,6 +15,10 @@ const index = (p: Point) => key(point(p.x & 63, p.z & 63))
 const adjacent = ({ x, z }: Point) => [point(x - 1, z), point(x + 1, z), point(x, z - 1), point(x, z + 1)]
 const touching = ({ x, z }: Point) => [point(x, z), point(x - 1, z), point(x, z - 1), point(x - 1, z - 1)]
 
+export function walkableBank(tile: Tile | undefined, water: number) {
+  return !!tile && tile.o !== water && !(tile.flags & 1)
+}
+
 // Ordinary edits use local row keys. Sculpt can also inspect banks across map edges.
 export function guardFishingSpot<T>(
   water: number,
@@ -26,11 +30,7 @@ export function guardFishingSpot<T>(
   if (before(spot)?.o !== water) return
   if (after(spot)?.o !== water)
     throw Error('This would strand a fishing spot. Remove the spawn before changing its water tile.')
-  const accessible = (read: typeof before) =>
-    banks.some((at) => {
-      const tile = read(at)
-      return tile && tile.o !== water && !(tile.flags & 1)
-    })
+  const accessible = (read: typeof before) => banks.some((at) => walkableBank(read(at), water))
   if (accessible(before) && !accessible(after)) throw Error('Keep a walkable bank beside each fishing spot.')
 }
 

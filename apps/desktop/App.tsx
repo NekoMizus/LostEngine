@@ -581,6 +581,7 @@ function keys(e: KeyboardEvent) {
       set({ panel: s.panel === 'review' && s.review?.kind === 'source' ? 'source' : null, review: undefined })
     return
   }
+  if (s.spawnDraft && e.key === 'Escape') return set({ spawnDraft: undefined })
   if (s.collisionPreview && e.key === 'Escape') return set({ collisionPreview: undefined })
   if (e.key === 'Escape' && (s.route || (s.tool === 'Collision' && s.collisionMode === 'Route'))) {
     set({ route: undefined })

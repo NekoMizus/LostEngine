@@ -22,6 +22,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 - [Build a cottage with the Room tool](islands.md#start-a-cottage)
 - [Paint floors and use brushes](terrain-and-brushes.md)
 - [Place a tree, character or item](objects-and-spawns.md)
+- [Move one spawn or change an item quantity](objects-and-spawns.md#edit-one-spawn)
 - [Review, save or discard changes](saving.md)
 
 **Change what things do**

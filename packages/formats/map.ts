@@ -1,12 +1,14 @@
 // JM2 source coordinates are local to a 64×64 square. A tile may have many placements.
 export type Point = { level: number; x: number; z: number }
 export type Placement = Point & { id: number; shape: number; angle: number; line: number }
+export type SpawnRow = Point & { type: 'NPC' | 'OBJ'; id: number; count: number; line: number }
 export type Tile = { h: number; u: number; o: number; shape: number; rotation: number; flags: number }
 export const emptyTile: Tile = { u: 0, h: 0, o: 0, rotation: 0, shape: 0, flags: 0 }
 export type Square = {
   source: string
   land: Map<number, Tile>
   locs: Placement[]
+  spawns: SpawnRow[]
   npcs: Map<number, number[]>
   objects: Map<number, { id: number; count: number }[]>
 }
@@ -72,7 +74,14 @@ function tile(data: string) {
   return result
 }
 export function readMap(source: string, ids?: Ids): Square {
-  const square: Square = { source, land: new Map(), locs: [], npcs: new Map(), objects: new Map() }
+  const square: Square = {
+    source,
+    land: new Map(),
+    locs: [],
+    spawns: [],
+    npcs: new Map(),
+    objects: new Map(),
+  }
   let section = '',
     line = 0
   const seen = new Set<string>()
@@ -107,10 +116,14 @@ export function readMap(source: string, ids?: Ids): Square {
         const loc = { ...point, id, shape, angle, line }
         checkLoc(loc)
         square.locs.push(loc)
-      } else if (section === 'NPC' && values.length === 1) add(square.npcs, k, id)
-      else if (section === 'OBJ' && values.length === 2)
-        add(square.objects, k, { id, count: check(shape, 255) })
-      else throw Error('Unexpected ' + section + ' values')
+      } else if (section === 'NPC' && values.length === 1) {
+        add(square.npcs, k, id)
+        square.spawns.push({ ...point, type: section, id, count: 1, line })
+      } else if (section === 'OBJ' && values.length === 2) {
+        const count = check(shape, 255)
+        add(square.objects, k, { id, count })
+        square.spawns.push({ ...point, type: section, id, count, line })
+      } else throw Error('Unexpected ' + section + ' values')
     }
     if (!seen.has('MAP') || !seen.has('LOC')) throw Error('Expected MAP and LOC sections')
   } catch (e) {
@@ -122,7 +135,15 @@ export function readMap(source: string, ids?: Ids): Square {
 export type MapChange =
   | { kind: 'loc'; before?: Placement; after?: Placement }
   | { kind: 'tile'; at: Point; tile: Tile }
-  | { kind: 'spawn'; at: Point; type: 'NPC' | 'OBJ'; id: number; count: number; remove?: boolean }
+  | {
+      kind: 'spawn'
+      at: Point
+      type: 'NPC' | 'OBJ'
+      id: number
+      count: number
+      remove?: boolean
+      before?: SpawnRow
+    }
 
 function position(p: Point) {
   checkPoint(p)
@@ -134,6 +155,9 @@ function printLoc(p: Placement) {
     position(p) +
     [p.id, ...(p.shape !== 10 || p.angle ? [p.shape] : []), ...(p.angle ? [p.angle] : [])].join(' ')
   )
+}
+function printSpawn(p: Point, type: SpawnRow['type'], id: number, count: number) {
+  return position(p) + check(id, 65535) + (type === 'OBJ' ? ' ' + check(count, 255) : '')
 }
 function printTile(t: Tile) {
   return [
@@ -189,8 +213,22 @@ export function modify(source: string, input: MapChange | MapChange[]) {
         if (info) row = prefix + info
         index = tiles.get(prefix) ?? -1
       } else {
-        row = prefix + change.id + (section === 'OBJ' ? ' ' + change.count : '')
-        if (change.remove) {
+        row = printSpawn(change.at, change.type, change.id, change.count)
+        if (change.before) {
+          const before = change.before
+          index = before.line - 1
+          // Match the original values even when the source contains leading zeroes.
+          const original = lines[index]?.trimEnd().replace(/\d+/g, (n) => String(+n))
+          if (
+            index <= start ||
+            index >= end ||
+            before.type !== change.type ||
+            original !== printSpawn(before, change.type, before.id, before.count)
+          )
+            throw Error('Stale spawn selection')
+          if (change.remove) row = ''
+          else if (row === original) continue
+        } else if (change.remove) {
           index = lines.findIndex((l, i) => i > start && i < end && l.trimEnd() === row)
           if (index < 0) throw Error('Missing spawn')
           row = ''

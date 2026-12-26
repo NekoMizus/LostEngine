@@ -1,3 +1,4 @@
+import { SpawnInspector } from './spawn.tsx'
 import { Prefabs } from './prefabs.tsx'
 import { AnimationPreview } from './animation.tsx'
 import { sourceProfiles } from '../revisions/index.ts'
@@ -35,6 +36,7 @@ import { AssetContext, IconButton, SearchBar, Preview, Section, Numeric } from '
 import {
   useStudio,
   pendingName,
+  inspectSpawn,
   activateLayer,
   activeLayer,
   choose,
@@ -492,13 +494,16 @@ export function Inspector() {
   const assets = useContext(AssetContext)
   const state = useStudio(),
     { selection: p, region, map, selected: active, project } = state
+  const draft = state.spawnDraft
   const before = selected(state)
   const d = active ?? (before ? assets.definitions.get(before.id) : undefined)
+  const spawn = draft && project!.catalog[draft.row.type.toLowerCase()]?.find((d) => d.id === draft.fields.id)
   const o = origin(map),
     square = region[map],
     at = local(p),
     id = key(at)
   const tile = square.land.get(id) ?? emptyTile
+  const spawns = square.spawns.filter((row) => key(row) === id)
   const locs = square.locs.filter((l) => key(l) === id)
   const editing = !!before && !active
   const graphical = d && ['texture', 'model', 'loc', 'npc', 'obj', 'flo', 'spotanim'].includes(d.kind)
@@ -519,11 +524,23 @@ export function Inspector() {
       </div>
       <div className="panelScroll">
         <div className="identity">
-          <div className="badge">{d ? <Box /> : <Grid2x2 />}</div>
+          <div className="badge">
+            {draft ? draft.row.type === 'NPC' ? <Users /> : <Package /> : d ? <Box /> : <Grid2x2 />}
+          </div>
           <div className="ellipsis">
-            <strong>{d ? label(d) : 'Terrain tile'}</strong>
+            <strong>
+              {draft
+                ? (draft.row.type === 'NPC' && pendingName(draft.fields.id)) || label(spawn)
+                : d
+                  ? label(d)
+                  : 'Terrain tile'}
+            </strong>
             <small>
-              {d ? kinds[d.kind] : 'World'}
+              {draft
+                ? (draft.row.type === 'NPC' ? 'NPC spawn' : 'Ground item') + ' · Row ' + draft.row.line
+                : d
+                  ? kinds[d.kind]
+                  : 'World'}
               {d && d.id >= 0 ? '  •  ID ' + d.id : ''}
             </small>
           </div>
@@ -541,7 +558,8 @@ export function Inspector() {
           )}
         </div>
         {graphical && <AnimationPreview def={d} key={d.file + d.line} />}
-        {!active && (
+        {draft && <SpawnInspector draft={draft} key={draft.row.line} />}
+        {!draft && !active && (
           <Section name="Transform">
             <div className="field">Position</div>
             <div className="pair">
@@ -615,12 +633,7 @@ export function Inspector() {
           </Section>
         )}
         {!active && (
-          <Section
-            name={
-              'Tile contents  ·  ' +
-              (locs.length + (square.npcs.get(id)?.length ?? 0) + (square.objects.get(id)?.length ?? 0))
-            }
-          >
+          <Section name={'Tile contents  ·  ' + (locs.length + spawns.length)}>
             {locs.map((loc) => (
               <button
                 className={
@@ -638,27 +651,28 @@ export function Inspector() {
                 <small className="right">{loc.id}</small>
               </button>
             ))}
-            {(['NPC', 'OBJ'] as const).map((type) =>
-              (type === 'NPC'
-                ? square.npcs.get(id)?.map((id) => ({ id, count: 1 }))
-                : square.objects.get(id)
-              )?.map((entry, i) => (
+            {spawns.map((row) => {
+              const npc = row.type === 'NPC'
+              const d = project!.catalog[npc ? 'npc' : 'obj']?.find((d) => d.id === row.id)
+              const name = (npc && pendingName(row.id)) || label(d)
+              return (
                 <button
-                  key={type + i}
-                  className="listRow"
-                  title="Remove spawn"
-                  onClick={() => edit({ kind: 'spawn', type, at, ...entry, remove: true }, p)}
+                  key={row.type + row.line}
+                  className={'listRow ' + (draft?.row === row ? 'current' : '')}
+                  title={name + ' · ID ' + row.id + ' · Row ' + row.line}
+                  onClick={() => inspectSpawn({ map, square, row })}
                 >
-                  <Package />
-                  {(type === 'NPC' && pendingName(entry.id)) ||
-                    label(project!.catalog[type.toLowerCase()].find((d) => d.id === entry.id))}{' '}
-                  ×{entry.count}
-                  <Trash2 className="right" />
+                  {npc ? <Users /> : <Package />}
+                  <span className="ellipsis">
+                    {name}
+                    {!npc && ' ×' + row.count}
+                  </span>
+                  <small className="right">Row {row.line}</small>
                 </button>
-              )),
-            )}
+              )
+            })}
             <button
-              className={'listRow ' + (!before ? 'current' : '')}
+              className={'listRow ' + (!draft && !before ? 'current' : '')}
               onClick={() => go({ ...p, line: undefined, extras: undefined }, false)}
             >
               <Mountain />
@@ -666,7 +680,7 @@ export function Inspector() {
             </button>
           </Section>
         )}
-        {!active && !before && (
+        {!active && !before && !draft && (
           <Section name="Terrain">
             <label className="field">
               Block movement
