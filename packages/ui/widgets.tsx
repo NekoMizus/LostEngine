@@ -116,16 +116,15 @@ function paint(canvas: HTMLCanvasElement, assets: Assets, d: Definition, yaw: nu
   const w = canvas.width,
     h = canvas.height
   ctx.clearRect(0, 0, w, h)
-  if (d.kind === 'texture') {
-    const tex = assets.textures.get(d.id)
-    if (tex) ctx.drawImage(tex.image, (w - h) / 2, 0, h, h)
-    return
-  }
-  if (d.kind === 'flo') {
-    const id = assets.textureIds.get(d.fields.texture)
+  if (d.kind === 'texture' || d.kind === 'flo') {
+    const id = d.kind === 'texture' ? d.id : assets.textureIds.get(d.fields.texture)
     const tex = id === undefined ? undefined : assets.textures.get(id)
-    if (tex) ctx.drawImage(tex.image, (w - h) / 2, 0, h, h)
-    else {
+    if (tex) {
+      const pixels: ImageData = tex.image
+      const source = new OffscreenCanvas(pixels.width, pixels.height)
+      source.getContext('2d')!.putImageData(pixels, 0, 0)
+      ctx.drawImage(source, (w - h) / 2, 0, h, h)
+    } else if (d.kind === 'flo') {
       ctx.fillStyle =
         '#' +
         Number(d.fields.colour ?? 0)
@@ -160,14 +159,20 @@ export function Preview({ def, large = false, frame }: { def: Definition; large?
   const [yaw, setYaw] = useState(0.65)
   const [empty, setEmpty] = useState(false)
   useEffect(() => {
+    const canvas = ref.current!
+    const redraw = () => paint(canvas, assets, def, yaw, frame)
     let live = true
     assets.ready.then(() => {
-      if (!live || !ref.current) return
+      if (!live) return
       setEmpty(!['texture', 'flo'].includes(def.kind) && !assets.geometry(def))
-      paint(ref.current, assets, def, yaw, frame)
+      redraw()
+      canvas.addEventListener('contextrestored', redraw)
+      preview?.domElement.addEventListener('webglcontextrestored', redraw)
     })
     return () => {
       live = false
+      canvas.removeEventListener('contextrestored', redraw)
+      preview?.domElement.removeEventListener('webglcontextrestored', redraw)
     }
   }, [def, assets, yaw, frame])
   return (

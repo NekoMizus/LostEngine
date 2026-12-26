@@ -15,6 +15,12 @@ Choose **File → Open Content folder** and select the folder that contains `map
 - Alt-click the ground, then look in **Tile contents**. Several objects can share one tile.
 - Choose **View → Diagnostics** for missing files. The example 289 checkout lists 14 model IDs with no matching `.ob2` file. Other projects may show a different count.
 
+## Leaves, walls or roofs suddenly disappear
+
+Check the **Tree** and **Crate** thumbnails in **Assets → Scenery**. If they also lose their surfaces, the graphics system may have reset. LostEngine keeps the texture pixels in memory and redraws the map and previews when graphics recover. Your selection and unsaved edits stay in place.
+
+If the view stays blank, [review and save](saving.md) any edits you want to keep before restarting the editor. If only roofs are missing, check **World → Layers → Upper levels**.
+
 ## A preview turns red or a brush stops
 
 Select a tile inside the square you want to change. A move or paste must fit all placement starting points inside that square and on valid levels. Brushes stop at the edge. Finish your edits in one square before working in the next.

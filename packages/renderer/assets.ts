@@ -86,7 +86,7 @@ export class Assets {
         const canvas = document.createElement('canvas')
         canvas.width = bitmap.width
         canvas.height = bitmap.height
-        const ctx = canvas.getContext('2d')!
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })!
         ctx.drawImage(bitmap, 0, 0)
         bitmap.close()
         const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height)
@@ -98,8 +98,8 @@ export class Assets {
             for (let c = 0; c < 3; c++) px[i + c] = 255 * Math.pow(px[i + c] / 255, 0.78)
           }
         }
-        ctx.putImageData(pixels, 0, 0)
-        const t = new T.CanvasTexture(canvas)
+        // A graphics reset clears canvas backing stores. Keep the decoded pixels for re-upload.
+        const t = new T.Texture(pixels)
         t.flipY = false
         t.wrapS = t.wrapT = T.RepeatWrapping
         t.colorSpace = T.SRGBColorSpace
@@ -207,10 +207,13 @@ export class Assets {
     if (!frame) this.geometries.set(k, entry)
     return entry
   }
-  dispose() {
-    this.disposed = true
+  releaseGPU() {
     for (const v of this.geometries.values()) v?.geometry.dispose()
     for (const m of this.materials.values()) m.dispose()
     for (const t of this.textures.values()) t.dispose()
+  }
+  dispose() {
+    this.disposed = true
+    this.releaseGPU()
   }
 }

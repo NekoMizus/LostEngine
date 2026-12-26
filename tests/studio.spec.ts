@@ -1,4 +1,5 @@
 import { test, expect, _electron as electron } from '@playwright/test'
+import { diff, Jimp } from 'jimp'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -28,6 +29,58 @@ async function launchStudio() {
   }
   return { app, close, map, root, before }
 }
+
+test('Graphics recovery redraws the world and previews without discarding an edit', async () => {
+  const { app, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const input = page.getByLabel('Area, square or X, Z')
+    for (const [area, square] of [
+      ['Wilderness', 'm49_58'],
+      ['Lumbridge', 'm50_50'],
+    ]) {
+      await input.fill(area)
+      await input.press('Enter')
+      await expect(page.locator('.status')).toContainText(square)
+    }
+    await page.getByLabel('Block movement').click()
+    await expect(page.locator('button.save')).toBeEnabled()
+    const view = page.getByLabel('3D world')
+    const snapshot = async () => Jimp.read(await view.screenshot())
+    const before = await snapshot()
+    const tree = page.getByTitle('tree2 • 1278').locator('canvas')
+
+    // Exercise the browser's real WebGL recovery without restarting the GPU process.
+    await view.evaluate(async (canvas: HTMLCanvasElement) => {
+      const loss = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!
+      await new Promise<void>((resolve) => {
+        canvas.addEventListener('webglcontextlost', () => setTimeout(() => loss.restoreContext(), 0), {
+          once: true,
+        })
+        canvas.addEventListener('webglcontextrestored', () => resolve(), { once: true })
+        loss.loseContext()
+      })
+    })
+    await expect.poll(async () => diff(before, await snapshot()).percent).toBeLessThan(0.01)
+    const restored = await tree.evaluate((c: HTMLCanvasElement) => {
+      c.getContext('2d')!.reset()
+      c.dispatchEvent(new Event('contextrestored'))
+      const pixels = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data
+      return pixels.filter((v, i) => i % 4 === 3 && v > 127).length
+    })
+    // A tree without its textured canopy has only a thin trunk.
+    expect(restored).toBeGreaterThan(1500)
+    await expect(page.locator('button.save')).toBeEnabled()
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    expect(errors).toEqual([])
+  } finally {
+    await close()
+  }
+})
+
 test('Lumbridge → rotate → undo/redo → save → pack', async ({}, info) => {
   const { app, close, map, root, before } = await launchStudio()
   try {

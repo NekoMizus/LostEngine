@@ -15,14 +15,15 @@ export function lighting(scene: T.Scene) {
   scene.add(sun, sun.target)
   return sun
 }
+function release(obj: T.Object3D) {
+  if (obj instanceof T.InstancedMesh) obj.dispose()
+  if (obj instanceof T.Mesh || obj instanceof T.Line) {
+    if (!obj.userData.shared) obj.geometry.dispose()
+    if (!Array.isArray(obj.material)) obj.material.dispose()
+  }
+}
 function drop(group: T.Group) {
-  group.traverse((obj) => {
-    if (obj instanceof T.InstancedMesh) obj.dispose()
-    if (obj instanceof T.Mesh || obj instanceof T.Line) {
-      if (!obj.userData.shared) obj.geometry.dispose()
-      if (!Array.isArray(obj.material)) obj.material.dispose()
-    }
-  })
+  group.traverse(release)
   group.clear()
 }
 
@@ -93,6 +94,8 @@ export class Viewport {
     this.onBearing = onBearing
     this.onCenter = onCenter
     this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    canvas.addEventListener('webglcontextlost', this.contextLost)
+    canvas.addEventListener('webglcontextrestored', this.draw)
     this.gl.setPixelRatio(Math.min(2, devicePixelRatio))
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFSoftShadowMap
@@ -118,6 +121,12 @@ export class Viewport {
     this.observer.observe(canvas)
     this.resize()
     assets.ready.then(this.draw)
+  }
+  private contextLost = () => {
+    // Release the old context's handles while keeping the scene, camera and draft intact.
+    this.scene.traverse(release)
+    this.sun.shadow.dispose()
+    this.assets.releaseGPU()
   }
   panEnd = () => {
     const t = this.controls.target
@@ -444,6 +453,8 @@ export class Viewport {
   dispose() {
     this.disposed = true
     cancelAnimationFrame(this.frame)
+    this.canvas.removeEventListener('webglcontextlost', this.contextLost)
+    this.canvas.removeEventListener('webglcontextrestored', this.draw)
     this.observer.disconnect()
     this.controls.dispose()
     for (const g of [this.objects, this.ground, this.highlight, this.markers, this.cursor]) drop(g)
