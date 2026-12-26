@@ -9,6 +9,9 @@ type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
 activeLayer(s = get()): EditableLayer | undefined
 activateLayer(layer: EditableLayer, asset?: Definition, sample?: Placement): void
 paintCollision(points: Point[], block: boolean): void
+startSculpt(): void
+projectSculpt(brush: SculptFootprint): ReturnType<typeof sculpt>
+sculptStroke(cells: BrushCell[], start: Point): void
 paintTiles(points: Point[], brush: {block: boolean} | {field: 'o' | 'u'; value: number}, end?: Point): void
 placeScenery(next: Placement[], originals?: Placement[]): void
 cancelPending(): void
@@ -43,7 +46,7 @@ discard(): void
 - `packages/editors/context.tsx` builds actions for individual visible targets from [context hits](rendering.md). Use the target row directly for scenery edits. Paste here accepts a single placement.
 - `togglePlacement(loc, map)` toggles a map/row pair. `group()` returns world placements, pivot first. `transform` accepts pivot-square offsets (including out-of-square X/Z). `arrange(items, target, turns)` uses world offsets, clockwise `[x,z] → [z,-x]`, preserve level deltas. `placeScenery` pairs original and destination anchors by index. Update local rows in place, delete outgoing rows and append arrivals. Rebuild selection by row order to distinguish stacks. Invalid anchors reject the batch.
 - `copyGroup()` → `pasteTool()` → repeated click. Move/Paste/Place scenery rotate preview via `angle`.
-- `stroke(points,from,to,size,clip?)` interpolates into a Map keyed by world level, X and Z. Only Sculpt passes a square name to clip. Sizes 1/3/5. Commit on release. Floor writes `id+1` to `o` when `overlay=yes` else `u`. Sample prefers `o || u`. NPC/OBJ single click.
+- `stroke(points,from,to,size,shape?,falloff?)` interpolates into a Map keyed by world level, X and Z. Defaults to Square, no falloff. Only [Sculpt](islands.md#sculpt-terrain) uses optional shapes, weights and sizes above 5. Cancel pending strokes when mode, shape, falloff or strength changes. Commit on release. Floor writes `id+1` to `o` when `overlay=yes` else `u`. Sample prefers `o || u`. NPC/OBJ single click.
 
 ## Rectangular areas
 

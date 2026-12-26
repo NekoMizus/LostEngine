@@ -2,7 +2,7 @@ import type { Project } from '../packages/core/api.ts'
 import {
   get,
   set,
-  edit,
+  sculptStroke,
   useStudio,
   applyIsland,
   go,
@@ -24,7 +24,7 @@ import {
   type Island,
 } from '../packages/core/island.ts'
 import { stationary } from '../packages/core/island-content.ts'
-import { sculpt } from '../packages/core/sculpt.ts'
+import { sculpt, sculptFootprint, type SculptMode } from '../packages/core/sculpt.ts'
 import { Workspace } from '../packages/core/project.ts'
 import { readMap, modify, key, emptyTile } from '../packages/formats/map.ts'
 import { packMap } from '../packages/packer/maps.ts'
@@ -138,12 +138,17 @@ it('sculpts shared corners once and preserves unrelated flags, water and other p
   const p = point(32, 32),
     next = point(32, 33)
   let square = readMap(modify(ocean.source, islandTerrain(ocean, catalog, generateIsland(defaults))))
-  const changes = sculpt(square, 'm48_46', catalog, [p, next], p, 'Raise', 4)
+  const brush = (cells: (typeof p)[], start: typeof p, mode: SculptMode) => {
+    const footprint = sculptFootprint(cells, start, mode, 4, new Set(['m0_0']))
+    const { changes } = sculpt({ m0_0: square }, catalog, footprint, () => false)
+    return Array.from(changes.values(), (change) => ({ kind: 'tile' as const, ...change }))
+  }
+  const changes = brush([p, next], p, 'Raise')
   expect(changes).toHaveLength(6)
   square = readMap(modify(square.source, changes))
   expect(square.land.get(key(next))?.h).toBe(10)
-  const apply = (mode: Parameters<typeof sculpt>[5], at = p, start = at) => {
-    square = readMap(modify(square.source, sculpt(square, 'm48_46', catalog, [at], start, mode, 4)))
+  const apply = (mode: SculptMode, at = p, start = at) => {
+    square = readMap(modify(square.source, brush([at], start, mode)))
     return square.land.get(key(at))!
   }
   expect(apply('Smooth').h).toBeLessThan(10)
@@ -156,7 +161,7 @@ it('sculpts shared corners once and preserves unrelated flags, water and other p
   expect(apply('Land')).toMatchObject({ u: 2, o: 0, flags: 6 })
   expect(apply('Sand')).toMatchObject({ u: 3, o: 0, flags: 6 })
   expect(() => apply('Raise', { ...p, level: 1 })).toThrow(/plane 0/)
-  expect(() => apply('Water', point(63, 30))).toThrow(/corners/)
+  expect(() => apply('Water', point(63, 30))).toThrow(/Missing square/)
   square.land.get(key(p))!.flags = 32
   expect(() => apply('Water')).toThrow(/32/)
 })
@@ -240,10 +245,12 @@ it('rejects a whole stroke if it fills a pool spawn or takes the last dry bank',
     region: { [map]: square },
     related: [{ file: 'spots.npc', before: '', after: '', allocate: { symbol: 'island_saltfish', id: 19 } }],
   })
-  edit(sculpt(square, map, catalog, [point(12, 38), at], at, 'Land', 3))
+  const spot = point(48 * 64 + 18, 46 * 64 + 38)
+  sculptStroke([point(spot.x - 6, spot.z), spot], spot)
   expect(get().error).toContain('strand')
-  const bank = point(18, 37)
-  edit(sculpt(square, map, catalog, [bank], bank, 'Water', 3))
+  const bank = point(spot.x, spot.z - 1)
+  set({ sculptMode: 'Water' })
+  sculptStroke([bank], bank)
   expect(get().error).toContain('walkable bank')
   expect(get().undoStack).toHaveLength(0)
   expect(get().region[map]).toBe(square)

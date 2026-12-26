@@ -1,7 +1,16 @@
 import { savePrefab } from './prefabs.tsx'
 import { layerLabels as labels } from '../core/prefabs.ts'
-import { modes, type SculptMode } from '../core/sculpt.ts'
-import { arrange, stroke, captureArea, projectArea, type Area, type AreaLayers } from '../core/tools.ts'
+import { modes, sculptFootprint, type Corner, type SculptMode } from '../core/sculpt.ts'
+import {
+  arrange,
+  stroke,
+  type BrushCell,
+  type BrushShape,
+  captureArea,
+  projectArea,
+  type Area,
+  type AreaLayers,
+} from '../core/tools.ts'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Minus, Plus, MapPin, Orbit, PanelTop, LocateFixed } from 'lucide-react'
 import { AssetContext, IconButton } from '../ui/widgets.tsx'
@@ -15,6 +24,7 @@ import {
   activeLayer,
   mapStream,
   sculptStroke,
+  projectSculpt,
   startSculpt,
   choose,
   paintTiles,
@@ -79,7 +89,25 @@ function brushTint() {
     return s.sculptMode === 'Water' ? 0x78ceff : s.sculptMode === 'Land' ? 0x92ed98 : undefined
   if (s.tool === 'Collision') return s.collisionMode === 'Block' ? 0xff5058 : 0x4cffd3
 }
-function preview(view: Viewport, stream: ReturnType<typeof mapStream>, p: Point | null, drag?: Point[]) {
+function extendBrush(cells: Map<string, BrushCell>, from: Point, to: Point) {
+  const s = get()
+  if (s.tool !== 'Sculpt') return stroke(cells, from, to, s.size)
+  stroke(
+    cells,
+    from,
+    to,
+    s.size,
+    s.sculptShape,
+    s.sculptFalloff && (s.sculptMode === 'Raise' || s.sculptMode === 'Lower'),
+  )
+}
+function preview(
+  view: Viewport,
+  stream: ReturnType<typeof mapStream>,
+  p: Point | null,
+  drag?: BrushCell[],
+  start?: Point,
+) {
   stream.preview([])
   if (!p) return view.hover([])
   const s = get()
@@ -88,7 +116,7 @@ function preview(view: Viewport, stream: ReturnType<typeof mapStream>, p: Point 
     view.hover([p], [], outside, s.brush)
     return
   }
-  let points: Point[] = []
+  let points: BrushCell[] = []
   let placements: Placement[] = []
   if (
     s.tool === 'Sculpt' ||
@@ -98,11 +126,29 @@ function preview(view: Viewport, stream: ReturnType<typeof mapStream>, p: Point 
   ) {
     if (drag) points = drag
     else {
-      const cells = new Map<string, Point>()
-      stroke(cells, p, p, s.size, s.tool === 'Sculpt' ? squareName(p.x, p.z) : undefined)
+      const cells = new Map<string, BrushCell>()
+      extendBrush(cells, p, p)
       points = [...cells.values()]
     }
-    if (s.tool === 'Sculpt') return view.hover(points, [], outside, undefined, brushTint())
+    if (s.tool === 'Sculpt') {
+      const brush = sculptFootprint(points, start ?? p, s.sculptMode, s.strength, view.maps)
+      stream.preview(brush.names)
+      let invalid = brush.names.some((n) => !view.maps.has(n)) || p.level !== 0
+      const loading = brush.names.some((n) => !s.region[n])
+      let protectedCorners = new Set<Corner>()
+      if (!invalid && !loading) {
+        try {
+          protectedCorners = projectSculpt(brush).protectedCorners
+        } catch {
+          // Release reports the specific validation error through editBatch.
+          invalid = true
+        }
+      }
+      const tint = invalid ? 0xff3322 : loading ? 0x65cfff : brushTint()
+      view.hover(points, [], invalid, undefined, tint)
+      view.sculptCorners(brush.corners, protectedCorners, s.strength, tint)
+      return
+    }
     if (s.tool === 'Place' && !drag) {
       const [template] = locations(view, p)
       placements = points.map((q) => ({ ...template, ...q }))
@@ -128,10 +174,10 @@ function preview(view: Viewport, stream: ReturnType<typeof mapStream>, p: Point 
   )
 }
 
-function commitBrush(view: Viewport, cells: Point[], start = cells[0], end = start) {
+function commitBrush(view: Viewport, cells: BrushCell[], start: Point = cells[0], end = start) {
   const s = get()
   if (!cells.length) return
-  if (s.tool === 'Sculpt') return sculptStroke(cells.map(local), local(start))
+  if (s.tool === 'Sculpt') return sculptStroke(cells, start)
   if (s.tool === 'Collision') paintTiles(cells, { block: s.collisionMode === 'Block' }, end)
   else if (s.tool === 'Paint' && s.brush?.kind === 'flo') {
     paintTiles(cells, { field: s.brush.fields.overlay === 'yes' ? 'o' : 'u', value: s.brush.id + 1 }, end)
@@ -285,6 +331,8 @@ export function World() {
     pending,
     collisionMode,
     sculptMode,
+    sculptShape,
+    sculptFalloff,
     strength,
     rectangle,
     areaPreview,
@@ -317,13 +365,13 @@ export function World() {
     (tool === 'Paint' && brush?.kind === 'flo') ||
     (tool === 'Place' && brush?.kind === 'loc')
   const loader = useRef<ReturnType<typeof mapStream>>(null!)
-  const drag = useRef<{ points: Map<string, Point>; last: Point; start: Point; id: number } | null>(null)
+  const drag = useRef<{ points: Map<string, BrushCell>; last: Point; start: Point; id: number } | null>(null)
   const hover = useRef<Point | null>(null)
   function extend(x: number, y: number) {
     const d = drag.current,
       v = view.current!
     if (!d) return
-    const hit = v.pickPlane(x, y, tool !== 'Sculpt')
+    const hit = v.pickPlane(x, y, true)
     if (areaMode) {
       if (!hit || squareName(hit.x, hit.z) !== map) {
         drag.current = null
@@ -343,12 +391,11 @@ export function World() {
       report('No editable tile here. Stroke cancelled.')
       return
     }
-    if (tool === 'Sculpt' && squareName(hit.x, hit.z) !== map) return
     if (d.points.size && hit.x === d.last.x && hit.z === d.last.z) return
-    stroke(d.points, d.last, hit, size, tool === 'Sculpt' ? map : undefined)
+    extendBrush(d.points, d.last, hit)
     d.last = hit
     if (cursor.current) cursor.current.textContent = hit.x + ', ' + hit.z
-    preview(v, loader.current, hit, [...d.points.values()])
+    preview(v, loader.current, hit, [...d.points.values()], d.start)
   }
   const down = useRef<{ x: number; y: number; button: number; id: number } | null>(null)
   useEffect(() => {
@@ -392,6 +439,8 @@ export function World() {
     layers,
     collisionMode,
     sculptMode,
+    sculptShape,
+    sculptFalloff,
     strength,
     focus,
     areaPreview,
@@ -423,7 +472,7 @@ export function World() {
       return
     }
     const d = drag.current
-    if (d) preview(view.current!, loader.current, d.last, [...d.points.values()])
+    if (d) preview(view.current!, loader.current, d.last, [...d.points.values()], d.start)
     else preview(view.current!, loader.current, hover.current)
   }, [...gestureInputs, region, pending, sourceArea, projected, areaHover])
   useEffect(() => {
@@ -471,11 +520,11 @@ export function World() {
           if (areaMode && areaPreview) return
           e.stopPropagation()
           if (get().pending || drag.current) return
-          const hit = view.current!.pickPlane(e.clientX, e.clientY, tool !== 'Sculpt')
+          const hit = view.current!.pickPlane(e.clientX, e.clientY, true)
           if (areaMode && (!hit || squareName(hit.x, hit.z) !== map))
             return report('Select an area inside the active square.')
-          if (!hit || (tool === 'Sculpt' && squareName(hit.x, hit.z) !== map)) {
-            report(tool === 'Sculpt' ? 'Sculpt inside the active square.' : 'No editable tile here.')
+          if (!hit) {
+            report('No editable tile here.')
             return
           }
           e.currentTarget.focus({ preventScroll: true })
@@ -586,11 +635,7 @@ export function World() {
           }
           const v = view.current!,
             pt = activeLayer()
-              ? v.pickPlane(
-                  e.clientX,
-                  e.clientY,
-                  (painting && tool !== 'Sculpt') || tool === 'Move' || tool === 'Paste',
-                )
+              ? v.pickPlane(e.clientX, e.clientY, painting || tool === 'Move' || tool === 'Paste')
               : v.pick(e.clientX, e.clientY, true)
           if (pt && !('loc' in pt)) {
             const last = hover.current
@@ -640,6 +685,24 @@ export function World() {
                   <option key={mode}>{mode}</option>
                 ))}
               </select>
+              <select
+                aria-label="Sculpt shape"
+                value={sculptShape}
+                onChange={(e) => set({ sculptShape: e.target.value as BrushShape })}
+              >
+                <option>Square</option>
+                <option>Circle</option>
+              </select>
+              {(sculptMode === 'Raise' || sculptMode === 'Lower') && (
+                <label className="falloff">
+                  <input
+                    type="checkbox"
+                    checked={sculptFalloff}
+                    onChange={(e) => set({ sculptFalloff: e.target.checked })}
+                  />
+                  Linear falloff
+                </label>
+              )}
               {['Raise', 'Lower', 'Smooth'].includes(sculptMode) && (
                 <label>
                   Strength
@@ -667,9 +730,9 @@ export function World() {
               </button>
             ))}
           {painting && (
-            <>
+            <div role="group" aria-label="Brush size" className="brushSizes">
               {tool !== 'Collision' && tool !== 'Sculpt' && 'Brush'}
-              {(tool === 'Sculpt' ? [1, 3, 5, 9] : [1, 3, 5]).map((n) => (
+              {(tool === 'Sculpt' ? [1, 3, 5, 9, 15, 31] : [1, 3, 5]).map((n) => (
                 <button
                   key={n}
                   aria-pressed={size === n}
@@ -679,7 +742,7 @@ export function World() {
                   {n}×{n}
                 </button>
               ))}
-            </>
+            </div>
           )}
           {needsBrush
             ? 'Choose an asset below'

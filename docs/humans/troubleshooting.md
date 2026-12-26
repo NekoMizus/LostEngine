@@ -23,7 +23,9 @@ If the view stays blank, [review and save](saving.md) any edits you want to keep
 
 ## A preview turns red or a brush stops
 
-Check the complete brush or group. Every tile or scenery anchor needs an existing square and a valid plane (0–3). A missing destination rejects the whole edit. Move inward or reduce the brush size. A red **Block** preview is normal on valid terrain. If squares are loading, wait for the edit or press **Esc** to cancel. Sculpting and spawn placement stay inside the active square.
+Check the complete brush or group. Every tile or scenery anchor needs an existing square and a valid plane (0–3). A missing destination rejects the whole edit. Move inward or reduce the brush size. A red **Block** preview is normal on valid terrain. If squares are loading, wait for the edit or press **Esc** to cancel. Spawn placement stays inside the active square.
+
+[Sculpt terrain](islands.md#reshape-the-ground) works on plane 0. It may need a neighboring square to read shared corners, check water edges or smooth a slope. Gray corners touch water and stay fixed during height edits. When adding water, leave a walkable bank beside each fishing spot, including spots across a boundary.
 
 ## I can't open a source file, build or save
 

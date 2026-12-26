@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Point, Placement } from '../formats/map.ts'
 import { origin, squareName } from '../formats/map.ts'
 import { type Region } from '../core/api.ts'
+import type { Corner } from '../core/sculpt.ts'
 import type { Selection, Layer } from '../core/store.ts'
 import { Landscape } from './terrain.ts'
 import { footprint } from '../core/tools.ts'
@@ -553,6 +554,31 @@ export class Viewport {
       })
       this.cursor.add(base)
     }
+    this.draw()
+  }
+  sculptCorners(corners: Corner[], protectedCorners: Set<Corner>, strength: number, tint = 0xffd781) {
+    if (!corners.length) return
+    const markers = new T.InstancedMesh(
+      new T.CircleGeometry(0.13, 8),
+      new T.MeshBasicMaterial({ depthTest: false, transparent: true }),
+      corners.length,
+    )
+    markers.renderOrder = 8
+    const matrix = new T.Matrix4()
+    const color = new T.Color()
+    corners.forEach((p, i) => {
+      const locked = protectedCorners.has(p)
+      const weight = p.amount / strength
+      const scale = locked ? 0.55 : 0.4 + weight * 0.6
+      matrix.makeRotationX(-Math.PI / 2).scale(v.setScalar(scale))
+      matrix.setPosition(p.x, this.land.height(p.x, p.z, 0) + 0.05, -p.z)
+      markers.setMatrixAt(i, matrix)
+      markers.setColorAt(
+        i,
+        locked ? color.setHex(0x8b98aa) : color.setHex(tint).multiplyScalar(0.35 + weight * 0.65),
+      )
+    })
+    this.cursor.add(markers)
     this.draw()
   }
   // Trace terrain edges so the pivot and bounds stay legible through roofs and over hills.

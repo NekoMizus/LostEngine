@@ -1310,6 +1310,15 @@ kbd {
   gap: 5px;
   align-items: center;
 }
+.brushSizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.toolOptions .falloff {
+  margin: 0 7px 0 4px;
+}
 .toolOptions input[type='range'] {
   width: 70px;
   padding: 0;
@@ -1437,7 +1446,7 @@ kbd {
 .areaOptions strong {
   color: var(--accent);
 }
-.areaOptions input[type='checkbox'] {
+.toolOptions input[type='checkbox'] {
   margin: 0;
   accent-color: var(--accent);
 }

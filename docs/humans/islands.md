@@ -26,7 +26,9 @@ With the defaults, search for `Codexia` after saving. The map should center on `
 
 ## Reshape the ground
 
-Choose **Plane 0 → Edit → Sculpt terrain** or **Paint → Sculpt**. Choose a size from **1×1** to **9×9**. Drag and release to commit one stroke. **Esc** returns to Select.
+Choose **Plane 0 → Edit → Sculpt terrain** or **Paint → Sculpt**. Start with the **3×3** square Land brush or choose **1×1**, **5×5**, **9×9**, **15×15** or **31×31**. Choose **Circle** to round the footprint. The brush can cross existing map squares.
+
+Hover to preview the tiles. Dots mark the ground corners used by height and Water brushes. Drag and release to apply one stroke. Doubling back keeps the strongest effect at each corner. **Ctrl+Z** undoes the entire stroke. **Esc** returns to Select.
 
 | Mode | Result |
 | --- | --- |
@@ -36,7 +38,18 @@ Choose **Plane 0 → Edit → Sculpt terrain** or **Paint → Sculpt**. Choose a
 | Flatten | Match the starting tile’s southwest corner. |
 | Smooth | Move each corner toward the average of its neighbors, limited by strength. |
 
-Height brushes leave water edges and the square boundary fixed. The Water brush needs its four corners inside the active square. A stroke that covers a fishing spot or blocks its last adjacent bank is rejected. [Remove the spawn](objects-and-spawns.md) before filling the pool. Check scenery and paths separately.
+For **Raise** and **Lower**, turn on **Linear falloff** to taper the effect away from the center of the brush. Larger, brighter dots indicate stronger changes. Strength ranges from 1 to 16. Small changes round to zero near the edge. Turn falloff off for an even change.
+
+Gray dots mark corners protected by water. Water can level corners in a neighboring square even with a **1×1** brush. A stroke that fills a fishing spot or blocks its last adjacent walkable bank is rejected. [Remove the spawn](objects-and-spawns.md) before filling the pool. Check scenery and paths separately.
+
+Blue marks a preview waiting for map data. You can release while it loads or press **Esc** to cancel. A red preview signals an invalid stroke. If a required square is missing, move inward or reduce the brush size. Smooth also needs the corners just outside the brush.
+
+### Raise a hill across four squares
+
+1. In a practice copy of revision 289, go to `3263, 3263`. Choose **Overhead view** and zoom out until you can see the surrounding fields.
+2. Choose **Edit → Sculpt terrain → Raise**, **Circle** and **31×31**. Enable **Linear falloff** and set **Strength** to 16.
+3. Click once at the center of the view. Look for four entries under **Unsaved squares**. Use **Reset perspective** to inspect the slope across the junction.
+4. Press **Ctrl+Z** once to remove the hill or **Ctrl+S** to [review the maps together](saving.md).
 
 ## Start a cottage
 

@@ -1,8 +1,17 @@
 import type { PrefabChange } from './prefabs.ts'
 import { port, prepareIsland, seaman, symbols } from './island-content.ts'
 import type { Island } from './island.ts'
-import { sculpt, type SculptMode } from './sculpt.ts'
-import { arrange, areaChanges, areaDefaults, type Area, type AreaStamp, type AreaLayers } from './tools.ts'
+import { guardFishingSpot, sculpt, sculptFootprint, type SculptMode, type SculptFootprint } from './sculpt.ts'
+import {
+  arrange,
+  type BrushShape,
+  type BrushCell,
+  areaChanges,
+  areaDefaults,
+  type Area,
+  type AreaStamp,
+  type AreaLayers,
+} from './tools.ts'
 import { create } from 'zustand'
 import type { Project, Region, Patch } from './api.ts'
 import {
@@ -54,6 +63,8 @@ type State = {
   placeLayer: PlaceLayer
   related: Patch[]
   sculptMode: SculptMode
+  sculptShape: BrushShape
+  sculptFalloff: boolean
   strength: number
   collisionMode: 'Block' | 'Clear'
   assetCategory: string
@@ -86,6 +97,8 @@ export const useStudio = create<State>(() => ({
   angle: 0,
   related: [],
   sculptMode: 'Land',
+  sculptShape: 'Square',
+  sculptFalloff: false,
   strength: 4,
   size: 1,
   clipboard: [],
@@ -372,6 +385,10 @@ export function mapStream() {
       s.angle !== prev.angle ||
       s.size !== prev.size ||
       s.collisionMode !== prev.collisionMode ||
+      s.sculptMode !== prev.sculptMode ||
+      s.strength !== prev.strength ||
+      s.sculptShape !== prev.sculptShape ||
+      s.sculptFalloff !== prev.sculptFalloff ||
       s.layers !== prev.layers ||
       s.clipboard !== prev.clipboard ||
       s.undoStack !== prev.undoStack
@@ -598,20 +615,16 @@ function guardFishing(s: State, before: Square, square: Square, changes: MapChan
   const fishIds = new Set(s.project.catalog.npc?.filter((d) => d.name === 'Fishing spot').map((d) => d.id))
   for (const [k, spawns] of square.npcs) {
     if (!spawns.some((id) => fishIds.has(id) || pendingName(id) === 'Fishing spot')) continue
-    if (before.land.get(k)?.o !== water.id + 1) continue
-    if (square.land.get(k)?.o !== water.id + 1)
-      throw Error('This would strand a fishing spot. Remove the spawn before changing its water tile.')
-    // A bank in a neighboring square is outside this edit. Check only fully local banks.
     const x = (k >> 6) & 63,
       z = k & 63
-    if (!x || !z || x === 63 || z === 63) continue
-    const accessible = (sq: Square) =>
-      [-1, 1, -64, 64].some((delta) => {
-        const t = sq.land.get(k + delta)
-        return t && t.o !== water.id + 1 && !(t.flags & 1)
-      })
-    if (accessible(before) && !accessible(square))
-      throw Error('Keep a walkable bank beside each fishing spot.')
+    const banks = !x || !z || x === 63 || z === 63 ? [] : [k - 1, k + 1, k - 64, k + 64]
+    guardFishingSpot(
+      water.id + 1,
+      k,
+      banks,
+      (at) => before.land.get(at),
+      (at) => square.land.get(at),
+    )
   }
 }
 export function startSculpt() {
@@ -625,20 +638,31 @@ export function startSculpt() {
     layers: showLayer('Terrain'),
     size: 3,
     sculptMode: 'Land',
+    sculptShape: 'Square',
+    sculptFalloff: false,
   })
 }
-export function sculptStroke(cells: Point[], start: Point) {
-  const s = get()
-  try {
-    const center = origin(s.map)
-    edit(sculpt(s.region[s.map], s.map, s.project!.catalog, cells, start, s.sculptMode, s.strength), {
-      x: center.x + start.x,
-      z: center.z + start.z,
-      level: 0,
-    })
-  } catch (e) {
-    report(e)
-  }
+export function projectSculpt(brush: SculptFootprint, s = get()) {
+  const { catalog } = s.project!
+  return sculpt(
+    s.region,
+    catalog,
+    brush,
+    (id) =>
+      pendingName(id) === 'Fishing spot' ||
+      !!catalog.npc?.some((d) => d.id === id && d.name === 'Fishing spot'),
+  )
+}
+export function sculptStroke(cells: BrushCell[], start: Point) {
+  const { project, sculptMode, strength } = get()
+  if (!project || !cells.length) return
+  const brush = sculptFootprint(cells, start, sculptMode, strength, new Set(project.maps))
+  editBatch(brush.names, (s, batch) => {
+    if (s.selection.level !== 0) throw Error('Sculpt terrain on plane 0.')
+    const { changes } = projectSculpt(brush, s)
+    for (const { at, tile } of changes.values()) add(batch, at, { kind: 'tile', at: local(at), tile })
+    return () => start
+  })
 }
 export function islandConflict(s: State, ferry: boolean) {
   if (s.related.length) return 'Save or discard the pending island before generating another.'

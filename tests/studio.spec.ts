@@ -1,3 +1,4 @@
+import { baseHeight } from '../packages/core/height.ts'
 import { test, expect, _electron as electron } from '@playwright/test'
 import { diff, Jimp } from 'jimp'
 import fs from 'node:fs'
@@ -1048,6 +1049,90 @@ test('Prefabs survive restart and stamp independent, rotated rooms', async ({}, 
     await expect(lodge).toContainText('flo road')
     await expect(lodge.getByText('Place')).toBeDisabled()
     await page.screenshot({ path: info.outputPath('missing.png') })
+  } finally {
+    await close()
+  }
+})
+
+test('Sculpt previews a four-square summit, undoes one stroke and packs the reloaded heights', async ({}, info) => {
+  const { app, close, root, restart } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const names = ['m50_50', 'm50_51', 'm51_50', 'm51_51']
+    const read = (name: string) => readMap(fs.readFileSync(path.join(root, 'maps', name + '.jm2'), 'utf8'))
+    const expected = names.map(read)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const input = page.getByLabel('Area, square or X, Z')
+    await input.fill('3263, 3263')
+    await input.press('Enter')
+    await expect(page.getByLabel('X', { exact: true })).toHaveValue('3263')
+    await page.getByTitle('Overhead view').click()
+    for (let i = 0; i < 4; i++) await page.getByTitle('Zoom out').click()
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.getByRole('button', { name: 'Sculpt terrain', exact: true }).click()
+    await page.getByLabel('Sculpt mode').selectOption('Raise')
+    await expect(page.getByLabel('Sculpt shape')).toHaveValue('Square')
+    const falloff = page.getByLabel('Linear falloff')
+    await expect(falloff).not.toBeChecked()
+    await page.getByRole('button', { name: '15×15' }).click()
+    await page.getByLabel('Sculpt shape').selectOption('Circle')
+    await falloff.check()
+    await page.setViewportSize({ width: 1000, height: 680 })
+    const options = page.locator('.toolOptions')
+    await expect(options).toBeInViewport({ ratio: 1 })
+    await page.screenshot({ path: info.outputPath('compact.png') })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const view = page.getByLabel('3D world')
+    await view.hover()
+    await expect(page.locator('.cursor')).toHaveText('3263, 3263')
+    await page.screenshot({ path: info.outputPath('circle.png') })
+    const box = (await view.boundingBox())!
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    await page.mouse.down()
+    await page.mouse.move(x + 80, y - 80)
+    await page.mouse.move(x, y)
+    await page.mouse.up()
+    await expect(page.getByLabel('Height', { exact: true })).toHaveValue(
+      String(baseHeight(3263, 3263) * 16 + 4),
+    )
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.getByRole('button', { name: '31×31' }).click()
+    await page.getByLabel('Sculpt shape').selectOption('Square')
+    await falloff.uncheck()
+    await view.hover()
+    await page.screenshot({ path: info.outputPath('square.png') })
+    await view.click()
+    const jumps = page.getByRole('group', { name: 'Unsaved squares' }).getByRole('button')
+    await expect(jumps).toHaveCount(4)
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.keyboard.press('Control+Shift+z')
+    await expect(jumps).toHaveCount(4)
+    await page.keyboard.press('Escape')
+    await page.getByTitle('Reset perspective').click()
+    await page.screenshot({ path: info.outputPath('seam.png') })
+    for (let i = 0; i < 3; i++) await page.getByTitle('Zoom out').click()
+    await page.screenshot({ path: info.outputPath('landscape.png') })
+    await page.keyboard.press('Control+s')
+    await page.getByText('Save all changes', { exact: true }).click()
+    await expect(page.locator('.review')).toHaveCount(0)
+    const reopened = await restart()
+    await expect(reopened.locator('.mapName')).toContainText('m50_50')
+    const result = new MapBuild(root).run(names, info.outputDir)
+    for (const [i, name] of names.entries()) {
+      const square = expected[i],
+        offset = origin(name)
+      for (let x = 3248; x <= 3279; x++)
+        for (let z = 3248; z <= 3279; z++) {
+          if (x < offset.x || x >= offset.x + 64 || z < offset.z || z >= offset.z + 64) continue
+          const tile = square.land.get(key({ level: 0, x: x - offset.x, z: z - offset.z }))!
+          tile.h = (tile.h === 1 ? 0 : tile.h || baseHeight(x, z) * 16) + 4
+        }
+      expect(read(name).land).toEqual(square.land)
+      expect(fs.readFileSync(path.join(result.output!, name)).equals(packMap(square).m)).toBe(true)
+    }
   } finally {
     await close()
   }

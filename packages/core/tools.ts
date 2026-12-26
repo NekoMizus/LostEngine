@@ -28,7 +28,17 @@ export function arrange(items: Placement[], target: Point, turns: number) {
   })
 }
 
-export function stroke(points: Map<string, Point>, from: Point, to: Point, size: number, clip?: string) {
+export type BrushCell = Point & { weight?: number }
+export type BrushShape = 'Square' | 'Circle'
+
+export function stroke(
+  points: Map<string, BrushCell>,
+  from: Point,
+  to: Point,
+  size: number,
+  shape: BrushShape = 'Square',
+  falloff = false,
+) {
   const steps = Math.max(1, Math.abs(to.x - from.x), Math.abs(to.z - from.z))
   const r = Math.floor(size / 2)
   for (let i = 0; i <= steps; i++) {
@@ -36,9 +46,15 @@ export function stroke(points: Map<string, Point>, from: Point, to: Point, size:
     const cz = Math.round(from.z + ((to.z - from.z) * i) / steps)
     for (let x = cx - r; x <= cx + r; x++)
       for (let z = cz - r; z <= cz + r; z++) {
-        if (clip && squareName(x, z) !== clip) continue
+        const distance =
+          shape === 'Circle' ? Math.hypot(x - cx, z - cz) : Math.max(Math.abs(x - cx), Math.abs(z - cz))
+        if (distance > r) continue
+        const id = to.level + ':' + x + ',' + z
+        const weight = falloff ? 1 - distance / (r + 1) : 1
+        const previous = points.get(id)
+        if (previous && (previous.weight ?? 1) >= weight) continue
         const p = { x, z, level: to.level }
-        points.set(p.level + ':' + x + ',' + z, p)
+        points.set(id, falloff ? { ...p, weight } : p)
       }
   }
 }

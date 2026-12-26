@@ -32,4 +32,4 @@ Scenery uses the same brush sizes. Sampling scenery with a normal click keeps it
 2. Drag from the center tile one tile northeast to `3264, 3264`. Release. On the original map this blocks 14 tiles and lists four entries under **Unsaved squares**.
 3. Press **Ctrl+Z** once to undo all four or [review and save](saving.md) the changes together.
 
-Blue marks a preview waiting for map data. If you release while squares are loading, the editor applies the stroke once they are ready. Press **Esc** to cancel. A missing square or a read error rejects the entire stroke. Use a smaller brush near the edge of the mapped world. [Sculpt](islands.md#reshape-the-ground) still works inside one square.
+Blue marks a preview waiting for map data. If you release while squares are loading, the editor applies the stroke once they are ready. Press **Esc** to cancel. A missing square or a read error rejects the entire stroke. Use a smaller brush near the edge of the mapped world. For a larger footprint, [sculpt terrain](islands.md#reshape-the-ground) with square or circular brushes up to **31×31** on plane 0.
