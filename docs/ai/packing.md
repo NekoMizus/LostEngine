@@ -1,0 +1,37 @@
+# Map packing and compilation
+
+`packages/packer/{build,maps,full}.ts` · [CLI](commands.md)
+
+```ts
+idMap(root: string, kind: string): Map<string, number>
+mapIds(root: string): Ids
+mapNames(root: string): string[]
+packMap(square: Square): Record<'m' | 'l' | 'n' | 'o', Uint8Array>
+new MapBuild(root: string, revision?: number)
+run(names: string[], output?: string, crcFile?: string): BuildResult
+fullBuild(root: string, output: string, dist: string, revision?: number, previous?: string): BuildResult
+verifyStore(src: string, file: string): BuildResult
+type BuildResult = {
+  squares: number; streams: number; bytes: number; verified: number
+  output?: string; full?: boolean; log?: string
+}
+```
+
+## MapBuild.run
+
+Nonempty square names (`m50_50`). Parse with [IDs](maps.md). Omit output for validation. Existing output parent → new `maps-*` folder.
+
+| Stream | Encoding |
+| --- | --- |
+| m terrain | 16,384 tile keys. Overlay, flags, underlay, height terminator. |
+| l scenery | Sorted ID/key. Smart ID and key deltas, `shape*4+angle`, zero terminators. |
+| n NPCs | BE16 tile key, byte count, BE16 IDs |
+| o items | As n, byte quantity after each ID |
+
+Writes individual streams, `server/maps`, `manifest.json` (size, signed CRC32, optional archiveId). 244+ adds m/l gzip. Historical file `key=crc` checks m/l only, all for 289, matching keys elsewhere. Mismatch throws. No CRC file → verified 0.
+
+## fullBuild
+
+289 + `dist/engine289.mjs`. Private `project-*` stage, copied Content and optional previous `data/pack` if `.build/state` exists there. Worker resets reuse on root/revision change. `clean` skips reuse.
+
+Compiler timeout 240 s. `verifyStore` replays append/delete records and compares all four streams per square against fresh JM2 encoding. Success → `full: true`, `data/pack`, `build.log`. Failure removes stage.

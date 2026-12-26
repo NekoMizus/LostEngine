@@ -6,6 +6,7 @@ These instructions apply throughout the repository. Run commands from the reposi
 
 - Check the current branch, upstream and working tree. Preserve unrelated changes, including staged work.
 - Read the relevant code, tests and [editor and build guide](docs/guide.md). Follow existing TypeScript, React and Prettier conventions.
+- Use the [AI reference index](docs/ai/index.md) to load only the API and format pages relevant to the task.
 - Keep changes focused. Reuse existing dependencies where practical and avoid unrelated refactoring. Change the application version only when requested.
 - Respect package boundaries. Route editor file operations through the preload API and desktop worker. Preserve supported LostCity revisions and file formats unless asked to change them.
 
@@ -21,7 +22,8 @@ These instructions apply throughout the repository. Run commands from the reposi
 
 - For every new feature, update `docs/` in the same commit. Explain what the feature does, how it works, how to use it and any relevant limitations. Include a short example or steps with an expected result.
 - For improvements and bug fixes, use judgment. Update the guide when workflows, controls, defaults or compatibility change. Always correct instructions made inaccurate by the change.
-- Prefer extending `docs/guide.md`. Link new pages from the guide. Keep `README.md` brief and update it when setup, first use or navigation changes.
+- Update the [human guide](docs/humans/index.md) for user workflows and the [AI reference](docs/ai/index.md) for changed contracts, commands and formats. Keep AI pages concise and specific to one task.
+- Link new pages from their section index and its toctree. Keep [the editor and build guide](docs/guide.md) current. Follow its strict site build instructions when changing documentation. Keep `README.md` brief and update it when setup, first use or navigation changes.
 
 ## Commit and push
 

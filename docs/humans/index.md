@@ -1,0 +1,53 @@
+# For humans
+
+New to the editor? [Set it up](installation.md), then [rotate a tree and pack the map](getting-started.md). You’ll see how to undo a change before you save anything.
+
+**Find your way**
+
+- [Identify the panels and tools](interface.md)
+- [Find a place or tile and move the camera](navigation.md)
+- [Look up a keyboard shortcut](keyboard-shortcuts.md)
+
+**Change the world**
+
+- [Move, rotate and copy scenery](map-editing.md)
+- [Paint floors and use brushes](terrain-and-brushes.md)
+- [Place a tree, character or item](objects-and-spawns.md)
+- [Review, save or discard changes](saving.md)
+
+**Change what things do**
+
+- [Edit or duplicate a definition](definitions.md)
+- [Change a spell or open a script](scripts-and-spells.md)
+- [Preview a model or animation](models-and-animations.md)
+
+**Test and get help**
+
+- [Pack a map, compile or play](building-and-playing.md)
+- [Look inside a cache](cache-browser.md)
+- [Check supported versions](compatibility.md)
+- [Fix a problem](troubleshooting.md)
+- [Look up an unfamiliar word](glossary.md)
+
+```{toctree}
+:hidden:
+:maxdepth: 1
+
+installation
+getting-started
+interface
+navigation
+map-editing
+terrain-and-brushes
+objects-and-spawns
+saving
+definitions
+scripts-and-spells
+models-and-animations
+building-and-playing
+cache-browser
+compatibility
+keyboard-shortcuts
+troubleshooting
+glossary
+```

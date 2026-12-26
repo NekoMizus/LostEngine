@@ -1,0 +1,26 @@
+# Rendering and picking
+
+`packages/renderer/scene.ts` · Three.js orthographic · owner `packages/editors/world.tsx`
+
+```ts
+new Viewport(canvas, assets, onBearing, onCenter)
+update(region: Region, layers: Set<Layer>, point: Point, selection: Selection): void
+focus(p: Point, reset = false, overhead = false): void
+zoom(factor: number): void
+select(p: Selection): void
+pick(clientX: number, clientY: number, onlyTile = false): Pick | Point | null
+hover(points: Point[], placements: Placement[] = [], invalid = false, spawn?: Definition): void
+dispose(): void
+```
+
+- World tile center → `(x+0.5, land.center(p), -z-0.5)`. Bearing in radians. Pan end >10 tiles from bounds center → `onCenter`. Render radius 40.
+- `update` rebuilds visible groups on region/layer/center/level change. Upper levels on → through plane 3, else through selected level. Spawn markers filter to selected level. `select` refreshes highlights.
+- `pick` checks scenery instances first unless onlyTile. `Pick {map, loc, matrix, geo}` uses local placement. Terrain hit → world Point on selected level. Ground hidden/miss → null if no object hit.
+- `hover` world coordinates. Invalid preview marked red. Commit through [state](state.md). `draw()` coalesces frames. Dispose on unmount. Preserve shared [asset geometry](assets.md).
+
+## Terrain
+
+`packages/renderer/terrain.ts` · `new Landscape(assets,region)`
+
+- `tile(x,z,level)` → local lookup or `emptyTile`. `height` caches per vertex. `center(p)` averages four corners. `mesh(bounds,plane,grid,collision)` → group.
+- `footprint(d,p)` in `assets.ts` uses width/length for shapes 10/11, swaps on odd angles, otherwise 1×1. Lighting, materials, collision are previews.

@@ -1,0 +1,36 @@
+# Fix a problem
+
+## The editor won't open
+
+Check that you ran `npm ci` in the folder containing LostEngine's `package.json`. Run `node --version` and check for 24 or later. Run `npm start` in the same folder. A graphical desktop with WebGL 2 is required for the 3D view. See [setup](installation.md).
+
+## I see the wrong world or no map
+
+Choose **File → Open Content folder** and select the folder that contains `maps`, `pack`, `models`, `textures` and `scripts`. Check the folder name at the top and the [revision](compatibility.md) beside **World**. If a specific folder keeps opening at startup, check whether `LOSTENGINE_CONTENT` is set.
+
+## I can't find or select something
+
+- Choose **Select**, then **View → Reset camera**. Turn on **Terrain** and **Scenery** under **Layers**. Check the active plane.
+- Use **World → Objects** for existing scenery on the active plane. Use **Assets** to find designs you can place.
+- Alt-click the ground, then look in **Tile contents**. Several objects can share one tile.
+- Choose **View → Diagnostics** for missing files. The example 289 checkout lists 14 model IDs with no matching `.ob2` file. Other projects may show a different count.
+
+## A preview turns red or a brush stops
+
+Select a tile inside the square you want to change. A move or paste must fit all placement starting points inside that square and on valid levels. Brushes stop at the edge. Finish your edits in one square before working in the next.
+
+## I can't switch areas or save
+
+If a review opens, finish [saving or discarding](saving.md) and repeat the action. If a file changed outside LostEngine, preserve your work separately before discarding the old draft and reloading. For a duplicate name or unavailable ID, reload the project and pick an unused symbol.
+
+## Compile or Play is dimmed
+
+Verify that you have revision 289 Content and the [Engine setup](building-and-playing.md). The `LOSTENGINE_STANDALONE=1` setting disables integration at build time. Remove that setting and restart with `npm start`. Hover over **Play** for its requirements.
+
+## My change doesn't appear in the game
+
+Save the file. Close the old playtest and click **Play** to load a fresh build. **Pack map** only exports map data. If a script fails to compile, check the reported file and the last change you made.
+
+## A historical checksum doesn't match
+
+This command-line comparison checks whether terrain and scenery match an original release. An intentional edit can change that result. Keep your changes. Use [the pack command without a historical file](../ai/commands.md) to check an edited world, or compare a separate unmodified copy to the matching release.

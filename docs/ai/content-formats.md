@@ -1,0 +1,32 @@
+# Content formats
+
+Paths relative to Content root. UTF-8, LF/CRLF. [Workspace](workspace.md) owns I/O.
+
+## `maps/m<X>_<Z>.jm2`
+
+```text
+==== MAP ====
+0 25 32: h30 u50
+==== LOC ====
+0 25 32: 1278 10 3
+==== NPC ====
+0 25 31: 0
+==== OBJ ====
+0 25 30: 290 1
+```
+
+`level x z: payload`. Single spaces. Level 0–3, local X/Z 0–63. MAP + LOC required. Each section at most once. [Parser](maps.md)
+
+| Section | Payload |
+| --- | --- |
+| MAP | Unique tile. Space-separated tokens, each prefix once. `h0..255` height, `u1..174` underlay, `f1..32` flags, `o1..255[;shape[;rotation]]` overlay. Shape 0–11, rotation 0–3. Floor value = ID + 1. |
+| LOC | `id [shape [angle]]`. ID 0–32766, shape 0–22 default 10, angle 0–3 default 0. Multiple per tile. |
+| NPC | `id` (0–65535). Up to 255 per tile. |
+| OBJ | `id count` (0–65535, 0–255). Up to 255 entries per tile. |
+
+## IDs and sources
+
+- `pack/<kind>.pack` → `decimalID=symbol`, unique IDs + names per file. `map.pack` uses terrain/scenery names e.g. `m50_50`, `l50_50`.
+- `maps/labels.txt` → `=name,x,z` world coordinates. Index keeps labels with existing squares.
+- `scripts/**` → [definitions](definitions.md) by extension. `.rs2` and `.constant` raw text in editor.
+- `models/*.ob2` ↔ `model.pack`. `models/*.anim` ↔ `animset.pack` when present. `anim.pack` maps frame symbols. `textures/*.png` ↔ `texture.pack`. Recursive scan, basename match, max 1 MiB per indexed binary.

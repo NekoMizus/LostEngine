@@ -1,0 +1,34 @@
+# Workspace
+
+`packages/core/project.ts` · worker-owned · types in `packages/core/api.ts`.
+
+```ts
+new Workspace(root: string, revision?: number)
+project(): Project
+region(name: string): Region
+source(file: string): string
+find(symbol: string): Match[]
+save(patch: Patch): void
+build(name: string, output: string): BuildResult
+
+type Region = Record<string, Square>
+type Match = { file: string; line: number; preview: string }
+type Patch = { file: string; before: string; after: string; allocate?: { symbol: string; id: number } }
+```
+
+## Project
+
+- `root` canonical, `revision` numeric, `maps` square names, `labels` name/x/z, `files` indexed script paths.
+- `catalog` kind → [Definition](definitions.md)[], `nextIds` kind → next ID, `diagnostics` strings.
+- `models / textures / animations` symbol → Uint8Array. `animationIds` Map symbol → ID. Main adds `canCompile? / canPlay?`.
+- `project()` populates in-memory SQLite sources. Close `ws.index` when replacing workspace or ending tests.
+- `find` case-sensitive substring, ≤128 input chars, ≤200 results ordered by file then line (1-based), trimmed preview ≤180 chars. Empty/overlong query → [].
+
+## Writes
+
+1. Read `before` via `source(file)` or `region(name)[name].source`. Preserve exact text.
+2. `file` ∈ `project.files` or `maps/<known square>.jm2`. Map save parses `after` with current pack IDs. [Allocation](definitions.md) for scripts only.
+3. `packages/core/files.ts` rejects paths outside root, links, non-files, invalid UTF-8, NUL, reads >16 MiB. `save` caps `after.length` at 16×1024² code units and rejects NUL.
+4. `saveFile(root,file,before,after)` checks current text before temp write and before rename. Conflict → reject, reload/reapply. Script save updates SQLite. UI reloads project after script save.
+
+Direct `Workspace.build` handles one square or empty string only. Worker intercepts `full` and `clean`.

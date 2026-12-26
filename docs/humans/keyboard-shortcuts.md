@@ -1,0 +1,34 @@
+# Keyboard and mouse shortcuts
+
+Choose **Help → Viewport controls** in the editor for a reminder. Finish typing in search boxes or fields before using map shortcuts. Click **Select** to return to ordinary map controls.
+
+## Explore
+
+| Action | Control |
+| --- | --- |
+| Pan | Left-drag in Select, or middle-drag with any brush |
+| Orbit and zoom | Right-drag and scroll |
+| Move in steps | W A S D, hold Shift for larger steps |
+| Center selection | F |
+| Toggle tile grid | G |
+| Select ground under scenery | Alt+click in Select |
+| Open Content folder | Ctrl+O |
+
+## Edit
+
+| Action | Control |
+| --- | --- |
+| Select or leave a tool | V or Esc |
+| Add or remove scenery from a group | Shift+click in Select |
+| Move selection | M, then click the destination |
+| Nudge one tile | Arrow keys |
+| Turn a quarter turn | R or ] for right, [ for left |
+| Copy and start pasting scenery | Ctrl+C, then Ctrl+V |
+| Place copies and finish | Click once per copy, then Esc |
+| Sample scenery or a floor | I, then click scenery or Alt+click ground |
+| Apply a brush | Left-click or drag and release |
+| Remove selected scenery | Delete |
+| Undo or redo a map edit | Ctrl+Z or Ctrl+Shift+Z |
+| Review map changes | Ctrl+S |
+
+During a move, paste or scenery placement, rotation keys turn the preview. In Select they turn the selected scenery. **Ctrl+S** opens a review. Only **Save file** writes the edit. On macOS you can use Command in place of Ctrl for these shortcuts.

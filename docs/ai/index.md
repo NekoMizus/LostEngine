@@ -1,0 +1,40 @@
+# For AI
+
+Load only the page for your task. Repo-relative paths. Internal APIs in TypeScript signature notation.
+
+| Task | Reference |
+| --- | --- |
+| Locate code | [Packages](architecture.md) |
+| IPC, `window.studio` | [Desktop](desktop-api.md) |
+| Index, search, write | [Workspace](workspace.md) |
+| Tools, undo, selection | [State](state.md) |
+| Read/write JM2 | [Maps](maps.md) |
+| Source syntax, IDs | [Content](content-formats.md) |
+| Fields, spells, copy | [Definitions](definitions.md) |
+| Models, animation | [Assets](assets.md) |
+| Camera, terrain, picking | [Rendering](rendering.md) |
+| JAG, JS5 | [Cache](cache.md) |
+| Detect versions | [Revisions](revisions.md) |
+| Encode, compile | [Packing](packing.md) |
+| CLI, environment | [Commands](commands.md) |
+| Verify changes | [Tests](testing.md) |
+
+```{toctree}
+:hidden:
+:maxdepth: 1
+
+architecture
+desktop-api
+workspace
+state
+maps
+content-formats
+definitions
+assets
+rendering
+cache
+revisions
+packing
+commands
+testing
+```

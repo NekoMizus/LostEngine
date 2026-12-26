@@ -1,0 +1,45 @@
+.wy-nav-side {
+  background: #202329;
+}
+
+.wy-side-nav-search,
+.wy-nav-top {
+  background: #17191e;
+  border-bottom: 3px solid #ffae5a;
+}
+
+.wy-side-nav-search input[type='text'] {
+  border-color: #ffae5a;
+}
+
+.wy-nav-content {
+  max-width: 58rem;
+}
+
+.rst-content a.reference.internal {
+  color: #146596;
+}
+
+.rst-content a.reference.internal:hover {
+  text-decoration: underline;
+}
+
+.rst-content code.literal {
+  color: #8b3e0a;
+  overflow-wrap: anywhere;
+}
+
+.rst-content .wy-table-responsive table :is(td, th) {
+  white-space: normal;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.rst-content .wy-table-responsive table td:first-child {
+  min-width: 6.5em;
+}
+
+.rst-content div.highlight pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

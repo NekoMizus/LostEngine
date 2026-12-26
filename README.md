@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-On first launch the editor looks for `.ai/LostCity/Content`. Choose **File → Open Content folder** to use another checkout. **Save file writes directly to the selected Content folder.** Use a working copy for experiments.
+On first launch the editor looks for `.ai/LostCity/Content`. Choose **File → Open Content folder** to use another checkout. **Save file writes directly to the selected Content folder.** [Make a practice copy](docs/humans/installation.md) before trying the tutorial.
 
 ## Make a first edit
 
@@ -20,4 +20,9 @@ On first launch the editor looks for `.ai/LostCity/Content`. Choose **File → O
 3. Press **Ctrl+S** to inspect the diff for `maps/m50_50.jm2`. Choose **Save file** to apply it.
 4. Choose **Pack map → Show files** to inspect the four map streams and their manifest.
 
-See the [editor and build guide](docs/guide.md) for revision support, playtests, command-line packing and tests. [Third-party notices](THIRD_PARTY_NOTICES.txt) cover the local LostCity integrations.
+## Documentation
+
+- [For humans](docs/humans/index.md) — Follow the illustrated first edit, explore the controls and troubleshoot a project.
+- [For AI](docs/ai/index.md) — Find API signatures, Content formats, commands and tests by task.
+
+The [documentation home](docs/index.md) links both sections and the [editor and build guide](docs/guide.md). [Third-party notices](THIRD_PARTY_NOTICES.txt) cover the local LostCity integrations.
