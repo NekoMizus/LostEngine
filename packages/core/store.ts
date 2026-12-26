@@ -1,3 +1,4 @@
+import { projectRoom, roomCatalog, roomChanges, timber, type RoomDraft } from './room.ts'
 import type { PrefabChange } from './prefabs.ts'
 import { port, prepareIsland, seaman, symbols } from './island-content.ts'
 import type { Island } from './island.ts'
@@ -30,7 +31,17 @@ import type { Definition } from '../formats/definitions.ts'
 import type { BuildResult } from '../packer/build.ts'
 export type Selection = Point & { line?: number; extras?: { map: string; line: number }[] }
 export type Tool =
-  'Select' | 'Area' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
+  | 'Select'
+  | 'Room'
+  | 'Area'
+  | 'Move'
+  | 'Rotate'
+  | 'Place'
+  | 'Paint'
+  | 'Sample'
+  | 'Paste'
+  | 'Collision'
+  | 'Sculpt'
 export type Panel =
   'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | 'island' | 'square' | null
 export const layers = [
@@ -75,6 +86,7 @@ type State = {
   sampledShape?: number
   clipboard: Placement[]
   areaLayers: AreaLayers
+  room?: RoomDraft
   rectangle?: Area
   areaClipboard?: AreaStamp
   areaPreview?: AreaStamp
@@ -122,6 +134,48 @@ export const useStudio = create<State>(() => ({
 }))
 export const get = useStudio.getState,
   set = useStudio.setState
+useStudio.subscribe((s, prev) => {
+  if (!s.room) return
+  if (s.tool !== 'Room') set({ room: undefined })
+  else if (
+    s.project !== prev.project ||
+    s.map !== prev.map ||
+    s.selection.level !== prev.selection.level ||
+    s.region[s.map] !== prev.region[s.map]
+  )
+    set({ tool: 'Select', room: undefined })
+})
+
+export function startRoom() {
+  const {
+    project,
+    selection: { x, z, level },
+    layers,
+  } = get()
+  if (!project) return
+  const catalog = roomCatalog(project)
+  const options = catalog.hasTimber ? timber : { floor: '', wall: '', doorway: '', roof: '' }
+  set({
+    tool: 'Room',
+    room: { catalog, options, hideRoof: false },
+    selection: { x, z, level },
+    selected: undefined,
+    layers: new Set(layers).add('Terrain').add('Scenery'),
+    error: '',
+    message: '',
+  })
+}
+export function applyRoom() {
+  editBatch([], (s, batch) => {
+    if (s.tool !== 'Room' || !s.room) throw Error('Draw a room first.')
+    const plan = projectRoom(s.region[s.map], s.map, s.selection.level, s.room)
+    const changes = roomChanges(plan)
+    const point = plan.entrance!
+    batch.set(s.map, { point, changes })
+    return () => point
+  })
+}
+
 // A move owns rows in one snapshot. A copy is independent of later edits to that square.
 useStudio.subscribe((s, prev) => {
   if (!s.rectangle && !s.areaPreview && !s.areaClipboard && s.tool !== 'Area') return
@@ -189,7 +243,7 @@ export function dirty(s = get()) {
   return !!s.related.length || !!Object.keys(s.drafts).length
 }
 export function selected(s: State) {
-  if (s.selected || s.tool === 'Area') return
+  if (s.selected || s.tool === 'Area' || s.tool === 'Room') return
   return s.region[s.map]?.locs.find((p) => p.line === s.selection.line)
 }
 export function world(p: Placement, map: string) {
@@ -912,6 +966,7 @@ export function discard() {
     const { x, z, level } = s.selection
     set({
       region,
+      ...(s.room ? { tool: 'Select' as const } : {}),
       rectangle: undefined,
       areaPreview: undefined,
       areaClipboard: undefined,

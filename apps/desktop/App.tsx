@@ -1,10 +1,11 @@
+import { projectRoom } from '../../packages/core/room.ts'
 import type { Patch } from '../../packages/core/api.ts'
 import { SquareEditor } from '../../packages/editors/square.tsx'
 import { IslandEditor } from '../../packages/editors/island.tsx'
 import { SourceEditor } from '../../packages/editors/source.tsx'
 import { CacheBrowser } from '../../packages/editors/cache.tsx'
 import { createRoot } from 'react-dom/client'
-import { useState, useEffect, useMemo } from 'react'
+import { lazy, Suspense, useState, useEffect, useMemo } from 'react'
 import { structuredPatch } from 'diff'
 import {
   Play,
@@ -16,6 +17,7 @@ import {
   Move,
   MousePointer2,
   SquareDashed,
+  House,
   RotateCw,
   PlusSquare,
   Grid2x2,
@@ -39,6 +41,7 @@ import {
   cancelPending,
   startSculpt,
   startArea,
+  startRoom,
   captureStamp,
   pasteArea,
   activateLayer,
@@ -202,6 +205,7 @@ function Modal() {
         {panel === 'help' && (
           <div className="helpList">
             {[
+              ['Room', 'Drag a rectangle, then click a wall for the opening'],
               ['Left drag', 'Area selection, brush stroke or pan · Middle drag pans'],
               ['Shift + click', 'Toggle scenery in selection'],
               ['Ctrl C / Ctrl V', 'Copy / paste scenery or an Area · Click to stamp'],
@@ -259,6 +263,7 @@ function Menu() {
     Edit: [
       ['Generate Island', () => set({ panel: 'island', error: '' }), maps],
       ['Sculpt terrain', startSculpt, maps],
+      ['Build room', startRoom, maps],
       ['Undo', () => undo(), !!s.undoStack.length],
       ['Redo', () => undo(true), !!s.redoStack.length],
       ['Copy scenery', copyGroup, !!selected(s)],
@@ -314,6 +319,7 @@ function Menu() {
 const tools = [
   ['Select', MousePointer2],
   ['Area', SquareDashed],
+  ['Room', House],
   ['Move', Move],
   ['Rotate', RotateCw],
   ['Place', PlusSquare],
@@ -323,6 +329,7 @@ const tools = [
 function selectTool(name: Tool) {
   const s = get()
   if (name === 'Area') return startArea()
+  if (name === 'Room') return startRoom()
   if (name === 'Move' && s.tool === 'Area') return captureStamp(true)
   if (name === 'Move' && !selected(s)) {
     notice('Select scenery first, then choose Move.')
@@ -434,8 +441,15 @@ function Split({ name, flip = false }: { name: string; flip?: boolean }) {
     />
   )
 }
+const RoomInspector = lazy(() => import('../../packages/editors/room.tsx'))
+
 function Workspace() {
-  const { project, selection, map, brush, tool } = useStudio()
+  const { project, selection, map, brush, tool, room, region } = useStudio()
+  const square = region[map]
+  const plan = useMemo(
+    () => room && projectRoom(square, map, selection.level, room),
+    [square, map, selection.level, room],
+  )
   const assets = useMemo(() => new Assets(project!), [project])
   useEffect(() => {
     assets.ready.catch(report)
@@ -460,9 +474,15 @@ function Workspace() {
       >
         <Outliner />
         <Split name="left" />
-        <World />
+        <World roomPlan={plan} />
         <Split name="right" flip />
-        <Inspector />
+        {room && plan ? (
+          <Suspense fallback={<aside className="inspector" />}>
+            <RoomInspector room={room} plan={plan} />
+          </Suspense>
+        ) : (
+          <Inspector />
+        )}
         <Split name="bottom" flip />
         <Browser />
       </div>
@@ -497,6 +517,7 @@ function keys(e: KeyboardEvent) {
       set({ panel: s.panel === 'review' && s.review?.kind === 'source' ? 'source' : null, review: undefined })
     return
   }
+  if (s.room && e.key === 'Escape') return selectTool('Select')
   if (
     (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') ||
     e.target instanceof HTMLTextAreaElement ||
@@ -523,6 +544,7 @@ function keys(e: KeyboardEvent) {
   if (k === 'i') selectTool('Sample')
   if (k === 'm') selectTool('Move')
   if (k === 'g') toggle('Grid')
+  if (s.room) return
   if (k === 'r' || k === ']') rotate()
   if (k === '[') rotate(-1)
   if (s.tool === 'Area') return

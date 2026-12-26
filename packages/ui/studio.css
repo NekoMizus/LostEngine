@@ -1523,3 +1523,75 @@ kbd {
     padding-block: 4px;
   }
 }
+
+.viewport canvas.Room {
+  cursor: crosshair;
+}
+.roomOptions {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  line-height: 1.5;
+}
+.roomOptions section {
+  display: grid;
+  gap: 5px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.roomOptions > button {
+  border-color: var(--border);
+}
+.roomOptions strong {
+  color: var(--accent);
+}
+.roomOptions small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.roomOptions input[type='search'] {
+  width: 100%;
+  min-width: 0;
+  margin-top: 5px;
+}
+.roomOptions input[type='checkbox'] {
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+.roomOptions > div {
+  min-width: 0;
+}
+.roomChoices {
+  background: var(--input);
+  max-height: 105px;
+  overflow: auto;
+}
+.roomChoices button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.roomIssues {
+  padding: 10px 14px;
+  max-height: 120px;
+  overflow: auto;
+  flex-shrink: 0;
+  line-height: 1.45;
+  background: #382727;
+  color: #ff9e8f;
+  overflow-wrap: anywhere;
+}
+.roomActions {
+  margin-top: auto;
+  border-top: 1px solid var(--border);
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 12px;
+}
+.roomActions button {
+  flex: 1;
+  padding-inline: 6px;
+}

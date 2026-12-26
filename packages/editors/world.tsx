@@ -1,3 +1,4 @@
+import type { RoomPlan } from '../core/room.ts'
 import { savePrefab } from './prefabs.tsx'
 import { layerLabels as labels } from '../core/prefabs.ts'
 import { modes, sculptFootprint, type Corner, type SculptMode } from '../core/sculpt.ts'
@@ -313,7 +314,7 @@ function AreaOptions({ area, warning }: { area?: Area; warning: string }) {
   )
 }
 
-export function World() {
+export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
   const assets = useContext(AssetContext)
   const {
     region,
@@ -336,6 +337,7 @@ export function World() {
     strength,
     rectangle,
     areaPreview,
+    room,
   } = useStudio()
   const needsBrush = !brush && (tool === 'Place' || tool === 'Paint')
   const [menu, showMenu] = useState<ReturnType<typeof menuAt>>(null)
@@ -345,6 +347,7 @@ export function World() {
     cursor = useRef<HTMLDivElement>(null)
   const activeSquare = region[map]
   const areaMode = tool === 'Area'
+  const outlining = areaMode || !!room
   const [areaHover, setAreaHover] = useState<Point | null>(null)
   const [dragArea, setDragArea] = useState<Area>()
   const sourceArea = dragArea ?? rectangle
@@ -372,7 +375,7 @@ export function World() {
       v = view.current!
     if (!d) return
     const hit = v.pickPlane(x, y, true)
-    if (areaMode) {
+    if (outlining) {
       if (!hit || squareName(hit.x, hit.z) !== map) {
         drag.current = null
         setDragArea(undefined)
@@ -419,9 +422,9 @@ export function World() {
     view.current!.update(region, layers, selection)
   }, [region, layers, selection.level, assets])
   useEffect(() => {
-    view.current!.highlight.visible = !areaMode
+    view.current!.highlight.visible = !outlining
     view.current!.select(selection)
-  }, [selection, areaMode])
+  }, [selection, outlining])
   useEffect(() => {
     view.current!.focus(focus, focus.reset, focus.overhead)
   }, [focus])
@@ -443,19 +446,34 @@ export function World() {
     sculptFalloff,
     strength,
     focus,
+    room,
     areaPreview,
   ]
   useEffect(() => {
     drag.current = null
     down.current = null
     setDragArea(undefined)
-    if (!areaMode) setAreaHover(null)
+    if (!outlining) setAreaHover(null)
     showMenu(null)
     if (hover.current?.level !== selection.level) hover.current = null
   }, gestureInputs)
   useEffect(() => {
     if (pending) return
-    if (areaMode) {
+    if (roomPlan && room?.outline) {
+      const v = view.current!
+      loader.current.preview([])
+      const { points, walls, roof, invalid, entrance, landing } = roomPlan
+      const tiles = landing && invalid.has(landing) ? [...points, landing] : points
+      v.hover(tiles, room.hideRoof ? walls : [...walls, ...roof], invalid)
+      if (points.length)
+        v.outlineArea(
+          points,
+          entrance ?? room.outline.start,
+          invalid.size ? 0xff3322 : entrance ? 0x53ffad : 0xffd781,
+        )
+      return
+    }
+    if (outlining) {
       const v = view.current!
       loader.current.preview([])
       const points =
@@ -474,7 +492,7 @@ export function World() {
     const d = drag.current
     if (d) preview(view.current!, loader.current, d.last, [...d.points.values()], d.start)
     else preview(view.current!, loader.current, hover.current)
-  }, [...gestureInputs, region, pending, sourceArea, projected, areaHover])
+  }, [...gestureInputs, region, pending, sourceArea, projected, areaHover, roomPlan])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (
@@ -516,12 +534,12 @@ export function World() {
         className={tool}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDownCapture={(e) => {
-          if (e.button !== 0 || e.altKey || (!painting && !areaMode)) return
-          if (areaMode && areaPreview) return
+          if (e.button !== 0 || e.altKey || (!painting && !outlining)) return
+          if ((areaMode && areaPreview) || room?.outline) return
           e.stopPropagation()
           if (get().pending || drag.current) return
           const hit = view.current!.pickPlane(e.clientX, e.clientY, true)
-          if (areaMode && (!hit || squareName(hit.x, hit.z) !== map))
+          if (outlining && (!hit || squareName(hit.x, hit.z) !== map))
             return report('Select an area inside the active square.')
           if (!hit) {
             report('No editable tile here.')
@@ -534,7 +552,7 @@ export function World() {
         }}
         onLostPointerCapture={() => {
           if (drag.current) {
-            if (areaMode) {
+            if (outlining) {
               drag.current = null
               setDragArea(undefined)
               return
@@ -552,7 +570,7 @@ export function World() {
           hover.current = null
           drag.current = null
           down.current = null
-          if (!areaMode) view.current?.hover([])
+          if (!outlining) view.current?.hover([])
         }}
         onPointerDown={(e) => {
           down.current = { x: e.clientX, y: e.clientY, button: e.button, id: e.pointerId }
@@ -570,10 +588,14 @@ export function World() {
             extend(e.clientX, e.clientY)
             if (!drag.current) return
             const { start, last } = drag.current
-            if (areaMode) {
+            if (outlining) {
               drag.current = null
               setDragArea(undefined)
               setAreaHover(last)
+              if (room) {
+                set({ room: { ...room, outline: { start, end: last } }, error: '', message: '' })
+                return
+              }
               set({
                 rectangle: captureArea(activeSquare, map, start, last, assets.definitions),
                 error: '',
@@ -600,9 +622,13 @@ export function World() {
             if (!hit) return
             const rect = e.currentTarget.getBoundingClientRect()
             hover.current = null
-            if (areaMode) setAreaHover(null)
+            if (outlining) setAreaHover(null)
             else view.current!.hover([])
             showMenu(menuAt(hit, assets, e.clientX - rect.left, e.clientY - rect.top))
+          } else if (!e.button && room && !e.altKey) {
+            const hit = view.current!.pickPlane(e.clientX, e.clientY, true)
+            if (hit && room.outline)
+              set({ room: { ...room, outline: { ...room.outline, opening: hit } }, error: '' })
           } else if (!e.button && areaMode && !e.altKey) {
             if (areaPreview) {
               const hit = view.current!.pickPlane(e.clientX, e.clientY, true)
@@ -616,7 +642,7 @@ export function World() {
         }}
         onPointerLeave={() => {
           if (get().pending || drag.current) return
-          if (areaMode) return setAreaHover(null)
+          if (outlining) return setAreaHover(null)
           hover.current = null
           preview(view.current!, loader.current, null)
         }}
@@ -627,10 +653,10 @@ export function World() {
             return
           }
           if (e.buttons || get().pending) return
-          if (areaMode) {
+          if (outlining) {
             const pt = view.current!.pickPlane(e.clientX, e.clientY, true)
             if (pt && cursor.current) cursor.current.textContent = pt.x + ', ' + pt.z
-            if (pt?.x !== areaHover?.x || pt?.z !== areaHover?.z) setAreaHover(pt)
+            if (!room?.outline && (pt?.x !== areaHover?.x || pt?.z !== areaHover?.z)) setAreaHover(pt)
             return
           }
           const v = view.current!,
@@ -663,6 +689,11 @@ export function World() {
         <div className="collisionLegend glass">
           <span>Terrain block</span>
           <span>Scenery block</span>
+        </div>
+      )}
+      {room && dragArea && (
+        <div className="toolOptions glass">
+          {dragArea.width}×{dragArea.length}
         </div>
       )}
       {areaMode && <AreaOptions area={areaPreview?.area ?? sourceArea} warning={warning} />}
@@ -794,7 +825,7 @@ export function World() {
         <span>
           {pending
             ? 'Loading squares · Esc to cancel'
-            : areaMode
+            : outlining
               ? 'Middle drag to pan'
               : painting
                 ? 'Drag to apply'

@@ -37,7 +37,7 @@ import * as T from 'three'
 import { emptyTile, key, squareName, type Point } from '../formats/map.ts'
 import type { Region } from '../core/api.ts'
 import type { Assets } from './assets.ts'
-import { baseHeight } from '../core/height.ts'
+import { vertexStep } from '../core/height.ts'
 export { baseHeight } from '../core/height.ts'
 const coords = [
   [0, 0],
@@ -75,7 +75,7 @@ export class Landscape {
     let h = this.heights.get(id)
     if (h !== undefined) return h
     const t = this.tile(x, z, level)
-    const step = t.h ? (t.h === 1 ? 0 : t.h / 16) : level ? 1.875 : baseHeight(x, z)
+    const step = vertexStep(t.h, x, z, level)
     h = step + (level ? this.height(x, z, level - 1) : 0)
     this.heights.set(id, h)
     return h

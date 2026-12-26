@@ -4,11 +4,13 @@
 
 ```ts
 type Selection = Point & { line?: number; extras?: { map: string; line: number }[] }
-type Tool = 'Select' | 'Area' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
+type Tool = 'Select' | 'Room' | 'Area' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
 type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
 activeLayer(s = get()): EditableLayer | undefined
 activateLayer(layer: EditableLayer, asset?: Definition, sample?: Placement): void
 paintCollision(points: Point[], block: boolean): void
+startRoom(): void
+applyRoom(): void
 startSculpt(): void
 projectSculpt(brush: SculptFootprint): ReturnType<typeof sculpt>
 sculptStroke(cells: BrushCell[], start: Point): void
@@ -60,3 +62,10 @@ discard(): void
 - `packages/core/prefabs.ts` builds an ID and symbol index per kind with `prefabCatalog(project.catalog)`. `captureDesign(rectangle, areaLayers, index)` requires catalog symbols only for checked layers. Persist through [Desktop](desktop-api.md#prefab-storage).
 - Design v1 stores width and length (1–64), first-corner pivot and placement offsets from the southwest corner, layer switches and X-major cells indexed by `x * length + z`. Keep nullable floor symbols, overlay shape and rotation, blocking bit, scenery shapes and angles, ordered spawn stacks and counts. Omit heights, source rows, map, plane and asset IDs.
 - `resolveDesign(design, index, map, anchor)` builds an independent copy stamp on the active plane. Use current footprints, encode floors as ID + 1 and reject missing or unrepresentable symbols. **Place** calls `startArea()` and sets `areaPreview` without replacing either clipboard. Use normal Area rotation, validation and history.
+
+## Rooms
+
+- `startRoom()` initializes `room` with `roomCatalog(project)`, symbol options and no outline. The 289 timber preset requires the floor, wall and roof symbols, models and referenced textures. Empty doorway and roof symbols mean a gap and no roof respectively.
+- `packages/core/room.ts` exposes `projectRoom(square, map, level, draft)`. Supply inclusive world corners and one non-corner edge tile as `outline.opening`. The plan contains world preview points, walls, roof, entrance, invalid points and issues. `roomChanges(plan)` rejects issues or an absent opening and returns local JM2 changes.
+- Require a flat 3×3 or larger base, all vertices and the exterior approach in the active square. Reject blocking, bridges, intersecting scenery footprints, occupied upper floors and nonstandard roof spacing. Use wall shape 0 along west/north/east/south at angles 0/1/2/3 and a single shape 2 at each clockwise join. The optional doorway uses nonblocking shape 0. Roof edges and corners use shapes 12 and 13 rotated two additional turns. Fill with shape 17 on level + 1.
+- `applyRoom()` rechecks the current square and uses one `editBatch`. Replace floor coverage, preserve heights and spawns, and OR flags with 4 under a roof. Select the opening. Leaving Room, changing the active square, plane, project or square contents, or discarding edits clears the preview.

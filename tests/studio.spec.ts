@@ -8,12 +8,13 @@ import { MapBuild } from '../packages/packer/build.ts'
 import { readMap, origin, key } from '../packages/formats/map.ts'
 import { packMap } from '../packages/packer/maps.ts'
 const content = path.resolve(process.env.LOSTENGINE_CONTENT || '.ai/LostCity/Content')
-async function launchStudio() {
+async function launchStudio(prepare?: (map: string) => void) {
   test.skip(!fs.existsSync(content), 'Requires local revision 289 Content')
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lostengine-'))
   const root = path.join(tmp, 'LostCity/Content')
   fs.cpSync(content, root, { recursive: true, filter: (p) => !p.includes('/.git') })
   const map = path.join(root, 'maps', 'm50_50.jm2')
+  prepare?.(map)
   const before = fs.readFileSync(map, 'utf8')
   const launch = () =>
     electron.launch({
@@ -1133,6 +1134,92 @@ test('Sculpt previews a four-square summit, undoes one stroke and packs the relo
       expect(read(name).land).toEqual(square.land)
       expect(fs.readFileSync(path.join(result.output!, name)).equals(packMap(square).m)).toBe(true)
     }
+  } finally {
+    await close()
+  }
+})
+
+test('Room previews, cancels, builds and packs a timber cottage', async ({}, info) => {
+  const { app, close, restart, map, root, before } = await launchStudio((file) => {
+    const flat = Array.from({ length: 4096 }, (_, i) => '0 ' + (i >> 6) + ' ' + (i & 63) + ': h30 u2').join(
+      '\n',
+    )
+    fs.writeFileSync(file, '==== MAP ====\n' + flat + '\n==== LOC ====\n==== NPC ====\n==== OBJ ====\n')
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.locator('.mapName')).toContainText('m50_50')
+    await page.getByTitle('Overhead view').click()
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const apply = button('Apply')
+    const view = page.getByLabel('3D world')
+    const box = (await view.boundingBox())!
+    const step = Math.min(box.width / 26, box.height / 20)
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    async function draw() {
+      await page.mouse.move(x - 2 * step, y + 3 * step)
+      await page.mouse.down()
+      await page.mouse.move(x + 2 * step, y - 3 * step, { steps: 6 })
+      await page.mouse.up()
+      await expect(page.locator('.roomOptions')).toContainText('5×7')
+    }
+    await button('Room').click()
+    await expect(page.getByLabel('Wall set')).toHaveValue('timberwall')
+    await page.getByLabel('Wall set').fill('timber')
+    await button('timberwall').click()
+    await page.getByLabel('Doorway').fill('bamboo_')
+    await button('bamboo_doorway').click()
+    await expect(page.getByLabel('Doorway')).toHaveValue('bamboo_doorway')
+    await button('289 Timber Cottage').click()
+    await draw()
+    await expect(apply).toBeDisabled()
+    await page.mouse.click(x - 2 * step, y + 3 * step)
+    await expect(page.getByRole('alert')).toContainText('corners')
+    await page.mouse.click(x - 2 * step, y)
+    await expect(apply).toBeEnabled()
+    await page.keyboard.press('Escape')
+    await expect(view).toHaveClass('Select')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.getByText('Edit', { exact: true }).click()
+    await button('Build room').click()
+    await draw()
+    await page.mouse.click(x + 2 * step, y)
+    await page.mouse.click(x, y + 3 * step)
+    await expect(page.locator('.roomOptions')).toContainText('19 wall pieces · 35 roof pieces')
+    await page.getByLabel('Hide preview roof').check()
+    await page.screenshot({ path: info.outputPath('opening.png') })
+    await page.getByLabel('Hide preview roof').uncheck()
+    await page.getByTitle('Reset perspective').click()
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: info.outputPath('preview.png') })
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await page.screenshot({ path: info.outputPath('compact.png') })
+    expect(await page.locator('.toolbar').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await apply.click()
+    await expect(view).toHaveClass('Select')
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.keyboard.press('Control+Shift+z')
+    await expect(page.locator('button.save')).toBeEnabled()
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: info.outputPath('built.png') })
+    expect(fs.readFileSync(map, 'utf8')).toBe(before)
+    await page.keyboard.press('Control+s')
+    await button('Save file').click()
+    await expect(page.locator('.review')).toHaveCount(0)
+    const saved = readMap(fs.readFileSync(map, 'utf8'))
+    expect(saved.locs).toHaveLength(54)
+    expect(saved.locs.some((p) => !p.level && p.x === 25 && p.z === 29)).toBe(false)
+    expect(saved.land.get(key({ level: 0, x: 25, z: 29 }))).toMatchObject({ o: 5, flags: 4 })
+    const reopened = await restart()
+    await expect(reopened.locator('.mapName')).toContainText('m50_50')
+    const result = new MapBuild(root).run(['m50_50'], info.outputDir)
+    for (const kind of ['l', 'm'] as const)
+      expect(fs.readFileSync(path.join(result.output!, kind + '50_50')).equals(packMap(saved)[kind])).toBe(
+        true,
+      )
   } finally {
     await close()
   }

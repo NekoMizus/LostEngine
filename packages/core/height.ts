@@ -27,3 +27,8 @@ export function baseHeight(x: number, z: number) {
     ((sample(x, z, 1) - 128) >> 2)
   return Math.min(60, Math.max(10, ((raw * 0.3) | 0) + 35)) / 16
 }
+
+// JM2 encodes zero as an implicit height and one as an explicit zero step.
+export function vertexStep(h: number, x: number, z: number, level: number) {
+  return h ? (h === 1 ? 0 : h / 16) : level ? 1.875 : baseHeight(x, z)
+}

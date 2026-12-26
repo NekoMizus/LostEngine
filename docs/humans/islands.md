@@ -53,4 +53,20 @@ Blue marks a preview waiting for map data. You can release while it loads or pre
 
 ## Start a cottage
 
-On the default 12×12 clearing, [paint](terrain-and-brushes.md) a 5×5 patch of `woodenfloor`. Switch to **Assets → Scenery** and choose `timberwall` and **1×1**. Place straight wall pieces along the edge, turn them with **R** and leave a doorway. Use **Plane 1** to place `thatched_timberroof` pieces above the room. You can also [copy groups of scenery](map-editing.md) from an existing house. Paint the floor separately.
+Build a 5×7 cottage in the middle of the default 12×12 clearing. You can also use a [flat grass square](navigation.md#create-a-map-square).
+
+1. Choose **Plane 0** and **Overhead view**, then **Room** on the toolbar or **Edit → Build room**.
+2. In revision 289, keep **289 Timber Cottage**. This preset uses `woodenfloor`, `timberwall`, an open gap and `thatched_timberroof`. It appears only when the project contains the required assets and shapes.
+3. Drag between opposite corner tiles. Both count toward the dimensions. For Codexia in `m48_46`, try `3102, 2973` to `3106, 2979`.
+4. Click a straight wall tile, for example `3104, 2973` on the south wall. A green diamond marks the opening. Click another straight segment to move it. **Hide preview roof** lets you inspect the walls without removing the roof.
+5. Check for **35 tiles · 19 wall pieces · 35 roof pieces**. Choose **Apply**. Turn on **Show upper levels** to see the roof on plane 1. **Ctrl+Z** removes the whole cottage. [Review and save](saving.md) before using [Play](building-and-playing.md). Walk through the gap and the roof should disappear above you.
+
+**Redraw** keeps your materials and clears the outline. **Cancel** or **Esc** leaves the draft untouched. Switching tools, squares or planes also ends the preview.
+
+### Choose materials and resolve conflicts
+
+Type part of a symbol in the Room builder and choose a match. The floor covers the full rectangle. An overlay keeps the underlying ground, while an underlay replaces both visible layers. **Doorway** accepts a nonblocking straight piece without actions. Clear it for a gap. Clear **Roof** for an open top, including on plane 3. Add furniture separately.
+
+Red marks a conflict. Read the explanation in the inspector. Use a flat area at least 3×3 with no blocked tiles, bridges or overlapping scenery. Leave one tile along the north and east edges of the square for the foundation corners. Keep the tile outside the opening clear and inside the square. On upper planes it also needs a floor. A roof needs an empty plane immediately above at normal height. [Flatten uneven ground](#reshape-the-ground) before drawing.
+
+The tool preserves heights, spawns and unrelated tile flags. It checks the immediate approach to the doorway. Check longer routes, nearby spawns and any custom scenery in Play.

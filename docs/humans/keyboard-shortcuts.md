@@ -24,6 +24,7 @@ Choose **Help → Viewport controls** in the editor for a reminder. Finish typin
 | Choose a [layer tool](layers.md) | Click a layer name in World → Layers |
 | Add or remove scenery from a group | Shift+click in Select |
 | Select a [rectangular area](map-editing.md#copy-or-move-a-rectangular-area) | Choose Area and drag between corners |
+| [Build a room](islands.md#start-a-cottage) | Choose Room, drag between corners, click a straight wall and select Apply |
 | Move selection | M, then click the destination |
 | Nudge one tile | Arrow keys |
 | Turn a quarter turn | R or ] for right, [ for left |

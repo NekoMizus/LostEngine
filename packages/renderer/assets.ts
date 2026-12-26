@@ -142,10 +142,14 @@ export class Assets {
     if (!frame && this.geometries.has(k)) return this.geometries.get(k)!
     const batches = new Map<number, number[]>()
     const recol = new Map<number, number>()
+    const retex = new Map<number, number>()
     for (let i = 1; i <= 9; i++) {
       const s = d.fields['recol' + i + 's'],
         v = d.fields['recol' + i + 'd']
       if (s && v) recol.set(hsl15(+s), hsl15(+v))
+      const from = this.textureIds.get(d.fields['retex' + i + 's'])
+      const to = this.textureIds.get(d.fields['retex' + i + 'd'])
+      if (from !== undefined && to !== undefined) retex.set(from, to)
     }
     const parts: Model[] = []
     for (const name of modelNames(d, shape, this.names)) {
@@ -164,7 +168,7 @@ export class Assets {
     for (const model of frame ? pose(parts, frame) : parts) {
       for (const face of model.faces) {
         if (face.alpha > 220) continue
-        const id = face.texture < 0 ? -1 : face.colour
+        const id = face.texture < 0 ? -1 : (retex.get(face.colour) ?? face.colour)
         const colour = id === -1 ? hsl(recol.get(face.colour) ?? face.colour) : new T.Color(0xffffff)
         const values = batches.get(id) ?? []
         for (const i of [face.a, face.b, face.c]) {

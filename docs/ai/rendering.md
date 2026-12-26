@@ -27,6 +27,7 @@ dispose(): void
 - Collision overlays use separate red terrain and orange scenery markers on the selected plane. These markers cannot intercept spawn picking.
 - `hover` world coordinates. Invalid points or placement anchors in the supplied set are marked red. Blue indicates loading. Commit through [state](state.md). `draw()` coalesces frames. Dispose on unmount. Preserve shared [asset geometry](assets.md).
 - [Sculpt](islands.md#sculpt-terrain) uses plane picking with gaps. Call `hover` for the tiles then `sculptCorners` for instanced dots at world vertices. Size and brightness indicate strength. Protected corners are gray.
+- [Room](state.md#rooms) uses the Area drag gesture. After release, pick an opening on the active plane. Pass world tiles and ghost placements to `hover` with the same point references as the invalid set. Use `outlineArea` to mark the opening. Hiding the preview roof only omits those ghosts.
 - Area uses `pickPlane` with gaps enabled. Call `hover` first, then `outlineArea` with opposite corners first and last. Omit spawns for the source and pass the spawn tile list for the destination. The next hover clears both outlines.
 
 ## Terrain
