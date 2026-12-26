@@ -1,3 +1,4 @@
+import type { BiomeOptions } from './biome.ts'
 import { dungeonChanges, projectDungeon, type DungeonOptions } from './dungeon.ts'
 import { projectRoom, roomCatalog, roomChanges, timber, type RoomDraft } from './room.ts'
 import type { PrefabChange } from './prefabs.ts'
@@ -6,6 +7,7 @@ import type { Island } from './island.ts'
 import { guardFishingSpot, sculpt, sculptFootprint, type SculptMode, type SculptFootprint } from './sculpt.ts'
 import {
   arrange,
+  biomeMaps,
   type BrushShape,
   type BrushCell,
   areaChanges,
@@ -53,6 +55,7 @@ export type Panel =
   | 'cache'
   | 'island'
   | 'dungeon'
+  | 'biome'
   | 'square'
   | null
 export const layers = [
@@ -439,6 +442,8 @@ export function mapStream() {
   let wanted: string[] = []
   let preview = new Set<string>()
   const unsubscribe = useStudio.subscribe((s, prev) => {
+    if (s.panel === 'biome' && prev.panel !== 'biome' && s.rectangle && project)
+      for (const name of biomeMaps(project, s.rectangle)) failed.delete(name)
     if (!s.pending) return
     if (
       s.project !== project ||
@@ -819,6 +824,55 @@ function commitBatch(s: State, batch: Batch, select: (region: Region) => Selecti
     edits.push({ name, point, before: before.source, after })
   }
   if (edits.length) pushEdit(s, edits, parsed, select({ ...s.region, ...parsed }))
+}
+
+export function startBiome() {
+  const s = get()
+  if (s.selection.level !== 0) return report('Switch to plane 0 to generate a biome.')
+  if (!s.rectangle || s.areaPreview) {
+    startArea()
+    notice('Drag a rectangle, then choose Generate Biome in Area options.')
+    return
+  }
+  set({ panel: 'biome', error: '', message: '' })
+}
+
+export function pendingFishingIds(related: Patch[]) {
+  return related.flatMap(({ allocate }) =>
+    allocate && (allocate.symbol === symbols.saltfish || allocate.symbol === symbols.freshfish)
+      ? [allocate.id]
+      : [],
+  )
+}
+
+export async function applyBiome(area: Area, options: BiomeOptions) {
+  try {
+    const { projectBiome, biomeCatalog, biomeChanges } = await import('./biome.ts')
+    const s = get()
+    if (s.busy || s.pending || s.panel !== 'biome') return
+    if (
+      !s.project ||
+      s.tool !== 'Area' ||
+      s.rectangle !== area ||
+      s.areaPreview ||
+      area.map !== s.map ||
+      s.selection.level !== 0
+    )
+      throw Error('Select a ground area again.')
+    const plan = projectBiome(s.region, area, biomeCatalog(s.project, pendingFishingIds(s.related)), options)
+    const center = area.cells[Math.floor(area.width / 2) * area.length + Math.floor(area.length / 2)]
+    const point = { x: area.anchor.x + center.x, z: area.anchor.z + center.z, level: 0 }
+    commitBatch(s, new Map([[s.map, { point, changes: biomeChanges(plan) }]]), () => point)
+    set({
+      panel: null,
+      tool: 'Select',
+      focus: point,
+      layers: new Set(s.layers).add('Terrain').add('Scenery'),
+    })
+    notice('Biome ready. Ctrl+Z undoes the entire patch.')
+  } catch (e) {
+    report(e)
+  }
 }
 
 export function startDungeon() {

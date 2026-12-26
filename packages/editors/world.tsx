@@ -4,6 +4,7 @@ import { layerLabels as labels } from '../core/prefabs.ts'
 import { modes, sculptFootprint, type Corner, type SculptMode } from '../core/sculpt.ts'
 import {
   arrange,
+  biomeMaps,
   stroke,
   type BrushCell,
   type BrushShape,
@@ -28,6 +29,7 @@ import {
   projectSculpt,
   startSculpt,
   startDungeon,
+  startBiome,
   choose,
   paintTiles,
   placeScenery,
@@ -310,6 +312,9 @@ function AreaOptions({ area, warning }: { area?: Area; warning: string }) {
             <button disabled={!rectangle} onClick={startDungeon}>
               Generate Dungeon
             </button>
+            <button disabled={!rectangle} onClick={startBiome}>
+              Generate Biome
+            </button>
           </>
         )}
       </div>
@@ -479,7 +484,7 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
     }
     if (outlining) {
       const v = view.current!
-      loader.current.preview([])
+      loader.current.preview(panel === 'biome' && rectangle ? biomeMaps(get().project!, rectangle) : [])
       const points =
         sourceArea?.cells.map((c) => ({
           x: sourceArea.anchor.x + c.x,

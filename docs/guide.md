@@ -12,7 +12,7 @@
 
 [Create a map square](humans/navigation.md#create-a-map-square) with flat grass or blocked ocean. Review the new file, any archive IDs and an optional label before writing.
 
-[Generate Codexia](humans/islands.md), [sculpt beaches and hills across map squares](humans/islands.md#reshape-the-ground), [build a cottage](humans/islands.md#start-a-cottage), [generate a dungeon](humans/map-editing.md#generate-a-dungeon), or take the island ferry from Port Sarim.
+[Generate Codexia](humans/islands.md), [sculpt beaches and hills across map squares](humans/islands.md#reshape-the-ground), [build a cottage](humans/islands.md#start-a-cottage), [generate a biome](humans/terrain-and-brushes.md#generate-a-biome), [generate a dungeon](humans/map-editing.md#generate-a-dungeon), or take the island ferry from Port Sarim.
 
 ### Edit groups and paint with brushes
 

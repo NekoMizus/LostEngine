@@ -7,7 +7,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Locate code | [Packages](architecture.md) |
 | IPC, prefab storage, `window.studio` | [Desktop](desktop-api.md) |
 | Index, search, write, create squares | [Workspace](workspace.md) |
-| Layer tools, collision edits, undo, area selection, prefabs, rooms, dungeons | [State](state.md) |
+| Layer tools, collision edits, undo, area selection, prefabs, rooms, dungeons, biomes | [State](state.md) |
 | Generate islands, sculpt terrain, install ferry and fishing | [Islands](islands.md) |
 | Read/write JM2 | [Maps](maps.md) |
 | Source syntax, IDs | [Content](content-formats.md) |

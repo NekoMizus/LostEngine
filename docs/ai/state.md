@@ -87,3 +87,23 @@ applyDungeon(area: Area, options: DungeonOptions): void
 - Each boundary between walkable and blocked tiles belongs to the east or south tile. Encode west and north edges as shape 0 at angles 0 and 1 respectively, or both as shape 2 at angle 0. For example, a 17×13 default layout yields 125 reachable tiles and 85 placements.
 - Projection reports conflicts in relative cells and gate coordinates in world space. Require flat ground without overlays, bridges, blocking, scenery footprints or spawns. Require clear in-square approaches and upper floors outside upper openings. Preserve heights and unrelated flags. Set bit 0 outside the carved path within the rectangle.
 - Apply rechecks the live Area and square, rejects issues through `dungeonChanges`, then commits local LOC and MAP changes with the usual fishing guard and one history frame. No seed or extra file is saved.
+
+## Biomes
+
+`packages/core/biome.ts` · [walkthrough](../humans/terrain-and-brushes.md#generate-a-biome)
+
+```ts
+biomeMaps(project: Project, area: Area): string[]
+biomeCatalog(project: Project, pendingFish?: number[]): Catalog
+forest(catalog: Catalog): BiomeOptions
+projectBiome(region: Region, area: Area, catalog: Catalog, options: BiomeOptions): BiomePlan
+biomeChanges(plan: BiomePlan): MapChange[]
+startBiome(): void
+applyBiome(area: Area, options: BiomeOptions): Promise<void>
+```
+
+- Use a completed plane 0 Area in one square. The viewport pins existing squares from `tools.biomeMaps` for nearby fishing spots and rotated scenery. Include pending island IDs via `pendingFishingIds(related)`.
+- Options use integer seed 0–999999, density 0–100 percent, spacing 0–8 empty tiles, `floors: {symbol: string, weight: number}[]` with weights 1–999, `scenery: string[]` for shape 10 and `clearings: Set<number>`. Clearing, surface and mask keys are southwest-relative `x * length + z`.
+- Coordinate samples choose clustered underlays and at most one scenery candidate per eligible tile. Resolve candidates in seeded priority order with X-major ties. Check the full footprint against the mask, selection and existing or accepted scenery, including diagonal spacing. Protect the four cardinal banks of each fishing spot.
+- Preview reports changed underlays, accepted placements, protected tile counts and skipped scenery by reason. For example, a clear revision 289 grass rectangle from `3217,3226` to `3233,3238` with Forest defaults changes 66 floors and adds 11 placements.
+- Projection throws for invalid options or missing dependencies. Apply rechecks the live selection and drafts, rejects empty changes and commits local LOC and MAP changes as one undo frame. Only `u` changes on terrain records. No generator settings are persisted.

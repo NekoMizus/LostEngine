@@ -16,6 +16,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 - [Save and reuse prefabs](map-editing.md#save-and-reuse-a-prefab)
 - [Build Codexia, sculpt terrain and take the ferry](islands.md)
 - [Generate a connected dungeon](map-editing.md#generate-a-dungeon)
+- [Generate a biome](terrain-and-brushes.md#generate-a-biome)
 - [Build a cottage with the Room tool](islands.md#start-a-cottage)
 - [Paint floors and use brushes](terrain-and-brushes.md)
 - [Place a tree, character or item](objects-and-spawns.md)

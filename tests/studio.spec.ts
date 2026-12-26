@@ -1310,3 +1310,102 @@ test('Dungeon preview, conflicts, reseeding and a single saved map edit', async 
     await close()
   }
 })
+
+test('Biome preview protects a path, fishing bank and clearing through save and restart', async ({}, info) => {
+  const { app, close, restart, map, root, before } = await launchStudio((file) => {
+    const tiles = Array.from({ length: 4096 }, (_, i) => {
+      const x = i >> 6,
+        z = i & 63
+      const layer = x === 20 ? 'o10 ' : x === 29 && z === 31 ? 'o6 f1 ' : ''
+      return '0 ' + x + ' ' + z + ': h30 ' + layer + 'u48'
+    }).join('\n')
+    fs.writeFileSync(
+      file,
+      '==== MAP ====\n' + tiles + '\n==== LOC ====\n==== NPC ====\n0 29 31: 327\n==== OBJ ====\n',
+    )
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.locator('.mapName')).toContainText('m50_50')
+    await page.getByTitle('Overhead view').click()
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await page.getByText('Edit', { exact: true }).click()
+    await button('Generate Biome').click()
+    const view = page.getByLabel('3D world')
+    await expect(view).toHaveClass('Area')
+    const box = (await view.boundingBox())!
+    const step = Math.min(box.width / 26, box.height / 20)
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    await page.mouse.move(x - 8 * step, y + 6 * step)
+    await page.mouse.down()
+    await page.mouse.move(x + 8 * step, y - 6 * step, { steps: 8 })
+    await page.mouse.up()
+    await button('Generate Biome').click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('17×13')
+    await expect(dialog).toContainText('Fishing bank 4')
+    await expect(dialog).toContainText('Overlay 13')
+    const preview = dialog.getByRole('img')
+    const first = await preview.innerHTML()
+    await button('Randomize').click()
+    await dialog.getByLabel('Seed', { exact: true }).fill('732')
+    expect(await preview.innerHTML()).not.toBe(first)
+    await button('Reset to Forest').click()
+    expect(await preview.innerHTML()).toBe(first)
+    await dialog.getByLabel('grassland weight').fill('0')
+    await expect(button('Apply')).toBeDisabled()
+    await button('Cancel').click()
+    await expect(page.locator('button.save')).toBeDisabled()
+    await button('Generate Biome').click()
+    await dialog.getByLabel('Add underlay').fill('sandygrass')
+    await button('sandygrass').click()
+    await dialog.getByLabel('sandygrass weight').fill('20')
+    await dialog.getByLabel('Scenery density (%)').fill('30')
+    const rect = (await preview.boundingBox())!
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(rect.x + rect.width * (0.5 + 2 / 17), rect.y + rect.height / 2)
+    await page.mouse.up()
+    await expect(dialog).toContainText('Clearing 3')
+    await page.screenshot({ path: info.outputPath('biome.png') })
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await page.screenshot({ path: info.outputPath('compact.png') })
+    await button('Apply').click()
+    await expect(view).toHaveClass('Select')
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.keyboard.press('Control+Shift+z')
+    await expect(page.locator('button.save')).toBeEnabled()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByTitle('Reset perspective').click()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: info.outputPath('forest.png') })
+    expect(fs.readFileSync(map, 'utf8')).toBe(before)
+    await page.keyboard.press('Control+s')
+    await button('Save file').click()
+    await expect(dialog).toHaveCount(0)
+    const saved = readMap(fs.readFileSync(map, 'utf8'))
+    expect(saved.locs.length).toBeGreaterThan(0)
+    expect([...saved.land.values()].some((t) => t.u !== 48)).toBe(true)
+    const original = readMap(before)
+    for (const [i, t] of saved.land) {
+      const x = i >> 6,
+        z = i & 63
+      if (x === 20 || (z === 32 && x >= 25 && x <= 27) || Math.abs(x - 29) + Math.abs(z - 31) <= 1) {
+        expect(t).toEqual(original.land.get(i))
+        expect(saved.locs.some((p) => p.x === x && p.z === z)).toBe(false)
+      }
+    }
+    const reopened = await restart()
+    await expect(reopened.locator('.mapName')).toContainText('m50_50')
+    const result = new MapBuild(root).run(['m50_50'], info.outputDir)
+    for (const kind of ['l', 'm'] as const)
+      expect(fs.readFileSync(path.join(result.output!, kind + '50_50')).equals(packMap(saved)[kind])).toBe(
+        true,
+      )
+  } finally {
+    await close()
+  }
+})

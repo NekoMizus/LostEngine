@@ -1,3 +1,4 @@
+import type { Project } from './api.ts'
 import type { Definition } from '../formats/definitions.ts'
 import {
   emptyTile,
@@ -88,6 +89,30 @@ export type Area = {
   locs: (Placement & { width: number; length: number })[]
 }
 export type AreaStamp = { area: Area; layers: AreaLayers; move: boolean }
+
+export const maxSpacing = 8
+export function areaBounds(area: Area) {
+  const x = area.anchor.x + area.cells[0].x,
+    z = area.anchor.z + area.cells[0].z
+  return { x, z, east: x + area.width - 1, north: z + area.length - 1 }
+}
+
+// Anchors are southwest corners. Include nearby anchors even when the camera cannot see them.
+export function biomeMaps(project: Project, area: Area) {
+  let extent = 1
+  for (const d of project.catalog.loc ?? [])
+    for (const v of [d.fields.width, d.fields.length]) if (Number.isInteger(+v)) extent = Math.max(extent, +v)
+  const { x, z, east, north } = areaBounds(area)
+  return project.maps.filter((name) => {
+    const o = origin(name)
+    return (
+      o.x <= east + maxSpacing &&
+      o.z <= north + maxSpacing &&
+      o.x + 63 + extent - 1 >= x - maxSpacing &&
+      o.z + 63 + extent - 1 >= z - maxSpacing
+    )
+  })
+}
 
 function localPoint(p: Point) {
   return { level: p.level, x: p.x & 63, z: p.z & 63 }

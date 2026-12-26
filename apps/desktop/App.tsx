@@ -41,6 +41,7 @@ import {
   startArea,
   startRoom,
   startDungeon,
+  startBiome,
   captureStamp,
   pasteArea,
   activateLayer,
@@ -101,6 +102,7 @@ function Modal() {
     square: 'Create square',
     island: 'Generate Island',
     dungeon: 'Generate Dungeon',
+    biome: 'Generate Biome',
     source: 'Source editor',
     help: 'Viewport controls',
     build: result?.full ? 'Project build complete' : 'Map build complete',
@@ -127,6 +129,7 @@ function Modal() {
           {panel === 'square' && project && <SquareEditor project={project} close={close} />}
           {panel === 'island' && <IslandEditor />}
           {panel === 'dungeon' && <DungeonEditor />}
+          {panel === 'biome' && <BiomeEditor />}
         </Suspense>
         {panel === 'review' && review && (
           <>
@@ -268,6 +271,7 @@ function Menu() {
       ['Sculpt terrain', startSculpt, maps],
       ['Build room', startRoom, maps],
       ['Generate Dungeon', startDungeon, maps],
+      ['Generate Biome', startBiome, maps],
       ['Undo', () => undo(), !!s.undoStack.length],
       ['Redo', () => undo(true), !!s.redoStack.length],
       ['Copy scenery', copyGroup, !!selected(s)],
@@ -451,6 +455,7 @@ const SquareEditor = lazy(() =>
 const IslandEditor = lazy(() =>
   import('../../packages/editors/island.tsx').then((m) => ({ default: m.IslandEditor })),
 )
+const BiomeEditor = lazy(() => import('../../packages/editors/biome.tsx'))
 const DungeonEditor = lazy(() => import('../../packages/editors/dungeon.tsx'))
 const RoomInspector = lazy(() => import('../../packages/editors/room.tsx'))
 
