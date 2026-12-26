@@ -6,7 +6,8 @@ import { origin, squareName } from '../formats/map.ts'
 import { type Region } from '../core/api.ts'
 import type { Selection, Layer } from '../core/store.ts'
 import { Landscape } from './terrain.ts'
-import { Assets, footprint, type Geometry } from './assets.ts'
+import { footprint } from '../core/tools.ts'
+import { Assets, type Geometry } from './assets.ts'
 import { type Definition } from '../formats/definitions.ts'
 
 export function lighting(scene: T.Scene) {
@@ -552,6 +553,53 @@ export class Viewport {
       })
       this.cursor.add(base)
     }
+    this.draw()
+  }
+  // Trace terrain edges so the pivot and bounds stay legible through roofs and over hills.
+  outlineArea(points: Point[], anchor: Point, color: number, spawns?: Point[]) {
+    const first = points[0],
+      last = points[points.length - 1]
+    const x1 = Math.min(first.x, last.x),
+      x2 = Math.max(first.x, last.x) + 1
+    const z1 = Math.min(first.z, last.z),
+      z2 = Math.max(first.z, last.z) + 1
+    const vertices: number[] = []
+    const vertex = (x: number, z: number) => vertices.push(x, this.land.height(x, z, anchor.level) + 0.06, -z)
+    for (let x = x1; x < x2; x++)
+      for (const z of [z1, z2]) {
+        vertex(x, z)
+        vertex(x + 1, z)
+      }
+    for (let z = z1; z < z2; z++)
+      for (const x of [x1, x2]) {
+        vertex(x, z)
+        vertex(x, z + 1)
+      }
+    const border = new T.LineSegments(
+      new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(vertices, 3)),
+      new T.LineBasicMaterial({ color, depthTest: false, transparent: true }),
+    )
+    border.renderOrder = 8
+    this.cursor.add(border)
+    const markers = new T.InstancedMesh(
+      new T.RingGeometry(0.22, 0.39, 4),
+      new T.MeshBasicMaterial({ depthTest: false, transparent: true }),
+      (spawns?.length ?? 0) + 1,
+    )
+    markers.renderOrder = 9
+    const mark = (p: Point, i: number) => {
+      markers.setMatrixAt(
+        i,
+        new T.Matrix4()
+          .makeRotationX(-Math.PI / 2)
+          .scale(new T.Vector3().setScalar(i ? 0.45 : 1))
+          .setPosition(p.x + 0.5, this.land.center(p) + 0.07, -p.z - 0.5),
+      )
+      markers.setColorAt(i, new T.Color(i ? 0x85ffac : spawns ? 0xffffff : color))
+    }
+    mark(anchor, 0)
+    spawns?.forEach((p, i) => mark(p, i + 1))
+    this.cursor.add(markers)
     this.draw()
   }
   dispose() {

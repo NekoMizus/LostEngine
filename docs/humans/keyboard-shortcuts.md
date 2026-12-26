@@ -23,10 +23,11 @@ Choose **Help → Viewport controls** in the editor for a reminder. Finish typin
 | Select or leave a tool | V or Esc |
 | Choose a [layer tool](layers.md) | Click a layer name in World → Layers |
 | Add or remove scenery from a group | Shift+click in Select |
+| Select a [rectangular area](map-editing.md#copy-or-move-a-rectangular-area) | Choose Area and drag between corners |
 | Move selection | M, then click the destination |
 | Nudge one tile | Arrow keys |
 | Turn a quarter turn | R or ] for right, [ for left |
-| Copy and start pasting scenery | Ctrl+C, then Ctrl+V |
+| Copy and start pasting scenery or an area | Ctrl+C, then Ctrl+V |
 | Place copies and finish | Click once per copy, then Esc |
 | Sample scenery or a floor | I, then click scenery or Alt+click ground |
 | Apply a brush | Left-click or drag and release |
@@ -34,4 +35,4 @@ Choose **Help → Viewport controls** in the editor for a reminder. Finish typin
 | Undo or redo a map edit | Ctrl+Z or Ctrl+Shift+Z |
 | Review map changes | Ctrl+S |
 
-During a move, paste or scenery placement, rotation keys turn the preview. In Select they turn the selected scenery. **Ctrl+S** opens a review. Only **Save file** writes the edit. On macOS you can use Command in place of Ctrl for these shortcuts.
+During an area or scenery move, paste or scenery placement, rotation keys turn the preview. In Select they turn the selected scenery. **Ctrl+S** opens a review. Only **Save file** writes the edit. On macOS you can use Command in place of Ctrl for these shortcuts.

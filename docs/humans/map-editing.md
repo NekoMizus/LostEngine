@@ -1,4 +1,4 @@
-# Move, rotate and copy scenery
+# Move, rotate and copy scenery and areas
 
 A placement is one thing in the world, such as a tree outside a house. Moving it leaves other trees alone. [Definitions](definitions.md) control the design shared by many placements.
 
@@ -26,3 +26,25 @@ You can Shift-click scenery across square boundaries in the viewport. The last o
 Moves and copies keep spacing, shapes, turns and relative planes. You can move, rotate, nudge or paste a group across existing squares. The pivot determines the active square and the entire group stays selected. Reloading or opening a project clears the editor's clipboard.
 
 A red placement would start in a missing square or outside planes 0–3. The whole operation is rejected. Large scenery belongs to the square containing its starting tile, even if the model extends beyond it. Check for overlaps. Press **Esc** to cancel a move while a destination loads.
+
+## Copy or move a rectangular area
+
+Use **Area** to copy a room with its furniture and floor. Both the selection and destination must fit inside the active 64×64 square on the same plane. Middle-drag to pan while using this tool.
+
+1. Choose **Area** on the toolbar. Drag from one corner of the room to the opposite corner. Both tiles count. The blue diamond marks the first tile, which becomes the anchor.
+2. Check the dimensions and counts. For a 3×5 room, expect **15 tiles**. Leave **Floors** and **Scenery** checked to include the floor and furniture. Choose any other layers you need, even if their eyes are off in **World**.
+3. Choose **Copy**, then **Paste** (Ctrl+C, Ctrl+V). Move the pointer over the destination. The white diamond marks where the first tile will land. Press **R** to rotate clockwise. The preview now covers **5×3** tiles. Use **[** to turn back.
+4. Check for overlap warnings, then click to place the room. Each click adds another copy. Press **Esc** to finish and **Ctrl+Z** to undo one copy. [Review and save](saving.md) when ready.
+
+To move the room, choose **Move** or press **M** after selecting it. Click once to move the checked layers. You can overlap the original room or rotate it around the first corner by clicking the original anchor. **Back** cancels the preview. A red preview means the edit will be rejected as a whole.
+
+| Layer | What happens |
+| --- | --- |
+| Floors | Replaces underlays and overlays, including empty materials. Overlay shapes turn with the room. Heights stay in place. |
+| Terrain blocking | Copies blocked and open tiles. All other terrain flags stay in place. |
+| Scenery | Includes every placement starting inside the rectangle. Large models may extend beyond it. |
+| NPCs and Items | Adds every spawn, including duplicates and original item quantities. Small green diamonds mark spawn tiles in the preview. |
+
+Placements stack when their starting tiles are occupied. The warning counts occupied destination tiles. Check large models visually for other overlaps. A move clears the checked layers at the source before placing the captured room. Each tile can hold up to 255 NPC entries and 255 item entries.
+
+**Esc** clears the rectangle. To reuse the last copy, choose **Area** and **Paste** again. Changing square or plane, discarding map edits or reopening the project clears the area clipboard. The scenery group clipboard is separate.

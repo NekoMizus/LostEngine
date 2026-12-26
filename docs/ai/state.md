@@ -4,7 +4,7 @@
 
 ```ts
 type Selection = Point & { line?: number; extras?: { map: string; line: number }[] }
-type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
+type Tool = 'Select' | 'Area' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
 type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
 activeLayer(s = get()): EditableLayer | undefined
 activateLayer(layer: EditableLayer, asset?: Definition, sample?: Placement): void
@@ -44,3 +44,10 @@ discard(): void
 - `togglePlacement(loc, map)` toggles a map/row pair. `group()` returns world placements, pivot first. `transform` accepts pivot-square offsets (including out-of-square X/Z). `arrange(items, target, turns)` uses world offsets, clockwise `[x,z] → [z,-x]`, preserve level deltas. `placeScenery` pairs original and destination anchors by index. Update local rows in place, delete outgoing rows and append arrivals. Rebuild selection by row order to distinguish stacks. Invalid anchors reject the batch.
 - `copyGroup()` → `pasteTool()` → repeated click. Move/Paste/Place scenery rotate preview via `angle`.
 - `stroke(points,from,to,size,clip?)` interpolates into a Map keyed by world level, X and Z. Only Sculpt passes a square name to clip. Sizes 1/3/5. Commit on release. Floor writes `id+1` to `o` when `overlay=yes` else `u`. Sample prefers `o || u`. NPC/OBJ single click.
+
+## Rectangular areas
+
+- `startArea()` enters Area mode. Drag on the active plane. `captureArea(square, map, anchor, end, definitions)` takes inclusive world corners in one square. Store the resulting `Area` in `rectangle`. Cells and scenery use offsets from the first corner. Capture stacked rows and spawn quantities independently of visibility.
+- `areaLayers` defaults to floors and scenery. `captureStamp()` saves the snapshot and layer choices in `areaClipboard`. `pasteArea()` sets a repeatable `areaPreview`. `captureStamp(true)` previews a single move. Exiting Area clears the rectangle and preview. Square, plane and project changes or discard invalidate the area clipboard.
+- `projectArea(square, stamp, target, angle)` supplies world points, adjusted scenery anchors, spawn markers, occupied tile count and validation errors. Clockwise quarter turns rotate overlay and scenery angles. Reject crossings even when the neighbor exists. A large placement belongs to its starting tile.
+- `placeArea(target)` uses `areaChanges` to clear the selected source layers on moves, then write the snapshot. Merge floor fields and bit 0 into destination tiles, preserving heights. Emit one final change per terrain tile. Append placements even at occupied anchors. Patch LOC before MAP, NPC and OBJ to keep original line numbers valid. Reparse and check fishing once before publishing one undo frame.

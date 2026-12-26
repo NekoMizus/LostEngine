@@ -1419,3 +1419,25 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.viewport canvas.Area {
+  cursor: crosshair;
+}
+.areaOptions {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 8px 10px;
+  gap: 7px;
+}
+.areaOptions > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.areaOptions strong {
+  color: var(--accent);
+}
+.areaOptions input[type='checkbox'] {
+  margin: 0;
+  accent-color: var(--accent);
+}

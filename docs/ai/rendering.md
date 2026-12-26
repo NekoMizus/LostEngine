@@ -13,6 +13,7 @@ pick(clientX: number, clientY: number, onlyTile = false): Pick | Point | null
 pickPlane(x: number, y: number, includeGaps = false): Point | null
 pickContext(x: number, y: number): ContextHit | null
 hover(points: Point[], placements: Placement[] = [], invalid: boolean | Set<Point> = false, spawn?: Definition, tint = 0xffd781): void
+outlineArea(points: Point[], anchor: Point, color: number, spawns?: Point[]): void
 dispose(): void
 ```
 
@@ -24,10 +25,11 @@ dispose(): void
 - Right release with movement under 4 CSS pixels → `pickContext` → `{point: Point, scenery: {map: string, loc: Placement}[]}`. Spawn marker hit takes priority for the tile. Scenery hits filter to the active plane and deduplicate by map and row. The editor adds stacked placements at hit anchors and tile contents.
 - Collision overlays use separate red terrain and orange scenery markers on the selected plane. These markers cannot intercept spawn picking.
 - `hover` world coordinates. Invalid points or placement anchors in the supplied set are marked red. Blue indicates loading. Commit through [state](state.md). `draw()` coalesces frames. Dispose on unmount. Preserve shared [asset geometry](assets.md).
+- Area uses `pickPlane` with gaps enabled. Call `hover` first, then `outlineArea` with opposite corners first and last. Omit spawns for the source and pass the spawn tile list for the destination. The next hover clears both outlines.
 
 ## Terrain
 
 `packages/renderer/terrain.ts` · `new Landscape(assets,region)`
 
 - `tile(x,z,level)` → local lookup or `emptyTile`. `height` caches per vertex. `center(p)` averages four corners. `mesh(bounds,plane,grid)` → group.
-- `footprint(d,p)` in `assets.ts` uses width/length for shapes 10/11, swaps on odd angles, otherwise 1×1. Lighting, materials, collision are previews.
+- `footprint(d,p)` in `packages/core/tools.ts` uses width/length for shapes 10/11, swaps on odd angles, otherwise 1×1. Lighting, materials, collision are previews.

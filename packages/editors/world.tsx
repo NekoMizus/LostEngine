@@ -1,11 +1,14 @@
 import { modes, type SculptMode } from '../core/sculpt.ts'
-import { arrange, stroke } from '../core/tools.ts'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { arrange, stroke, captureArea, projectArea, type Area, type AreaLayers } from '../core/tools.ts'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Minus, Plus, MapPin, Orbit, PanelTop, LocateFixed } from 'lucide-react'
 import { AssetContext, IconButton } from '../ui/widgets.tsx'
 import { ContextMenu, menuAt } from './context.tsx'
 import {
   group,
+  placeArea,
+  captureStamp,
+  pasteArea,
   togglePlacement,
   activeLayer,
   mapStream,
@@ -194,6 +197,78 @@ export function interact(view: Viewport, x: number, y: number, alt: boolean, shi
     edit({ kind: 'spawn', at, type: npc ? 'NPC' : 'OBJ', id: brush.id, count: 1 }, hit)
   } else notice('Choose a compatible asset from the browser.')
 }
+function AreaOptions({ area, warning }: { area?: Area; warning: string }) {
+  const { areaPreview, areaLayers, areaClipboard, angle, rectangle } = useStudio()
+  const choices = areaPreview?.layers ?? areaLayers
+  const canCapture = !!rectangle && Object.values(choices).some(Boolean)
+  const labels = {
+    floors: 'Floors',
+    blocking: 'Terrain blocking',
+    scenery: 'Scenery',
+    npcs: 'NPCs',
+    items: 'Items',
+  }
+  const count = (k: 'npcs' | 'items') =>
+    areaPreview && !choices[k] ? 0 : area?.cells.reduce((sum, c) => sum + c[k].length, 0)
+  return (
+    <div className="toolOptions areaOptions glass" role="group" aria-label="Area options">
+      <div>
+        <strong>{areaPreview ? (areaPreview.move ? 'Move' : 'Paste') : 'Area'}</strong>
+        {area ? (
+          <span>
+            {angle % 2 && areaPreview ? area.length + '×' + area.width : area.width + '×' + area.length} ·{' '}
+            {area.cells.length} tiles · {areaPreview && !choices.scenery ? 0 : area.locs.length} scenery ·{' '}
+            {count('npcs')} NPCs · {count('items')} items
+          </span>
+        ) : (
+          'Drag from the anchor to the opposite corner'
+        )}
+      </div>
+      <div>
+        {(Object.keys(labels) as (keyof AreaLayers)[]).map((k) => (
+          <label key={k}>
+            <input
+              type="checkbox"
+              checked={choices[k]}
+              disabled={!!areaPreview}
+              onChange={(e) => set({ areaLayers: { ...choices, [k]: e.target.checked } })}
+            />
+            {labels[k]}
+          </label>
+        ))}
+      </div>
+      <div>
+        {areaPreview ? (
+          <>
+            <button title="Rotate left ([)" onClick={() => rotate(-1)}>
+              ↶
+            </button>
+            {angle * 90}°
+            <button title="Rotate right (])" onClick={() => rotate()}>
+              ↷
+            </button>
+            <button onClick={() => set({ areaPreview: undefined, angle: 0, error: '' })}>Back</button>
+            <span>Click to {areaPreview.move ? 'move' : 'paste'} · Esc to finish</span>
+          </>
+        ) : (
+          <>
+            <button disabled={!canCapture} onClick={() => captureStamp()}>
+              Copy
+            </button>
+            <button disabled={!areaClipboard} onClick={pasteArea}>
+              Paste
+            </button>
+            <button disabled={!canCapture} onClick={() => captureStamp(true)}>
+              Move
+            </button>
+          </>
+        )}
+      </div>
+      {warning && <strong aria-live="polite">{warning}</strong>}
+    </div>
+  )
+}
+
 export function World() {
   const assets = useContext(AssetContext)
   const {
@@ -213,6 +288,8 @@ export function World() {
     collisionMode,
     sculptMode,
     strength,
+    rectangle,
+    areaPreview,
   } = useStudio()
   const needsBrush = !brush && (tool === 'Place' || tool === 'Paint')
   const [menu, showMenu] = useState<ReturnType<typeof menuAt>>(null)
@@ -221,6 +298,21 @@ export function World() {
   const bearing = useRef<HTMLDivElement>(null),
     cursor = useRef<HTMLDivElement>(null)
   const activeSquare = region[map]
+  const areaMode = tool === 'Area'
+  const [areaHover, setAreaHover] = useState<Point | null>(null)
+  const [dragArea, setDragArea] = useState<Area>()
+  const sourceArea = dragArea ?? rectangle
+  const projected = useMemo(
+    () => (areaPreview && areaHover ? projectArea(activeSquare, areaPreview, areaHover, angle) : undefined),
+    [activeSquare, areaPreview, areaHover, angle],
+  )
+  const warning =
+    projected?.error ||
+    (projected?.overlaps
+      ? projected.overlaps +
+        (projected.overlaps === 1 ? ' occupied tile' : ' occupied tiles') +
+        ' · Placements will stack.'
+      : '')
   const painting =
     tool === 'Sculpt' ||
     tool === 'Collision' ||
@@ -234,6 +326,19 @@ export function World() {
       v = view.current!
     if (!d) return
     const hit = v.pickPlane(x, y, tool !== 'Sculpt')
+    if (areaMode) {
+      if (!hit || squareName(hit.x, hit.z) !== map) {
+        drag.current = null
+        setDragArea(undefined)
+        report('Select an area inside the active square.')
+        return
+      }
+      if (dragArea && hit.x === d.last.x && hit.z === d.last.z) return
+      d.last = hit
+      if (cursor.current) cursor.current.textContent = hit.x + ', ' + hit.z
+      setDragArea(captureArea(activeSquare, map, d.start, hit, assets.definitions))
+      return
+    }
     if (!hit) {
       drag.current = null
       preview(v, loader.current, null)
@@ -269,8 +374,9 @@ export function World() {
     view.current!.update(region, layers, selection)
   }, [region, layers, selection.level, assets])
   useEffect(() => {
+    view.current!.highlight.visible = !areaMode
     view.current!.select(selection)
-  }, [selection])
+  }, [selection, areaMode])
   useEffect(() => {
     view.current!.focus(focus, focus.reset, focus.overhead)
   }, [focus])
@@ -290,19 +396,38 @@ export function World() {
     sculptMode,
     strength,
     focus,
+    areaPreview,
   ]
   useEffect(() => {
     drag.current = null
     down.current = null
+    setDragArea(undefined)
+    if (!areaMode) setAreaHover(null)
     showMenu(null)
     if (hover.current?.level !== selection.level) hover.current = null
   }, gestureInputs)
   useEffect(() => {
     if (pending) return
+    if (areaMode) {
+      const v = view.current!
+      loader.current.preview([])
+      const points =
+        sourceArea?.cells.map((c) => ({
+          x: sourceArea.anchor.x + c.x,
+          z: sourceArea.anchor.z + c.z,
+          level: sourceArea.anchor.level,
+        })) ?? []
+      if (projected && areaHover) {
+        v.hover(projected.points, projected.placements, !!projected.error)
+        v.outlineArea(projected.points, areaHover, projected.error ? 0xff3322 : 0xffd781, projected.spawns)
+      } else v.hover(points.length ? points : areaHover ? [areaHover] : [], [], false, undefined, 0x65cfff)
+      if (sourceArea) v.outlineArea(points, sourceArea.anchor, 0x65cfff)
+      return
+    }
     const d = drag.current
     if (d) preview(view.current!, loader.current, d.last, [...d.points.values()])
     else preview(view.current!, loader.current, hover.current)
-  }, [...gestureInputs, region, pending])
+  }, [...gestureInputs, region, pending, sourceArea, projected, areaHover])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (
@@ -344,10 +469,13 @@ export function World() {
         className={tool}
         onContextMenu={(e) => e.preventDefault()}
         onPointerDownCapture={(e) => {
-          if (!painting || e.altKey || e.button !== 0) return
+          if (e.button !== 0 || e.altKey || (!painting && !areaMode)) return
+          if (areaMode && areaPreview) return
           e.stopPropagation()
           if (get().pending || drag.current) return
           const hit = view.current!.pickPlane(e.clientX, e.clientY, tool !== 'Sculpt')
+          if (areaMode && (!hit || squareName(hit.x, hit.z) !== map))
+            return report('Select an area inside the active square.')
           if (!hit || (tool === 'Sculpt' && squareName(hit.x, hit.z) !== map)) {
             report(tool === 'Sculpt' ? 'Sculpt inside the active square.' : 'No editable tile here.')
             return
@@ -359,6 +487,11 @@ export function World() {
         }}
         onLostPointerCapture={() => {
           if (drag.current) {
+            if (areaMode) {
+              drag.current = null
+              setDragArea(undefined)
+              return
+            }
             drag.current = null
             hover.current = null
             preview(view.current!, loader.current, null)
@@ -366,11 +499,13 @@ export function World() {
         }}
         onPointerCancel={() => {
           cancelPending()
+          setDragArea(undefined)
+          setAreaHover(null)
           loader.current.preview([])
           hover.current = null
           drag.current = null
           down.current = null
-          view.current?.hover([])
+          if (!areaMode) view.current?.hover([])
         }}
         onPointerDown={(e) => {
           down.current = { x: e.clientX, y: e.clientY, button: e.button, id: e.pointerId }
@@ -388,6 +523,17 @@ export function World() {
             extend(e.clientX, e.clientY)
             if (!drag.current) return
             const { start, last } = drag.current
+            if (areaMode) {
+              drag.current = null
+              setDragArea(undefined)
+              setAreaHover(last)
+              set({
+                rectangle: captureArea(activeSquare, map, start, last, assets.definitions),
+                error: '',
+                message: '',
+              })
+              return
+            }
             const cells = Array.from(drag.current.points.values())
             drag.current = null
             hover.current = null
@@ -407,13 +553,23 @@ export function World() {
             if (!hit) return
             const rect = e.currentTarget.getBoundingClientRect()
             hover.current = null
-            view.current!.hover([])
+            if (areaMode) setAreaHover(null)
+            else view.current!.hover([])
             showMenu(menuAt(hit, assets, e.clientX - rect.left, e.clientY - rect.top))
+          } else if (!e.button && areaMode && !e.altKey) {
+            if (areaPreview) {
+              const hit = view.current!.pickPlane(e.clientX, e.clientY, true)
+              if (hit) {
+                setAreaHover(hit)
+                placeArea(hit)
+              }
+            }
           } else if (!e.button && (!painting || e.altKey))
             interact(view.current!, e.clientX, e.clientY, e.altKey, e.shiftKey)
         }}
         onPointerLeave={() => {
           if (get().pending || drag.current) return
+          if (areaMode) return setAreaHover(null)
           hover.current = null
           preview(view.current!, loader.current, null)
         }}
@@ -424,6 +580,12 @@ export function World() {
             return
           }
           if (e.buttons || get().pending) return
+          if (areaMode) {
+            const pt = view.current!.pickPlane(e.clientX, e.clientY, true)
+            if (pt && cursor.current) cursor.current.textContent = pt.x + ', ' + pt.z
+            if (pt?.x !== areaHover?.x || pt?.z !== areaHover?.z) setAreaHover(pt)
+            return
+          }
           const v = view.current!,
             pt = activeLayer()
               ? v.pickPlane(
@@ -460,12 +622,13 @@ export function World() {
           <span>Scenery block</span>
         </div>
       )}
+      {areaMode && <AreaOptions area={areaPreview?.area ?? sourceArea} warning={warning} />}
       {(needsBrush ||
         painting ||
         tool === 'Paste' ||
         tool === 'Move' ||
         tool === 'Sample' ||
-        !!selection.extras?.length) && (
+        (!areaMode && !!selection.extras?.length)) && (
         <div className="toolOptions glass">
           {tool === 'Paint' && <button onClick={startSculpt}>Sculpt</button>}
           {tool === 'Sculpt' && (
@@ -568,7 +731,13 @@ export function World() {
       </div>
       <div className="hints glass">
         <span>
-          {pending ? 'Loading squares · Esc to cancel' : painting ? 'Drag to apply' : 'Drag to pan'}
+          {pending
+            ? 'Loading squares · Esc to cancel'
+            : areaMode
+              ? 'Middle drag to pan'
+              : painting
+                ? 'Drag to apply'
+                : 'Drag to pan'}
         </span>
         <span>Right-click for actions</span>
         <span>Right drag to orbit</span>

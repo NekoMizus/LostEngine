@@ -1,7 +1,7 @@
 import { port, prepareIsland, seaman, symbols } from './island-content.ts'
 import type { Island } from './island.ts'
 import { sculpt, type SculptMode } from './sculpt.ts'
-import { arrange } from './tools.ts'
+import { arrange, areaChanges, areaDefaults, type Area, type AreaStamp, type AreaLayers } from './tools.ts'
 import { create } from 'zustand'
 import type { Project, Region, Patch } from './api.ts'
 import {
@@ -20,7 +20,7 @@ import type { Definition } from '../formats/definitions.ts'
 import type { BuildResult } from '../packer/build.ts'
 export type Selection = Point & { line?: number; extras?: { map: string; line: number }[] }
 export type Tool =
-  'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
+  'Select' | 'Area' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
 export type Panel =
   'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | 'island' | 'square' | null
 export const layers = [
@@ -61,6 +61,10 @@ type State = {
   size: number
   sampledShape?: number
   clipboard: Placement[]
+  areaLayers: AreaLayers
+  rectangle?: Area
+  areaClipboard?: AreaStamp
+  areaPreview?: AreaStamp
   brush?: Definition
   selected?: Definition
   drafts: Record<string, Draft>
@@ -83,6 +87,7 @@ export const useStudio = create<State>(() => ({
   strength: 4,
   size: 1,
   clipboard: [],
+  areaLayers: areaDefaults,
   region: {},
   selection: initial,
   focus: initial,
@@ -102,11 +107,74 @@ export const useStudio = create<State>(() => ({
 }))
 export const get = useStudio.getState,
   set = useStudio.setState
+// A move owns rows in one snapshot. A copy is independent of later edits to that square.
+useStudio.subscribe((s, prev) => {
+  if (!s.rectangle && !s.areaPreview && !s.areaClipboard && s.tool !== 'Area') return
+  if (s.project !== prev.project || s.map !== prev.map || s.selection.level !== prev.selection.level) {
+    set({
+      tool: s.tool === 'Area' ? 'Select' : s.tool,
+      rectangle: undefined,
+      areaPreview: undefined,
+      areaClipboard: undefined,
+    })
+  } else if (s.tool !== 'Area' && (s.rectangle || s.areaPreview)) {
+    set({ rectangle: undefined, areaPreview: undefined })
+  } else if (s.region[s.map] !== prev.region[s.map] && (s.rectangle || s.areaPreview?.move)) {
+    set({ rectangle: undefined, areaPreview: s.areaPreview?.move ? undefined : s.areaPreview })
+  }
+})
+
+export function startArea() {
+  const {
+    selection: { x, z, level },
+  } = get()
+  set({
+    tool: 'Area',
+    angle: 0,
+    areaLayers: areaDefaults,
+    rectangle: undefined,
+    areaPreview: undefined,
+    selected: undefined,
+    selection: { x, z, level },
+    error: '',
+    message: '',
+  })
+}
+export function captureStamp(move = false) {
+  const { rectangle: area, areaLayers: layers, tool } = get()
+  if (tool !== 'Area' || !area || !Object.values(layers).some(Boolean)) return
+  const stamp = { area, layers, move }
+  if (move) set({ areaPreview: stamp, angle: 0, error: '', message: '' })
+  else {
+    set({ areaClipboard: stamp })
+    notice('Area copied · Ctrl+V to paste')
+  }
+}
+export function pasteArea() {
+  const s = get()
+  if (s.tool === 'Area' && s.areaClipboard)
+    set({ areaPreview: s.areaClipboard, angle: 0, error: '', message: '' })
+}
+export function placeArea(target: Point) {
+  editBatch([], (s, batch) => {
+    const stamp = s.areaPreview
+    if (s.tool !== 'Area' || !stamp || stamp.area.map !== s.map || target.level !== s.selection.level)
+      throw Error('Select an area on the active plane.')
+    const changes = areaChanges(s.region[s.map], stamp, target, s.angle)
+    if (!changes.length) {
+      if (stamp.move) set({ areaPreview: undefined, angle: 0 })
+      notice('No changes to apply.')
+    }
+    batch.set(s.map, { point: target, changes })
+    return () => target
+  })
+}
+
 export function dirty(s = get()) {
   return !!s.related.length || !!Object.keys(s.drafts).length
 }
 export function selected(s: State) {
-  if (s.selected) return
+  if (s.selected || s.tool === 'Area') return
   return s.region[s.map]?.locs.find((p) => p.line === s.selection.line)
 }
 export function world(p: Placement, map: string) {
@@ -520,7 +588,7 @@ export function pendingName(id: number) {
   if (symbol) return symbol === symbols.ferry ? 'Island Ferryman' : 'Fishing spot'
 }
 function guardFishing(s: State, before: Square, square: Square, changes: MapChange[]) {
-  if (!s.project || !square.npcs.size || changes[0]?.kind !== 'tile') return
+  if (!s.project || !square.npcs.size || !changes.some((c) => c.kind === 'tile')) return
   const water = s.project.catalog.flo?.find((d) => d.symbol === 'water')
   if (!water) return
   const fishIds = new Set(s.project.catalog.npc?.filter((d) => d.name === 'Fishing spot').map((d) => d.id))
@@ -637,7 +705,12 @@ function editBatch(names: string[], prepare: (s: State, batch: Batch) => (region
       const parsed: Region = {}
       for (const [name, { point, changes }] of batch) {
         const before = s.region[name]
-        const after = modify(before.source, changes)
+        // LOC row numbers refer to the original text. Patch those before shifting any other rows.
+        let after = before.source
+        for (const kind of ['loc', 'tile', 'NPC', 'OBJ']) {
+          const section = changes.filter((c) => (c.kind === 'spawn' ? c.type : c.kind) === kind)
+          if (section.length) after = modify(after, section)
+        }
         if (after === before.source) continue
         const square = readMap(after)
         guardFishing(s, before, square, changes)
@@ -758,7 +831,13 @@ export function transform(p: Partial<Placement>, turns = 0) {
 }
 export function rotate(delta = 1) {
   const s = get()
-  if (s.tool === 'Paste' || s.tool === 'Move' || (s.tool === 'Place' && s.brush?.kind === 'loc')) {
+  if (s.tool === 'Area' && !s.areaPreview) return
+  if (
+    s.tool === 'Area' ||
+    s.tool === 'Paste' ||
+    s.tool === 'Move' ||
+    (s.tool === 'Place' && s.brush?.kind === 'loc')
+  ) {
     set({ angle: (s.angle + delta + 4) % 4 })
   } else transform({}, delta)
 }
@@ -805,6 +884,9 @@ export function discard() {
     const { x, z, level } = s.selection
     set({
       region,
+      rectangle: undefined,
+      areaPreview: undefined,
+      areaClipboard: undefined,
       drafts: {},
       related: [],
       selection: { x, z, level },

@@ -3,7 +3,6 @@ import { decodeModel, type Model } from '../formats/model.ts'
 import { decodeSet, pose, type Frame } from '../formats/animation.ts'
 import { modelNames, shapes, type Definition } from '../formats/definitions.ts'
 import type { Project } from '../core/api.ts'
-import type { Placement } from '../formats/map.ts'
 
 function hsl15(rgb: number) {
   const r = ((rgb >> 10) & 31) / 31,
@@ -45,16 +44,6 @@ function project(model: Model, axis: number, i: number) {
   return [(qb * cc - qc * bc) / det, (qc * bb - qb * bc) / det]
 }
 export type Geometry = { geometry: T.BufferGeometry; materials: T.MeshStandardMaterial[] }
-export function footprint(d: Definition | undefined, p: Placement) {
-  let width = 1,
-    length = 1
-  if (p.shape === 10 || p.shape === 11) {
-    width = Number(d?.fields.width) || 1
-    length = Number(d?.fields.length) || 1
-    if (p.angle % 2) [width, length] = [length, width]
-  }
-  return { width, length }
-}
 export class Assets {
   names: Set<string>
   project: Project

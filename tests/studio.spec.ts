@@ -843,3 +843,98 @@ test('Create square previews borders, cancels cleanly and focuses a packable oce
     await close()
   }
 })
+
+test('Area selects a room, rotates copies, moves and rejects a crossing', async ({}, info) => {
+  const { app, close, map, before } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const errors: string[] = []
+    page.on('pageerror', (e) => {
+      console.log(e)
+      errors.push(e.message)
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.locator('.identity')).toContainText('1278')
+    await page.getByTitle('Overhead view').click()
+    const area = page.getByRole('button', { name: 'Area', exact: true })
+    await area.click()
+    const options = page.getByRole('group', { name: 'Area options' })
+    await expect(options.getByLabel('Floors')).toBeChecked()
+    await expect(options.getByLabel('Scenery')).toBeChecked()
+    await expect(options.getByLabel('Terrain blocking')).not.toBeChecked()
+    const view = page.getByLabel('3D world')
+    const box = (await view.boundingBox())!
+    const step = Math.min(box.width / 26, box.height / 20)
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    await expect
+      .poll(async () => {
+        await page.mouse.move(x + step, y)
+        return page.locator('.cursor').textContent()
+      })
+      .toBe('3226, 3232')
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 2 * step, y - 4 * step, { steps: 5 })
+    await page.mouse.up()
+    await expect(options).toContainText('3×5 · 15 tiles · 4 scenery')
+    await page.screenshot({ path: info.outputPath('area.png') })
+    await page.keyboard.press('Control+c')
+    await page.keyboard.press('Control+v')
+    await page.keyboard.press(']')
+    await expect(options).toContainText('5×3')
+    await page.mouse.move(x + 4 * step, y)
+    await expect(options).toContainText('Placements will stack')
+    await page.screenshot({ path: info.outputPath('paste.png') })
+    await page.mouse.click(x + 4 * step, y)
+    await page.mouse.click(x + 4 * step, y)
+    await page.keyboard.press('Escape')
+    await expect(view).toHaveClass('Select')
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeEnabled()
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.keyboard.press('Control+Shift+z')
+    await page.keyboard.press('Control+s')
+    await page.getByText('Save file', { exact: true }).click()
+    await expect(page.locator('.review')).toHaveCount(0)
+    const saved = readMap(fs.readFileSync(map, 'utf8'))
+    expect(saved.locs).toHaveLength(readMap(before).locs.length + 4)
+    expect(saved.locs.at(-2)).toMatchObject({ id: 1247, x: 30, z: 31, angle: 3 })
+    expect(saved.land.get(key({ level: 0, x: 30, z: 31 }))).toMatchObject({
+      o: 10,
+      shape: 2,
+      rotation: 2,
+      u: 48,
+    })
+    const input = page.getByLabel('Area, square or X, Z')
+    await input.fill('3263, 3232')
+    await input.press('Enter')
+    await expect(page.getByLabel('X', { exact: true })).toHaveValue('3263')
+    await page.getByTitle('Overhead view').click()
+    await area.click()
+    await options.getByLabel('Terrain blocking').check()
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - 2 * step, y)
+    await page.mouse.up()
+    await page.keyboard.press('m')
+    await page.mouse.move(x + step, y)
+    await expect(options).toContainText('outside')
+    await page.screenshot({ path: info.outputPath('boundary.png') })
+    await page.mouse.click(x + step, y)
+    await expect(page.getByRole('status')).toContainText('outside')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.mouse.click(x - step, y)
+    await expect(page.locator('button.save')).toBeEnabled()
+    await expect(options.getByText('Copy', { exact: true })).toBeDisabled()
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await page.screenshot({ path: info.outputPath('narrow.png') })
+    expect(await page.locator('.toolbar').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(errors).toEqual([])
+  } finally {
+    await close()
+  }
+})

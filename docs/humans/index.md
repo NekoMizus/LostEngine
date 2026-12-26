@@ -12,7 +12,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 
 - [Create a grass or ocean square](navigation.md#create-a-map-square)
 - [Choose a layer, right-click targets and edit collision](layers.md)
-- [Move, rotate and copy scenery](map-editing.md)
+- [Move, rotate and copy scenery or rectangular areas](map-editing.md)
 - [Build Codexia, sculpt terrain and take the ferry](islands.md)
 - [Paint floors and use brushes](terrain-and-brushes.md)
 - [Place a tree, character or item](objects-and-spawns.md)

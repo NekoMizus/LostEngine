@@ -15,6 +15,7 @@ import {
   Package,
   Move,
   MousePointer2,
+  SquareDashed,
   RotateCw,
   PlusSquare,
   Grid2x2,
@@ -37,6 +38,9 @@ import {
   useStudio,
   cancelPending,
   startSculpt,
+  startArea,
+  captureStamp,
+  pasteArea,
   activateLayer,
   copyGroup,
   pasteTool,
@@ -198,9 +202,9 @@ function Modal() {
         {panel === 'help' && (
           <div className="helpList">
             {[
-              ['Left drag', 'Brush stroke or pan · Middle drag always pans'],
+              ['Left drag', 'Area selection, brush stroke or pan · Middle drag pans'],
               ['Shift + click', 'Toggle scenery in selection'],
-              ['Ctrl C / Ctrl V', 'Copy / Paste scenery · Click to stamp'],
+              ['Ctrl C / Ctrl V', 'Copy / paste scenery or an Area · Click to stamp'],
               ['I', 'Sample scenery or Alt+click a floor'],
               ['Right drag', 'Orbit'],
               ['Right click', 'Actions on the active plane'],
@@ -309,6 +313,7 @@ function Menu() {
 }
 const tools = [
   ['Select', MousePointer2],
+  ['Area', SquareDashed],
   ['Move', Move],
   ['Rotate', RotateCw],
   ['Place', PlusSquare],
@@ -317,6 +322,8 @@ const tools = [
 ] as const
 function selectTool(name: Tool) {
   const s = get()
+  if (name === 'Area') return startArea()
+  if (name === 'Move' && s.tool === 'Area') return captureStamp(true)
   if (name === 'Move' && !selected(s)) {
     notice('Select scenery first, then choose Move.')
     return
@@ -499,8 +506,8 @@ function keys(e: KeyboardEvent) {
   const k = e.key.toLowerCase()
   if (e.ctrlKey || e.metaKey) {
     if (k === 's') review()
-    if (k === 'c' && !window.getSelection()?.toString()) copyGroup()
-    if (k === 'v') pasteTool()
+    if (k === 'c' && !window.getSelection()?.toString()) s.tool === 'Area' ? captureStamp() : copyGroup()
+    if (k === 'v') s.tool === 'Area' ? pasteArea() : pasteTool()
     if (k === 'o') void open('choose')
     if (k === 'z' || k === 'y') {
       e.preventDefault()
@@ -518,6 +525,7 @@ function keys(e: KeyboardEvent) {
   if (k === 'g') toggle('Grid')
   if (k === 'r' || k === ']') rotate()
   if (k === '[') rotate(-1)
+  if (s.tool === 'Area') return
   if (k === 'delete') remove()
   const p = selected(s)
   if (p && k.startsWith('arrow')) {

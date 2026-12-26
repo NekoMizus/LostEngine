@@ -162,6 +162,7 @@ export function modify(source: string, input: MapChange | MapChange[]) {
   let end = start + 1
   while (end < lines.length && !lines[end].startsWith('====')) end++
   while (end > start + 1 && !lines[end - 1].trim()) end--
+  const terminated = lines[end - 1].endsWith('\n')
   const additions: string[] = []
   const tiles = new Map<string, number>()
   if (first.kind === 'tile') for (let i = start + 1; i < end; i++) tiles.set(lines[i].split(':')[0] + ': ', i)
@@ -203,8 +204,10 @@ export function modify(source: string, input: MapChange | MapChange[]) {
   }
   if (additions.length) {
     const row = additions.join(nl)
-    const terminated = lines[end - 1].endsWith('\n')
-    lines.splice(end, 0, terminated ? row + nl : nl + row)
+    // Deleting the last row leaves an empty slot. Keep the original section terminator.
+    while (end > start + 1 && !lines[end - 1]) end--
+    const prefix = lines[end - 1].endsWith('\n') ? '' : nl
+    lines.splice(end, 0, prefix + row + (terminated ? nl : ''))
   }
   return lines.join('')
 }
