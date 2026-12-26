@@ -22,6 +22,14 @@ In **Assets**, choose **Floors** and click a floor. Its design determines which 
 
 ## Cover a larger area
 
-Choose **3×3** or **5×5** to cover a wider strip. The brush stops at the square edge and visits each tile once per stroke, even when you double back. Middle-drag to pan without applying the brush.
+Choose **3×3** or **5×5** to cover a wider strip. Floor, collision and scenery brushes cross existing square edges. They fill in skipped tiles and visit each tile once per stroke, even when you double back. Middle-drag to pan without applying the brush.
 
 Scenery uses the same brush sizes. Sampling scenery with a normal click keeps its shape and rotation. A **5×5** brush can add 25 objects in one click. Use **1×1** for large trees or buildings to avoid overlaps.
+
+## Try a four-square junction
+
+1. In a practice copy of revision 289, go to `3263, 3263`. Choose **Overhead view**, turn on the grid with **G** and select **Collision → Block** with **3×3**.
+2. Drag from the center tile one tile northeast to `3264, 3264`. Release. On the original map this blocks 14 tiles and lists four entries under **Unsaved squares**.
+3. Press **Ctrl+Z** once to undo all four or [review and save](saving.md) the changes together.
+
+Blue marks a preview waiting for map data. If you release while squares are loading, the editor applies the stroke once they are ready. Press **Esc** to cancel. A missing square or a read error rejects the entire stroke. Use a smaller brush near the edge of the mapped world. [Sculpt](islands.md#reshape-the-ground) still works inside one square.

@@ -24,14 +24,14 @@ Right-click without dragging. The menu shows the coordinates and plane, then lis
 2. Choose **Tree** (ID 1278), then **Rotate right**. Only the tree turns. The grass and any other selected objects stay put. Press **Ctrl+Z** to undo.
 3. Try **Terrain** to inspect the tile or sample its underlay or overlay. For scenery, **Copy** copies one placement. Right-click a destination and choose **Paste here**. Use [group controls](map-editing.md) for multiple placements.
 
-The row number distinguishes identical scenery. For a visible spawn, choose **Inspect definition**, sample it for placement or use **Remove spawn** to remove one entry from the draft. Select a neighboring square before editing it.
+The row number distinguishes identical scenery. For a visible spawn, choose **Inspect definition**, sample it for placement or use **Remove spawn** to remove one entry from the draft. Select a neighboring square to use its right-click editing actions or place spawns there. The floor, collision and scenery brushes work across boundaries directly.
 
 Use **↑** and **↓** to move, **→** to open actions, **←** to go back and **Enter** to choose. Press **Esc** or click outside to dismiss the menu without changing tools.
 
 ## Block a path
 
 1. Click **Collision**. Start with **Block** and **1×1**. Click an open path. A red square appears and **Inspector → Terrain → Block movement** is checked.
-2. Choose **3×3** or **5×5** and drag to cover a wider area. Release to apply. **Ctrl+Z** undoes the whole stroke.
+2. Choose **3×3** or **5×5** and drag to cover a wider area, including [several squares](terrain-and-brushes.md#try-a-four-square-junction). Release to apply. **Ctrl+Z** undoes the whole stroke.
 3. Choose **Clear** and paint over the block. The red mark disappears. You can also change one tile with the checkbox or **right-click → Collision**.
 4. [Review and save](saving.md) the map. [Playtest](building-and-playing.md) to check the route.
 

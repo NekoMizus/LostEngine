@@ -4,7 +4,7 @@ Map edits stay in memory until you save. Saving writes directly to your open Con
 
 ## Edit two squares together
 
-1. In a practice copy, edit a tile in `m50_50`. Use **Map browser** to jump to `m51_50` and edit a tile there. Start a new stroke in each square. Brushes stop at the boundary.
+1. In a practice copy, edit a tile in `m50_50`. Use **Map browser** to jump to `m51_50` and edit a tile there. Use two separate strokes for this example. A [single stroke across the boundary](terrain-and-brushes.md#try-a-four-square-junction) changes both squares in one undo step.
 2. Under **Unsaved squares**, click `m50_50`. Both edits remain. Press **Ctrl+Z** to return to `m51_50` and undo the second edit. Press **Ctrl+Shift+Z** to restore it.
 3. Press **Ctrl+S**. Expect a separate diff for each map, even if you are looking at a different square. **Save all changes** writes both maps together. There is no individual save or discard within a batch.
 

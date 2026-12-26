@@ -241,7 +241,11 @@ export class Viewport {
       if (old) this.removeChunk(c.id)
       this.buildChunk(c)
       const p = this.selection
-      if (p.x >= c.x && p.x < c.x + 32 && p.z >= c.z && p.z < c.z + 32) this.select(p)
+      if (
+        (p.x >= c.x && p.x < c.x + 32 && p.z >= c.z && p.z < c.z + 32) ||
+        p.extras?.some((ref) => ref.map === c.name)
+      )
+        this.select(p)
       if (performance.now() >= deadline) {
         this.draw()
         break
@@ -398,8 +402,8 @@ export class Viewport {
       line.renderOrder = 5
       this.highlight.add(line)
     }
-    for (const line of p.extras ?? []) {
-      for (const hit of this.hits.get(squareName(p.x, p.z) + ':' + line) ?? []) {
+    for (const { map, line } of p.extras ?? []) {
+      for (const hit of this.hits.get(map + ':' + line) ?? []) {
         const mesh = new T.Mesh(
           hit.geo.geometry,
           new T.MeshBasicMaterial({
@@ -451,8 +455,18 @@ export class Viewport {
     if (!point) return null
     return { x: Math.floor(point.x), z: Math.floor(-point.z), level: this.selection.level }
   }
-  pickPlane(x: number, y: number) {
-    return this.tileHit(this.ray(x, y), this.surfaces)
+  pickPlane(x: number, y: number, includeGaps = false) {
+    const ray = this.ray(x, y)
+    const hit = this.tileHit(ray, this.surfaces)
+    if (hit || !includeGaps) return hit
+    // A gap has no picking mesh. Estimate its tile on the camera target plane
+    // so a stroke cannot silently end at the last loaded square.
+    const point = ray.ray.intersectPlane(
+      new T.Plane(new T.Vector3(0, 1, 0), -this.controls.target.y),
+      new T.Vector3(),
+    )
+    if (!point) return null
+    return { x: Math.floor(point.x), z: Math.floor(-point.z), level: this.selection.level }
   }
   pickContext(x: number, y: number): ContextHit | null {
     const ray = this.ray(x, y)
@@ -483,18 +497,27 @@ export class Viewport {
     }
     return this.tileHit(ray, this.ground)
   }
-  hover(points: Point[], placements: Placement[] = [], invalid = false, spawn?: Definition, tint = 0xffd781) {
+  hover(
+    points: Point[],
+    placements: Placement[] = [],
+    invalid: boolean | Set<Point> = false,
+    spawn?: Definition,
+    tint = 0xffd781,
+  ) {
     drop(this.cursor)
-    const color = invalid ? 0xff4433 : tint
+    const normal = new T.Color(tint)
+    const error = new T.Color(0xff3322)
     const tiles = [...points, ...placements]
     if (tiles.length) {
       const base = new T.InstancedMesh(
         new T.PlaneGeometry(0.98, 0.98),
-        new T.MeshBasicMaterial({ color, opacity: 0.38, transparent: true, depthTest: false }),
+        new T.MeshBasicMaterial({ opacity: 0.38, transparent: true, depthTest: false }),
         tiles.length,
       )
       base.renderOrder = 7
       tiles.forEach((p, i) => {
+        const color = (typeof invalid === 'boolean' ? invalid : invalid.has(p)) ? error : normal
+        base.setColorAt(i, color)
         const loc = placements[i - points.length]
         const def = spawn ?? (loc && this.assets.definitions.get(loc.id))
         const { width, length } = loc ? footprint(def, loc) : { width: 1, length: 1 }

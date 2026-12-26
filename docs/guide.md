@@ -8,7 +8,7 @@
 
 ## Edit Content
 
-[Make a first edit](humans/getting-started.md), [find a tile](humans/navigation.md) or [edit a definition](humans/definitions.md). Edit several squares in one session. **Save file** or **Save all changes** writes directly to the open project. [Review changes and recover from conflicts](humans/saving.md) before switching projects.
+[Make a first edit](humans/getting-started.md), [find a tile](humans/navigation.md) or [edit a definition](humans/definitions.md). Paint floors, collision and scenery across existing map squares in one stroke. Move or paste a group across a boundary and undo the whole change in one step. **Save file** or **Save all changes** writes directly to the open project. [Review changes and recover from conflicts](humans/saving.md) before switching projects.
 
 [Generate Codexia](humans/islands.md), sculpt beaches and hills, or take the island ferry from Port Sarim.
 

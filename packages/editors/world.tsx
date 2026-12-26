@@ -1,17 +1,20 @@
 import { modes, type SculptMode } from '../core/sculpt.ts'
 import { arrange, stroke } from '../core/tools.ts'
-import { group, togglePlacement } from '../core/store.ts'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Minus, Plus, MapPin, Orbit, PanelTop, LocateFixed } from 'lucide-react'
 import { AssetContext, IconButton } from '../ui/widgets.tsx'
 import { ContextMenu, menuAt } from './context.tsx'
 import {
+  group,
+  togglePlacement,
   activeLayer,
   mapStream,
   sculptStroke,
   startSculpt,
   choose,
-  paintCollision,
+  paintTiles,
+  placeScenery,
+  cancelPending,
   get,
   set,
   useStudio,
@@ -19,14 +22,13 @@ import {
   go,
   local,
   selected,
-  transform,
   rotate,
   edit,
   report,
   notice,
 } from '../core/store.ts'
 import { Viewport } from '../renderer/scene.ts'
-import { emptyTile, key, origin, type Placement, squareName, type Point } from '../formats/map.ts'
+import { key, type Placement, squareName, type Point } from '../formats/map.ts'
 import { shapes } from '../formats/definitions.ts'
 
 export function nearest(p: Point) {
@@ -72,97 +74,78 @@ function brushTint() {
     return s.sculptMode === 'Water' ? 0x78ceff : s.sculptMode === 'Land' ? 0x92ed98 : undefined
   if (s.tool === 'Collision') return s.collisionMode === 'Block' ? 0xff5058 : 0x4cffd3
 }
-function preview(view: Viewport, p: Point | null) {
-  if (!p) {
-    view.hover([])
-    return
-  }
+function preview(view: Viewport, stream: ReturnType<typeof mapStream>, p: Point | null, drag?: Point[]) {
+  stream.preview([])
+  if (!p) return view.hover([])
   const s = get()
-  const at = local(p)
-  const invalid = squareName(p.x, p.z) !== s.map
+  const outside = squareName(p.x, p.z) !== s.map
   if (s.tool === 'Place' && (s.brush?.kind === 'npc' || s.brush?.kind === 'obj')) {
-    view.hover([p], [], invalid, s.brush)
+    view.hover([p], [], outside, s.brush)
     return
   }
+  let points: Point[] = []
+  let placements: Placement[] = []
   if (
     s.tool === 'Sculpt' ||
     s.tool === 'Collision' ||
     s.tool === 'Paint' ||
     (s.tool === 'Place' && s.brush?.kind === 'loc')
   ) {
-    const points = new Map<number, Point>()
-    stroke(points, at, at, s.size)
-    const cells = Array.from(points.values())
-    if (s.tool !== 'Place') {
-      view.hover(
-        cells.map((q) => ({ ...q, x: q.x + p.x - at.x, z: q.z + p.z - at.z })),
-        [],
-        invalid,
-        undefined,
-        brushTint(),
-      )
-      return
+    if (drag) points = drag
+    else {
+      const cells = new Map<string, Point>()
+      stroke(cells, p, p, s.size, s.tool === 'Sculpt' ? squareName(p.x, p.z) : undefined)
+      points = [...cells.values()]
     }
-    const [template] = locations(view, at)
-    const placements = cells.map((q) => ({ ...template, ...q }))
-    view.hover(
-      [],
-      placements.map((l) => worldLoc(l, p)),
-      invalid,
-    )
-    return
+    if (s.tool === 'Sculpt') return view.hover(points, [], outside, undefined, brushTint())
+    if (s.tool === 'Place' && !drag) {
+      const [template] = locations(view, p)
+      placements = points.map((q) => ({ ...template, ...q }))
+      points = []
+    }
+  } else {
+    placements = locations(view, p)
+    if (!placements.length) return view.hover([p])
   }
-  const placements = locations(view, at)
+  const cells = placements.length ? placements : points
+  const names = [...new Set(cells.map((q) => squareName(q.x, q.z)))]
+  stream.preview(names)
+  const invalid = new Set(
+    cells.filter((q) => !view.maps.has(squareName(q.x, q.z)) || q.level < 0 || q.level > 3),
+  )
+  const loading = names.some((n) => !s.region[n])
   view.hover(
-    placements.length ? [] : [p],
-    placements.map((l) => worldLoc(l, p)),
-    (invalid && s.tool !== 'Select') ||
-      placements.some((l) => l.x < 0 || l.x > 63 || l.z < 0 || l.z > 63 || l.level < 0 || l.level > 3),
+    points,
+    placements,
+    invalid,
+    undefined,
+    invalid.size ? 0xffd781 : loading ? 0x65cfff : brushTint(),
   )
 }
-function worldLoc(l: Placement, p: Point) {
-  return { ...l, x: l.x + p.x - local(p).x, z: l.z + p.z - local(p).z }
-}
 
-function commitBrush(view: Viewport, cells: Point[], start = cells[0]) {
+function commitBrush(view: Viewport, cells: Point[], start = cells[0], end = start) {
   const s = get()
   if (!cells.length) return
-  if (s.tool === 'Sculpt') return sculptStroke(cells, start)
-  if (s.tool === 'Collision') {
-    paintCollision(
-      cells.map((p) => worldLocPoint(p, s.map)),
-      s.collisionMode === 'Block',
-    )
-  } else if (s.tool === 'Paint' && s.brush?.kind === 'flo') {
-    const brush = s.brush
-    const field = brush.fields.overlay === 'yes' ? 'o' : 'u'
-    const at = cells.at(-1)!
-    edit(
-      cells.map((at) => {
-        const tile = s.region[s.map].land.get(key(at)) ?? emptyTile
-        return { kind: 'tile', at, tile: { ...tile, [field]: brush.id + 1 } }
-      }),
-      worldLocPoint(at, s.map),
-    )
+  if (s.tool === 'Sculpt') return sculptStroke(cells.map(local), local(start))
+  if (s.tool === 'Collision') paintTiles(cells, { block: s.collisionMode === 'Block' }, end)
+  else if (s.tool === 'Paint' && s.brush?.kind === 'flo') {
+    paintTiles(cells, { field: s.brush.fields.overlay === 'yes' ? 'o' : 'u', value: s.brush.id + 1 }, end)
   } else if (s.tool === 'Place' && s.brush?.kind === 'loc') {
-    const [template] = locations(view, cells[0])
-    edit(cells.map((at) => ({ kind: 'loc', after: { ...template, ...at } })))
+    const [template] = locations(view, start)
+    placeScenery(cells.map((at) => ({ ...template, ...at })))
   }
-}
-function worldLocPoint(at: Point, map: string) {
-  const o = origin(map)
-  return { ...at, x: at.x + o.x, z: at.z + o.z }
 }
 
 export function interact(view: Viewport, x: number, y: number, alt: boolean, shift = false) {
   const s = get(),
     brush = s.brush
+  if (s.pending) return
   const action = s.tool
   const hit =
     action === 'Rotate' && !alt
       ? (view.pickContext(x, y)?.scenery[0] ?? view.pickPlane(x, y))
       : activeLayer(s)
-        ? view.pickPlane(x, y)
+        ? view.pickPlane(x, y, action === 'Move' || action === 'Paste')
         : view.pick(x, y, alt)
   if (!hit) return
   if (action === 'Sample') {
@@ -178,13 +161,13 @@ export function interact(view: Viewport, x: number, y: number, alt: boolean, shi
     return
   }
   if ('loc' in hit) {
-    if (shift && action === 'Select' && hit.map === s.map) {
-      togglePlacement(hit.loc)
+    if (shift && action === 'Select') {
+      togglePlacement(hit.loc, hit.map)
       return
     }
-    if (action === 'Rotate' && hit.map === s.map) {
-      const before = hit.loc
-      edit({ kind: 'loc', before, after: { ...before, angle: (before.angle + 1) % 4 } })
+    if (action === 'Rotate') {
+      const before = { ...hit.loc, ...world(hit.loc, hit.map) }
+      placeScenery([{ ...before, angle: (before.angle + 1) % 4 }], [before])
     } else void go(world(hit.loc, hit.map), false)
     return
   }
@@ -193,31 +176,20 @@ export function interact(view: Viewport, x: number, y: number, alt: boolean, shi
     void go(hit, false)
     return
   }
-  if (name !== s.map) {
-    report('Select this neighboring square before editing it.')
-    return
-  }
-  const at = local(hit)
-  if (action === 'Paste') {
-    edit(locations(view, at).map((after) => ({ kind: 'loc', after })))
-    return
-  }
+  if (action === 'Paste') return placeScenery(locations(view, hit))
   if (action === 'Move') {
-    if (!selected(s)) {
-      notice('Select scenery to move first.')
-      return
-    }
-    transform(at, s.angle)
-    set({ tool: 'Select' })
-    return
+    if (!selected(s)) return notice('Select scenery to move first.')
+    return placeScenery(locations(view, hit), group())
   }
   if (!brush) {
     notice(action === 'Paint' ? 'Pick a floor from Assets.' : 'Pick scenery, an NPC or an item from Assets.')
     return
   }
   if ((brush.kind === 'loc' && action === 'Place') || (brush.kind === 'flo' && action === 'Paint'))
-    commitBrush(view, [at])
+    commitBrush(view, [hit])
   else if (['npc', 'obj'].includes(brush.kind) && action === 'Place') {
+    if (name !== s.map) return report('Select this neighboring square before editing it.')
+    const at = local(hit)
     const npc = brush.kind === 'npc'
     edit({ kind: 'spawn', at, type: npc ? 'NPC' : 'OBJ', id: brush.id, count: 1 }, hit)
   } else notice('Choose a compatible asset from the browser.')
@@ -237,6 +209,7 @@ export function World() {
     clipboard,
     panel,
     busy,
+    pending,
     collisionMode,
     sculptMode,
     strength,
@@ -253,29 +226,31 @@ export function World() {
     tool === 'Collision' ||
     (tool === 'Paint' && brush?.kind === 'flo') ||
     (tool === 'Place' && brush?.kind === 'loc')
-  const drag = useRef<{ points: Map<number, Point>; last: Point; start: Point; id: number } | null>(null)
+  const loader = useRef<ReturnType<typeof mapStream>>(null!)
+  const drag = useRef<{ points: Map<string, Point>; last: Point; start: Point; id: number } | null>(null)
   const hover = useRef<Point | null>(null)
   function extend(x: number, y: number) {
     const d = drag.current,
       v = view.current!
     if (!d) return
-    const hit = v.pickPlane(x, y)
-    if (!hit || squareName(hit.x, hit.z) !== map) return
-    const at = local(hit)
-    if (d.points.size && key(at) === key(d.last)) return
-    stroke(d.points, d.last, at, size)
-    d.last = at
-    v.hover(
-      Array.from(d.points.values(), (p) => worldLocPoint(p, map)),
-      [],
-      false,
-      undefined,
-      brushTint(),
-    )
+    const hit = v.pickPlane(x, y, tool !== 'Sculpt')
+    if (!hit) {
+      drag.current = null
+      preview(v, loader.current, null)
+      report('No editable tile here. Stroke cancelled.')
+      return
+    }
+    if (tool === 'Sculpt' && squareName(hit.x, hit.z) !== map) return
+    if (d.points.size && hit.x === d.last.x && hit.z === d.last.z) return
+    stroke(d.points, d.last, hit, size, tool === 'Sculpt' ? map : undefined)
+    d.last = hit
+    if (cursor.current) cursor.current.textContent = hit.x + ', ' + hit.z
+    preview(v, loader.current, hit, [...d.points.values()])
   }
   const down = useRef<{ x: number; y: number; button: number; id: number } | null>(null)
   useEffect(() => {
     const stream = mapStream()
+    loader.current = stream
     const v = (view.current = new Viewport(
       canvas.current!,
       assets,
@@ -299,13 +274,8 @@ export function World() {
   useEffect(() => {
     view.current!.focus(focus, focus.reset, focus.overhead)
   }, [focus])
-  useEffect(() => {
-    drag.current = null
-    down.current = null
-    showMenu(null)
-    if (hover.current?.level !== selection.level) hover.current = null
-    if (view.current) preview(view.current, hover.current)
-  }, [
+  // Background loads refresh the preview without interrupting the current stroke.
+  const gestureInputs = [
     angle,
     tool,
     size,
@@ -320,7 +290,19 @@ export function World() {
     sculptMode,
     strength,
     focus,
-  ])
+  ]
+  useEffect(() => {
+    drag.current = null
+    down.current = null
+    showMenu(null)
+    if (hover.current?.level !== selection.level) hover.current = null
+  }, gestureInputs)
+  useEffect(() => {
+    if (pending) return
+    const d = drag.current
+    if (d) preview(view.current!, loader.current, d.last, [...d.points.values()])
+    else preview(view.current!, loader.current, hover.current)
+  }, [...gestureInputs, region, pending])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (
@@ -364,19 +346,28 @@ export function World() {
         onPointerDownCapture={(e) => {
           if (!painting || e.altKey || e.button !== 0) return
           e.stopPropagation()
-          const hit = view.current!.pickPlane(e.clientX, e.clientY)
-          if (!hit || squareName(hit.x, hit.z) !== map) {
-            report('Paint inside the active square.')
+          if (get().pending || drag.current) return
+          const hit = view.current!.pickPlane(e.clientX, e.clientY, tool !== 'Sculpt')
+          if (!hit || (tool === 'Sculpt' && squareName(hit.x, hit.z) !== map)) {
+            report(tool === 'Sculpt' ? 'Sculpt inside the active square.' : 'No editable tile here.')
             return
           }
+          e.currentTarget.focus({ preventScroll: true })
           e.currentTarget.setPointerCapture(e.pointerId)
-          drag.current = { points: new Map(), last: local(hit), start: local(hit), id: e.pointerId }
+          drag.current = { points: new Map(), last: hit, start: hit, id: e.pointerId }
           extend(e.clientX, e.clientY)
         }}
         onLostPointerCapture={() => {
-          drag.current = null
+          if (drag.current) {
+            drag.current = null
+            hover.current = null
+            preview(view.current!, loader.current, null)
+          }
         }}
         onPointerCancel={() => {
+          cancelPending()
+          loader.current.preview([])
+          hover.current = null
           drag.current = null
           down.current = null
           view.current?.hover([])
@@ -395,12 +386,13 @@ export function World() {
           down.current = null
           if (drag.current?.id === e.pointerId && e.button === 0) {
             extend(e.clientX, e.clientY)
-            const start = drag.current.start
+            if (!drag.current) return
+            const { start, last } = drag.current
             const cells = Array.from(drag.current.points.values())
             drag.current = null
             hover.current = null
-            view.current!.hover([])
-            commitBrush(view.current!, cells, start)
+            commitBrush(view.current!, cells, start, last)
+            if (!get().pending) preview(view.current!, loader.current, null)
             return
           }
           if (
@@ -421,27 +413,35 @@ export function World() {
             interact(view.current!, e.clientX, e.clientY, e.altKey, e.shiftKey)
         }}
         onPointerLeave={() => {
+          if (get().pending || drag.current) return
           hover.current = null
-          view.current?.hover([])
+          preview(view.current!, loader.current, null)
         }}
         onPointerMove={(e) => {
           if (drag.current) {
+            if (drag.current.id !== e.pointerId) return
             extend(e.clientX, e.clientY)
             return
           }
-          if (e.buttons) return
+          if (e.buttons || get().pending) return
           const v = view.current!,
-            pt = activeLayer() ? v.pickPlane(e.clientX, e.clientY) : v.pick(e.clientX, e.clientY, true)
+            pt = activeLayer()
+              ? v.pickPlane(
+                  e.clientX,
+                  e.clientY,
+                  (painting && tool !== 'Sculpt') || tool === 'Move' || tool === 'Paste',
+                )
+              : v.pick(e.clientX, e.clientY, true)
           if (pt && !('loc' in pt)) {
             const last = hover.current
             if (last && last.x === pt.x && last.z === pt.z && last.level === pt.level) return
             if (cursor.current) cursor.current.textContent = pt.x + ', ' + pt.z
             hover.current = pt
-            preview(v, pt)
+            preview(v, loader.current, pt)
           } else {
             if (!hover.current) return
             hover.current = null
-            v.hover([])
+            preview(v, loader.current, null)
           }
         }}
       />
@@ -567,7 +567,9 @@ export function World() {
         </IconButton>
       </div>
       <div className="hints glass">
-        <span>{painting ? 'Drag to apply' : 'Drag to pan'}</span>
+        <span>
+          {pending ? 'Loading squares · Esc to cancel' : painting ? 'Drag to apply' : 'Drag to pan'}
+        </span>
         <span>Right-click for actions</span>
         <span>Right drag to orbit</span>
         <span>Scroll to zoom</span>

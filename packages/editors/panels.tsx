@@ -185,7 +185,10 @@ export function Outliner() {
                 <button
                   className={
                     'listRow ' +
-                    (p.line === selection.line || selection.extras?.includes(p.line) ? 'current' : '')
+                    (p.line === selection.line ||
+                    selection.extras?.some((ref) => ref.map === map && ref.line === p.line)
+                      ? 'current'
+                      : '')
                   }
                   key={p.line}
                   onClick={(e) => (e.shiftKey ? togglePlacement(p) : go(world(p, map)))}
@@ -606,7 +609,11 @@ export function Inspector() {
             {locs.map((loc) => (
               <button
                 className={
-                  'listRow ' + (loc.line === before?.line || p.extras?.includes(loc.line) ? 'current' : '')
+                  'listRow ' +
+                  (loc.line === before?.line ||
+                  p.extras?.some((ref) => ref.map === map && ref.line === loc.line)
+                    ? 'current'
+                    : '')
                 }
                 key={loc.line}
                 onClick={(e) => (e.shiftKey ? togglePlacement(loc) : go(world(loc, map), false))}

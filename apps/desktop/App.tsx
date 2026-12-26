@@ -34,6 +34,7 @@ import { Assets } from '../../packages/renderer/assets.ts'
 import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
 import {
   useStudio,
+  cancelPending,
   startSculpt,
   activateLayer,
   copyGroup,
@@ -505,7 +506,10 @@ function keys(e: KeyboardEvent) {
     return
   }
   if (!s.map) return
-  if (k === 'escape' || k === 'v') selectTool('Select')
+  if (k === 'escape' || k === 'v') {
+    cancelPending()
+    selectTool('Select')
+  }
   if (k === 'i') selectTool('Sample')
   if (k === 'm') selectTool('Move')
   if (k === 'g') toggle('Grid')

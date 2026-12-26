@@ -72,12 +72,12 @@ it('rejects partial moves and pastes, and keeps stacked copies distinct', () => 
   undo()
   expect(get().region[map].source).toBe(source)
 })
-it('fills skipped tiles, clips edges, and deduplicates a backtracking stroke', () => {
-  const cells = new Map<number, Point>()
+it('fills skipped tiles, clips sculpt edges, and deduplicates a backtracking stroke', () => {
+  const cells = new Map<string, Point>()
   const start = { x: 0, z: 0, level: 0 },
     end = { ...start, x: 5 }
-  stroke(cells, start, end, 3)
-  stroke(cells, end, start, 3)
+  stroke(cells, start, end, 3, map)
+  stroke(cells, end, start, 3, map)
   expect(cells.size).toBe(14)
   const tile = { ...readMap(source).land.get(0)!, u: 3 }
   const after = modify(

@@ -3,7 +3,8 @@ import { diff, Jimp } from 'jimp'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { readMap } from '../packages/formats/map.ts'
+import { MapBuild } from '../packages/packer/build.ts'
+import { readMap, origin, key } from '../packages/formats/map.ts'
 import { packMap } from '../packages/packer/maps.ts'
 const content = path.resolve(process.env.LOSTENGINE_CONTENT || '.ai/LostCity/Content')
 async function launchStudio() {
@@ -647,6 +648,112 @@ test('Review two squares together, recover from a stale file and reload both edi
     await input.press('Enter')
     await expect(status).toContainText('m50_50')
     await expect(block).toBeChecked()
+  } finally {
+    await close()
+  }
+})
+
+test('One 3×3 stroke across four squares saves and packs exactly fourteen tiles', async ({}, info) => {
+  const { app, close, root } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const input = page.getByLabel('Area, square or X, Z')
+    await input.fill('3263, 3263')
+    await input.press('Enter')
+    await expect(page.getByLabel('X', { exact: true })).toHaveValue('3263')
+    await page.getByTitle('Overhead view').click()
+    await page.getByTitle('Edit Collision').click()
+    await page.getByText('3×3', { exact: true }).click()
+    const view = page.getByLabel('3D world')
+    const box = (await view.boundingBox())!
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    const step = Math.min(box.width / 26, box.height / 20)
+    await page.mouse.move(x, y)
+    await expect(page.locator('.cursor')).toHaveText('3263, 3263')
+    await page.mouse.down()
+    await page.mouse.move(x + step, y - step)
+    await page.screenshot({ path: info.outputPath('junction.png') })
+    await page.mouse.up()
+    const names = ['m50_50', 'm50_51', 'm51_50', 'm51_51']
+    const jumps = page.getByRole('group', { name: 'Unsaved squares' }).getByRole('button')
+    await expect(jumps).toHaveCount(4)
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.keyboard.press('Control+Shift+z')
+    await expect(jumps).toHaveCount(4)
+    const read = (name: string) => readMap(fs.readFileSync(path.join(root, 'maps', name + '.jm2'), 'utf8'))
+    const expected = names.map(read)
+    await page.keyboard.press('Control+s')
+    await expect(page.locator('.add')).toHaveCount(14)
+    await page.getByText('Save all changes', { exact: true }).click()
+    await expect(page.locator('.review')).toHaveCount(0)
+    const result = new MapBuild(root).run(names, info.outputDir)
+    for (const [i, name] of names.entries()) {
+      const square = expected[i],
+        o = origin(name)
+      for (let x = 3262; x <= 3265; x++)
+        for (let z = 3262; z <= 3265; z++) {
+          if (Math.abs(x - z) > 2 || x < o.x || x >= o.x + 64 || z < o.z || z >= o.z + 64) continue
+          const t = square.land.get(key({ x: x - o.x, z: z - o.z, level: 0 }))!
+          t.flags |= 1
+        }
+      expect(read(name).land).toEqual(square.land)
+      expect(fs.readFileSync(path.join(result.output!, name)).equals(packMap(square).m)).toBe(true)
+    }
+  } finally {
+    await close()
+  }
+})
+
+test('A scenery group crosses the junction and a missing neighbor rejects the entire brush', async ({}, info) => {
+  const { app, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const input = page.getByLabel('Area, square or X, Z')
+    const go = async (x: number, z: number) => {
+      await input.fill(x + ', ' + z)
+      await input.press('Enter')
+      await expect(page.getByLabel('X', { exact: true })).toHaveValue(String(x))
+      await page.getByTitle('Overhead view').click()
+      await page.locator('.asset').filter({ hasText: 'Barrel' }).click()
+      await page.getByText('3×3', { exact: true }).click()
+    }
+    const view = page.getByLabel('3D world')
+    await go(3519, 3232)
+    await view.hover()
+    await expect(page.locator('.cursor')).toHaveText('3519, 3232')
+    await page.screenshot({ path: info.outputPath('missing.png') })
+    await view.click()
+    await expect(page.getByRole('status')).toContainText('m55_50')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await go(3263, 3263)
+    const box = (await view.boundingBox())!
+    const step = Math.min(box.width / 26, box.height / 20)
+    const x = box.x + box.width / 2 + step,
+      y = box.y + box.height / 2
+    await page.mouse.click(x, y)
+    await page.keyboard.press('Escape')
+    const options = page.locator('.toolOptions')
+    await expect(options).toContainText('9 selected')
+    const jumps = page.getByRole('group', { name: 'Unsaved squares' }).getByRole('button')
+    await expect(jumps).toHaveCount(4)
+    await page.keyboard.press('m')
+    await page.keyboard.press('r')
+    await page.mouse.move(x, y - step)
+    await expect(page.locator('.cursor')).toHaveText('3264, 3264')
+    await page.screenshot({ path: info.outputPath('move.png') })
+    await page.mouse.click(x, y - step)
+    await expect(page.getByLabel('X', { exact: true })).toHaveValue('3264')
+    await expect(options).toContainText('9 selected')
+    await expect(jumps).toHaveCount(2)
+    await page.keyboard.press('Control+z')
+    await expect(page.getByLabel('X', { exact: true })).toHaveValue('3263')
+    await expect(jumps).toHaveCount(4)
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
   } finally {
     await close()
   }

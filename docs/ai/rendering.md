@@ -10,9 +10,9 @@ faceNorth(): void // Compass sets bearing to zero, preserving target, tilt and z
 zoom(factor: number): void
 select(p: Selection): void
 pick(clientX: number, clientY: number, onlyTile = false): Pick | Point | null
-pickPlane(x: number, y: number): Point | null
+pickPlane(x: number, y: number, includeGaps = false): Point | null
 pickContext(x: number, y: number): ContextHit | null
-hover(points: Point[], placements: Placement[] = [], invalid = false, spawn?: Definition, tint = 0xffd781): void
+hover(points: Point[], placements: Placement[] = [], invalid: boolean | Set<Point> = false, spawn?: Definition, tint = 0xffd781): void
 dispose(): void
 ```
 
@@ -20,10 +20,10 @@ dispose(): void
 - Camera changes recompute orthographic frustum coverage on the next frame. `coverage.ts` prioritizes visible 32×32 chunks, builds with a 16-tile margin and retains chunks within 48 tiles. Request available squares plus one surrounding ring through [state](state.md). Build in roughly 7 ms slices between chunks.
 - `update` invalidates changed chunks including a two-tile border for height and colour sampling. Layer or plane changes reset all chunks. Upper levels on → through plane 3, else through selected level. Spawn markers filter to selected level. `select` refreshes highlights.
 - `pick` checks scenery instances first unless onlyTile. `Pick {map, loc, matrix, geo}` uses local placement. Terrain hit → world Point on selected level. Ground hidden/miss → null if no object hit.
-- Layer tools use `pickPlane` with client coordinates. `Landscape.editSurface(bounds,level)` builds an invisible height mesh on the selected plane including empty floors. General Select and Sample use `pick`.
+- Layer tools use `pickPlane` with client coordinates. `Landscape.editSurface(bounds,level)` builds an invisible height mesh on the selected plane including empty floors. Cross-square tools enable `includeGaps` to estimate a missed tile on the horizontal plane through the camera target. Check the resulting square against project maps. General Select and Sample use `pick`.
 - Right release with movement under 4 CSS pixels → `pickContext` → `{point: Point, scenery: {map: string, loc: Placement}[]}`. Spawn marker hit takes priority for the tile. Scenery hits filter to the active plane and deduplicate by map and row. The editor adds stacked placements at hit anchors and tile contents.
 - Collision overlays use separate red terrain and orange scenery markers on the selected plane. These markers cannot intercept spawn picking.
-- `hover` world coordinates. Invalid preview marked red. Commit through [state](state.md). `draw()` coalesces frames. Dispose on unmount. Preserve shared [asset geometry](assets.md).
+- `hover` world coordinates. Invalid points or placement anchors in the supplied set are marked red. Blue indicates loading. Commit through [state](state.md). `draw()` coalesces frames. Dispose on unmount. Preserve shared [asset geometry](assets.md).
 
 ## Terrain
 

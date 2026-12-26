@@ -18,7 +18,7 @@ Choose **Select** before you explore. The middle of the editor shows a 3D view, 
 
 Each map square contains 64 by 64 tiles per level. The editor loads neighboring squares in the background as you move, rotate or zoom out. It keeps nearby terrain ready for the return trip. After a large jump, distant terrain may take a moment to appear. Areas without map files stay empty.
 
-Try zooming out over Lumbridge and holding **Shift+D**. The view travels east when north is up. The filename in the status bar stays on your active square, and your edits and undo history stay intact. Press **F** to return to your selection. Select a tile in another square or use the Map browser to start editing there. Your changes stay in memory. Click an entry under **Unsaved squares** to return to an edit. [Review and save](saving.md) the squares together.
+Try zooming out over Lumbridge and holding **Shift+D**. The view travels east when north is up. The filename in the status bar stays on your active square, and your edits and undo history stay intact. Press **F** to return to your selection. You can paint floors, collision or scenery directly on neighboring squares. After a stroke the Inspector follows the final brush center for terrain and collision, or the first placement for scenery. Select a tile or use the Map browser to switch squares manually. Your changes stay in memory. Click an entry under **Unsaved squares** to return to an edit. [Review and save](saving.md) the squares together.
 
 ## Look under scenery or roofs
 

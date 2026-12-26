@@ -23,7 +23,7 @@ If the view stays blank, [review and save](saving.md) any edits you want to keep
 
 ## A preview turns red or a brush stops
 
-Select a tile inside the square you want to change. A move or paste must fit all placement starting points inside that square and on valid levels. Brushes stop at the edge. To continue across the edge, select the neighboring square and start another stroke.
+Check the complete brush or group. Every tile or scenery anchor needs an existing square and a valid plane (0–3). A missing destination rejects the whole edit. Move inward or reduce the brush size. A red **Block** preview is normal on valid terrain. If squares are loading, wait for the edit or press **Esc** to cancel. Sculpting and spawn placement stay inside the active square.
 
 ## I can't open a source file, build or save
 

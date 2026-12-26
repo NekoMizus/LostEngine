@@ -18,7 +18,7 @@ import {
 } from '../formats/map.ts'
 import type { Definition } from '../formats/definitions.ts'
 import type { BuildResult } from '../packer/build.ts'
-export type Selection = Point & { line?: number; extras?: number[] }
+export type Selection = Point & { line?: number; extras?: { map: string; line: number }[] }
 export type Tool =
   'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
 export type Panel = 'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | 'island' | null
@@ -37,10 +37,11 @@ const layerKinds = { Terrain: 'flo', Scenery: 'loc', 'NPC spawns': 'npc', 'Groun
 type PlaceLayer = Exclude<EditableLayer, 'Collision' | 'Terrain'>
 type Snapshot = { selection: Selection; related: Patch[] }
 type MapEdit = { name: string; before: string; after: string; point: Point }
-type Frame = { map: string; edits: MapEdit[]; before: Snapshot; after: Snapshot }
+type Frame = { edits: MapEdit[]; before: Snapshot; after: Snapshot }
 type Draft = { before: string; point: Point }
 type Review = { kind: 'maps' | 'source'; patches: Patch[] }
 type State = {
+  pending?: { names: string[]; run: () => void }
   project?: Project
   region: Region
   map: string
@@ -240,11 +241,53 @@ export async function open(mode: 'default' | 'choose' | 'reload' | number) {
     })
   })
 }
+function owner(p: Point) {
+  return squareName(p.x, p.z)
+}
+
+export function cancelPending() {
+  if (get().pending) set({ pending: undefined })
+}
+
+// A deferred gesture belongs to one project, selection and tool configuration.
+function withSquares(names: string[], run: () => void) {
+  const s = get()
+  if (!s.map || s.busy || s.panel || s.pending) return
+  const missing = names.find((n) => (s.project ? !s.project.maps.includes(n) : !s.region[n]))
+  if (missing) return report('Destination outside existing maps: ' + missing + '. No changes made.')
+  if (names.every((n) => s.region[n])) return run()
+  set({ pending: { names, run }, error: '' })
+}
+
 // Serialize background reads and replace the pending list when the camera moves.
 export function mapStream() {
   const project = get().project
+  const available = new Set(project?.maps)
   const failed = new Set<string>()
   let wanted: string[] = []
+  let preview = new Set<string>()
+  const unsubscribe = useStudio.subscribe((s, prev) => {
+    if (!s.pending) return
+    if (
+      s.project !== project ||
+      s.busy ||
+      s.panel ||
+      s.selection !== prev.selection ||
+      s.tool !== prev.tool ||
+      s.brush !== prev.brush ||
+      s.angle !== prev.angle ||
+      s.size !== prev.size ||
+      s.collisionMode !== prev.collisionMode ||
+      s.layers !== prev.layers ||
+      s.clipboard !== prev.clipboard ||
+      s.undoStack !== prev.undoStack
+    ) {
+      cancelPending()
+    } else if (s.pending !== prev.pending) {
+      for (const name of s.pending.names) failed.delete(name)
+      void load()
+    }
+  })
   let loading = false
   let stopped = false
   async function load() {
@@ -252,19 +295,33 @@ export function mapStream() {
     loading = true
     try {
       while (!stopped && project === get().project) {
-        const names = wanted.filter((n) => !get().region[n] && !failed.has(n)).slice(0, 4)
+        const { pending, region: current } = get()
+        if (pending && pending.names.every((n) => current[n])) {
+          cancelPending()
+          pending.run()
+          continue
+        }
+        const queue = new Set([...(pending?.names ?? []), ...preview, ...wanted])
+        const names = [...queue].filter((n) => !current[n] && !failed.has(n)).slice(0, 4)
         if (!names.length) break
         try {
           const result = await window.studio.squares(names)
           if (stopped || project !== get().project) return
           const region = { ...get().region }
-          for (const n of names) if (wanted.includes(n)) region[n] ??= result[n]
+          for (const n of names) {
+            if (!result[n]) throw Error(n + ' — Missing square')
+            if (wanted.includes(n) || preview.has(n) || get().pending?.names.includes(n))
+              region[n] ??= result[n]
+          }
           set({ region })
         } catch (e) {
           if (stopped || project !== get().project) return
           const bad = names.find((n) => String(e).includes(n + ' —'))
-          for (const n of bad ? [bad] : names) failed.add(n)
-          report(e)
+          const errors = bad ? [bad] : names
+          for (const n of errors) failed.add(n)
+          const blocked = get().pending?.names.some((n) => errors.includes(n) && !get().region[n])
+          if (blocked) cancelPending()
+          if (blocked || errors.some((n) => wanted.includes(n) || preview.has(n))) report(e)
         }
       }
     } finally {
@@ -272,10 +329,20 @@ export function mapStream() {
     }
   }
   return {
+    preview(names: string[]) {
+      preview = new Set(names.filter((n) => available.has(n)))
+      if (preview.size) void load()
+    },
     request(names: string[], keep: Set<string>) {
       wanted = names
-      const { region, map, drafts } = get()
-      const remove = Object.keys(region).filter((n) => n !== map && !drafts[n] && !keep.has(n))
+      const { region, map, drafts, selection, pending } = get()
+      const pinned = new Set([
+        map,
+        ...preview,
+        ...(pending?.names ?? []),
+        ...(selection.extras ?? []).map((p) => p.map),
+      ])
+      const remove = Object.keys(region).filter((n) => !pinned.has(n) && !drafts[n] && !keep.has(n))
       if (remove.length) {
         const next = { ...region }
         for (const n of remove) delete next[n]
@@ -285,6 +352,8 @@ export function mapStream() {
     },
     stop() {
       stopped = true
+      unsubscribe()
+      cancelPending()
     },
   }
 }
@@ -310,22 +379,32 @@ export async function go(p: Selection, focus = true) {
     set({ ...update, map: name, region: { ...loaded, ...get().region } })
   })
 }
+// Group geometry and clipboard offsets are in world coordinates. JM2 rows are map-local.
 export function group(s = get()) {
   const p = selected(s)
   if (!p) return []
-  const extras = new Set(s.selection.extras)
-  return [p, ...s.region[s.map].locs.filter((l) => extras.has(l.line))]
+  const items = [{ ...p, ...world(p, s.map) }]
+  const byMap = new Map<string, Map<number, Placement>>()
+  for (const { map, line } of s.selection.extras ?? []) {
+    if (!byMap.has(map)) byMap.set(map, new Map(s.region[map].locs.map((l) => [l.line, l])))
+    const loc = byMap.get(map)!.get(line)
+    if (!loc) return []
+    items.push({ ...loc, ...world(loc, map) })
+  }
+  return items
 }
-function selectionOf(items: Placement[], map: string) {
-  return { ...world(items[0], map), extras: items.slice(1).map((p) => p.line) }
+function selectionOf(items: Placement[]): Selection {
+  const { x, z, level, line } = items[0]
+  return { x, z, level, line, extras: items.slice(1).map((p) => ({ map: owner(p), line: p.line })) }
 }
-export function togglePlacement(loc: Placement) {
-  const s = get(),
-    items = group(s)
-  const next = items.includes(loc) ? items.filter((p) => p !== loc) : [loc, ...items]
-  const { x, z, level } = world(loc, s.map)
+export function togglePlacement(loc: Placement, map = get().map) {
+  const items = group()
+  const { x, z, level } = world(loc, map)
+  const rest = items.filter((p) => owner(p) !== map || p.line !== loc.line)
+  const next = rest.length === items.length ? [{ ...loc, x, z, level }, ...items] : rest
   set({
-    selection: next.length ? selectionOf(next, s.map) : { x, z, level },
+    map: next.length ? owner(next[0]) : map,
+    selection: next.length ? selectionOf(next) : { x, z, level },
     selected: undefined,
     tool: 'Select',
   })
@@ -350,8 +429,8 @@ export function pasteTool() {
 // Only dirty maps need a separate baseline. A clean, evicted map can be
 // reconstructed from the side of the history step we are leaving.
 function applyFrame(s: State, frame: Frame, forward: boolean, parsed: Region = {}) {
-  const { map } = frame
   const to = forward ? frame.after : frame.before
+  const map = owner(to.selection)
   const region = { ...s.region }
   const drafts = { ...s.drafts }
   for (const edit of frame.edits) {
@@ -373,7 +452,6 @@ function applyFrame(s: State, frame: Frame, forward: boolean, parsed: Region = {
     related: to.related,
     selected: undefined,
     error: '',
-    ...(map !== s.map ? { focus: { ...to.selection }, tool: 'Select' as Tool } : {}),
   }
 }
 export function undo(redo = false) {
@@ -384,35 +462,33 @@ export function undo(redo = false) {
   if (!frame) return
   const rest = stack.slice(0, -1),
     other = [...(redo ? s.undoStack : s.redoStack), frame]
-  try {
-    set({
-      ...applyFrame(s, frame, redo),
-      undoStack: redo ? other : rest,
-      redoStack: redo ? rest : other,
-    })
-  } catch (e) {
-    report(e)
-  }
+  const target = (redo ? frame.after : frame.before).selection
+  // A stroke can start away from the previous selection. Its clean map may have been evicted.
+  const required = new Set([owner(target), ...(target.extras ?? []).map((p) => p.map)])
+  for (const edit of frame.edits) required.delete(edit.name)
+  withSquares([...required], () => {
+    try {
+      set({
+        ...applyFrame(get(), frame, redo),
+        ...(owner(target) !== s.map ? { focus: { ...target }, tool: 'Select' as Tool } : {}),
+        undoStack: redo ? other : rest,
+        redoStack: redo ? rest : other,
+      })
+    } catch (e) {
+      report(e)
+    }
+  })
 }
-function pushEdit(
-  s: State,
-  square: Square,
-  selection: Selection,
-  related = s.related,
-  linked: MapEdit[] = [],
-) {
-  const { x, z, level } = selection
+
+function pushEdit(s: State, edits: MapEdit[], parsed: Region, selection: Selection, related = s.related) {
   const frame: Frame = {
-    map: s.map,
-    edits: [
-      { name: s.map, before: s.region[s.map].source, after: square.source, point: { x, z, level } },
-      ...linked,
-    ],
+    edits,
     before: { selection: s.selection, related: s.related },
     after: { selection, related },
   }
   set({
-    ...applyFrame(s, frame, true, { [s.map]: square }),
+    ...applyFrame(s, frame, true, parsed),
+    ...(s.tool === 'Move' ? { tool: 'Select' as Tool } : {}),
     undoStack: [...s.undoStack.slice(-99), frame],
     redoStack: [],
   })
@@ -421,11 +497,10 @@ export function pendingName(id: number) {
   const symbol = get().related.find((p) => p.allocate?.id === id)?.allocate?.symbol
   if (symbol) return symbol === symbols.ferry ? 'Island Ferryman' : 'Fishing spot'
 }
-function guardFishing(s: State, square: Square, changes: MapChange[]) {
+function guardFishing(s: State, before: Square, square: Square, changes: MapChange[]) {
   if (!s.project || !square.npcs.size || changes[0]?.kind !== 'tile') return
   const water = s.project.catalog.flo?.find((d) => d.symbol === 'water')
   if (!water) return
-  const before = s.region[s.map]
   const fishIds = new Set(s.project.catalog.npc?.filter((d) => d.name === 'Fishing spot').map((d) => d.id))
   for (const [k, spawns] of square.npcs) {
     if (!spawns.some((id) => fishIds.has(id) || pendingName(id) === 'Fishing spot')) continue
@@ -506,7 +581,13 @@ export async function applyIsland(island: Island, name: string) {
         })
       } else supporting.push(patch)
     }
-    pushEdit(get(), readMap(text), selection, supporting, linked)
+    pushEdit(
+      get(),
+      [{ name: s.map, before: s.region[s.map].source, after: text, point: selection }, ...linked],
+      { [s.map]: readMap(text) },
+      selection,
+      supporting,
+    )
     set({
       tool: 'Select',
       panel: null,
@@ -516,51 +597,142 @@ export async function applyIsland(island: Island, name: string) {
     notice(name + ' is ready to review. Ctrl+Z undoes the whole island.')
   })
 }
+type Batch = Map<string, { point: Point; changes: MapChange[] }>
+function add(batch: Batch, p: Point, change: MapChange) {
+  const name = owner(p)
+  if (!batch.has(name)) batch.set(name, { point: { x: p.x, z: p.z, level: p.level }, changes: [] })
+  batch.get(name)!.changes.push(change)
+}
+
+// Parse every proposed text before publishing any of the new squares.
+function editBatch(names: string[], prepare: (s: State, batch: Batch) => (region: Region) => Selection) {
+  withSquares(names, () => {
+    const s = get()
+    try {
+      const batch: Batch = new Map()
+      const select = prepare(s, batch)
+      const edits: MapEdit[] = []
+      const parsed: Region = {}
+      for (const [name, { point, changes }] of batch) {
+        const before = s.region[name]
+        const after = modify(before.source, changes)
+        if (after === before.source) continue
+        const square = readMap(after)
+        guardFishing(s, before, square, changes)
+        parsed[name] = square
+        edits.push({ name, point, before: before.source, after })
+      }
+      if (edits.length) pushEdit(s, edits, parsed, select({ ...s.region, ...parsed }))
+    } catch (e) {
+      report(e)
+    }
+  })
+}
+
 export function edit(input: MapChange | MapChange[], point?: Point) {
-  const s = get()
-  if (s.busy || s.panel || !s.map || (Array.isArray(input) && !input.length)) return
-  try {
-    const prev = s.region[s.map].source
-    const changes = Array.isArray(input) ? input : [input]
+  const changes = Array.isArray(input) ? input : [input]
+  if (!changes.length) return
+  editBatch([], (s, batch) => {
     const change = changes[0]
-    const text = modify(prev, changes)
-    if (text === prev) return
-    const square = readMap(text)
-    guardFishing(s, square, changes)
-    let selection: Selection = point ?? s.selection
-    if (change.kind === 'loc') {
+    const { x, z, level } = point ?? s.selection
+    const at = { x, z, level }
+    batch.set(s.map, { point: at, changes })
+    return (region) => {
+      if (change.kind !== 'loc') return at
       const placed = change.before
         ? changes.flatMap((c) => (c.kind === 'loc' && c.after ? [c.after] : []))
-        : square.locs.slice(-changes.length)
-      selection = placed.length
-        ? selectionOf(placed, s.map)
-        : (point ?? { x: s.selection.x, z: s.selection.z, level: s.selection.level })
+        : region[s.map].locs.slice(-changes.length)
+      return placed.length ? selectionOf(placed.map((l) => ({ ...l, ...world(l, s.map) }))) : at
     }
-    pushEdit(s, square, selection)
-  } catch (e) {
-    report(e)
-  }
+  })
 }
+
 export function paintCollision(points: Point[], block: boolean) {
-  const s = get()
-  const changes: MapChange[] = []
-  for (const p of points) {
-    if (squareName(p.x, p.z) !== s.map || p.level !== s.selection.level)
-      return report('Edit collision on the active square and plane.')
-    const at = local(p)
-    const tile = s.region[s.map].land.get(key(at)) ?? emptyTile
-    const flags = block ? tile.flags | 1 : tile.flags & ~1
-    if (flags > 32) return report('Cannot add a movement block to flags 32. No tiles changed.')
-    if (flags !== tile.flags) changes.push({ kind: 'tile', at, tile: { ...tile, flags } })
-  }
-  edit(changes, points.at(-1))
+  paintTiles(points, { block })
 }
+
+export function paintTiles(
+  points: Point[],
+  brush: { block: boolean } | { field: 'o' | 'u'; value: number },
+  end = points.at(-1),
+) {
+  if (!end) return
+  editBatch([...new Set(points.map(owner))], (s, batch) => {
+    for (const p of points) {
+      if (p.level !== s.selection.level) throw Error('Paint on the active plane.')
+      const at = local(p)
+      const tile = s.region[owner(p)].land.get(key(at)) ?? emptyTile
+      if ('block' in brush) {
+        const flags = brush.block ? tile.flags | 1 : tile.flags & ~1
+        if (flags > 32) throw Error('Cannot add a movement block to flags 32. No tiles changed.')
+        if (flags !== tile.flags) add(batch, p, { kind: 'tile', at, tile: { ...tile, flags } })
+      } else if (tile[brush.field] !== brush.value) {
+        add(batch, p, { kind: 'tile', at, tile: { ...tile, [brush.field]: brush.value } })
+      }
+    }
+    return () => ({ x: end.x, z: end.z, level: end.level })
+  })
+}
+
+// Snapshot every source row. Keep in-square updates in place and append incoming rows
+// in group order. Track row positions by index, since identical placements may stack.
+export function placeScenery(next: Placement[], originals: Placement[] = []) {
+  if (!next.length && !originals.length) return
+  if (next.length && originals.length && next.length !== originals.length)
+    return report('Each moved placement needs a destination.')
+  const names = [...new Set([...originals, ...next].map(owner))]
+  editBatch(names, (s, batch) => {
+    const kept = new Map<string, Map<number, number>>()
+    const appended = new Map<string, number>()
+    const deleted = new Map<string, Set<number>>()
+    const indices: number[] = []
+    for (const [i, p] of originals.entries()) {
+      const name = owner(p)
+      const before = { ...p, ...local(p) }
+      const dest = next[i]
+      if (dest && owner(dest) === name) {
+        add(batch, p, { kind: 'loc', before, after: { ...dest, ...local(dest) } })
+      } else {
+        if (!deleted.has(name)) deleted.set(name, new Set())
+        deleted.get(name)!.add(p.line)
+        add(batch, p, { kind: 'loc', before })
+      }
+    }
+    for (const [i, p] of next.entries()) {
+      const name = owner(p)
+      const source = originals[i]
+      if (source && owner(source) === name) {
+        if (!kept.has(name)) {
+          const rows = s.region[name].locs.filter((l) => !deleted.get(name)?.has(l.line))
+          kept.set(name, new Map(rows.map((l, i) => [l.line, i])))
+        }
+        indices.push(kept.get(name)!.get(source.line)!)
+      } else {
+        const index = appended.get(name) ?? s.region[name].locs.length - (deleted.get(name)?.size ?? 0)
+        indices.push(index)
+        appended.set(name, index + 1)
+        add(batch, p, { kind: 'loc', after: { ...p, ...local(p), line: 0 } })
+      }
+    }
+    return (region) => {
+      const { x, z, level } = s.selection
+      return next.length
+        ? selectionOf(next.map((p, i) => ({ ...p, line: region[owner(p)].locs[indices[i]].line })))
+        : { x, z, level }
+    }
+  })
+}
+
 export function transform(p: Partial<Placement>, turns = 0) {
   const items = group()
   if (!items.length) return
-  const next = arrange(items, { ...items[0], ...p }, turns)
+  const o = origin(get().map)
+  const target = { ...items[0], ...p }
+  if (p.x !== undefined) target.x += o.x
+  if (p.z !== undefined) target.z += o.z
+  const next = arrange(items, target, turns)
   if (p.shape !== undefined) next[0].shape = p.shape
-  edit(items.map((before, i) => ({ kind: 'loc', before, after: next[i] })))
+  placeScenery(next, items)
 }
 export function rotate(delta = 1) {
   const s = get()
@@ -569,7 +741,7 @@ export function rotate(delta = 1) {
   } else transform({}, delta)
 }
 export function remove() {
-  edit(group().map((before) => ({ kind: 'loc', before })))
+  placeScenery([], group())
 }
 export function review(patch?: Patch) {
   const s = get()

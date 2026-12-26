@@ -15,7 +15,7 @@ For precise positioning, edit **X** or **Z** under **Transform**. In Select mode
 
 Select one object. Hold **Shift** and click more scenery on the map, in **World → Objects** or under **Tile contents**. The count above the map helps you check the group. Shift-click a second time to remove an object from it.
 
-The last object you added is the pivot. It lands on the tile you click when you move the group. Press **R** to rotate the whole group around it, or **Delete** to remove the selected placements. One undo reverses a group change.
+You can Shift-click scenery across square boundaries in the viewport. The last object you added is the pivot. It lands on the tile you click when you move the group. Press **R** to rotate the whole group around it, or **Delete** to remove the selected placements. One undo reverses a group change.
 
 ## Repeat a pattern
 
@@ -23,6 +23,6 @@ The last object you added is the pivot. It lands on the tile you click when you 
 2. Check the **Paste** count. Point to an empty spot, rotate with **[** or **]**, then click to place a copy.
 3. Click another tile to repeat. Press **Esc** to stop. The originals stay where they were.
 
-Copies keep their spacing, shapes and turns. Select a tile in another square, then press **Ctrl+V** to paste there. Both squares can have unsaved changes. Each placement group must fit inside one square. Reloading or opening a project clears the editor's clipboard.
+Moves and copies keep spacing, shapes, turns and relative planes. You can move, rotate, nudge or paste a group across existing squares. The pivot determines the active square and the entire group stays selected. Reloading or opening a project clears the editor's clipboard.
 
-A red preview means a placement would start outside the active square or beyond planes 0–3. Move the group farther from the edge. Check large objects for overlaps even when their starting tiles fit.
+A red placement would start in a missing square or outside planes 0–3. The whole operation is rejected. Large scenery belongs to the square containing its starting tile, even if the model extends beyond it. Check for overlaps. Press **Esc** to cancel a move while a destination loads.

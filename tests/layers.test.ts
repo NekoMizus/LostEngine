@@ -83,7 +83,7 @@ it('updates just the terrain movement bit, packs it, and undoes a whole stroke',
   expect(get().region[map].source).toBe(source)
 })
 
-it('rejects unencodable, cross-plane or cross-square strokes atomically', () => {
+it('rejects unencodable, cross-plane or missing-square strokes atomically', () => {
   start()
   for (const p of [
     { ...point, z: 66 },
