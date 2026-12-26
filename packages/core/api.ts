@@ -1,3 +1,4 @@
+import type { NpcHandler } from '../formats/npc.ts'
 import type { Library, PrefabChange } from './prefabs.ts'
 import type { Catalog } from '../formats/definitions.ts'
 import type { Square } from '../formats/map.ts'
@@ -12,6 +13,8 @@ export type Project = {
   canPlay?: boolean
   labels: { name: string; x: number; z: number }[]
   catalog: Catalog
+  npcHandlers?: NpcHandler[]
+  npcSymbols?: Set<string>
   animations: Record<string, Uint8Array>
   animationIds: Map<string, number>
   models: Record<string, Uint8Array>

@@ -23,3 +23,24 @@ Duplication is available for scenery, NPCs and items. It creates a new design. E
 ## Change the original
 
 When a shared change is intended, edit **Fields** directly. **Source** shows the whole text file, which may contain many definitions. Always check the review for unintended changes. For revision 289, [compile the project](building-and-playing.md) to check for errors after saving.
+
+## Design an NPC
+
+In revision 289, choose **Assets → NPCs**, select a character and click **Edit definition**. **Editing shared NPC** means saving will change every spawn of this character. To move a single instance, [edit the spawn](objects-and-spawns.md#edit-one-spawn).
+
+### Give Zeke a new hat
+
+1. In a practice copy, search for `zeke` and open **Edit definition**. Choose **Duplicate** and enter `practice_zeke` as the **New symbol**. You can keep the display name Zeke.
+2. Under **Body models**, replace `model8` with `man_hat_arabian`. Type part of the symbol for suggestions. Toggle **Original** and **Draft** to compare the hats. Drag the picture to turn the character or [play an animation](models-and-animations.md).
+3. Under **Actions**, change `op1` to `Greet`. The copy has no matching greeting script. The original uses `[opnpc1,zeke]`. Trade in `op3` still matches the shared `shop_keeper` category.
+4. Choose **Review changes**. Expect one new section and one new ID in `pack/npc.pack`. **Cancel** returns to the draft. **Cancel copy** in the editor restores any edits made before duplication.
+5. Choose **Save file**. The copy becomes the active placement tool. Click the map once to [add a spawn](objects-and-spawns.md#set-a-starting-point), press **Esc**, then review and save the map separately. [Compile](building-and-playing.md) to check the project.
+
+Action text sets a menu label. To make **Greet** do something, [write a RuneScript handler](scripts-and-spells.md) for the new symbol. The editor looks for operation and approach scripts by slot, checking the NPC first, then its category, then global scripts. A match shows the source location. It cannot tell whether the script's conditions will be met in play. Combat behavior stays in RuneScript.
+
+### Edit the details
+
+- **Body models** and **Chat heads** use separate numbered parts. Only the body appears in the preview. **Recolors** pairs each source color with a replacement. Add a part or pair at the end, or remove the last one to keep numbering intact.
+- **Animations** accepts an idle sequence and either one walk sequence or four in source order. Missing model and sequence symbols stay editable. The preview uses available assets. Saving with missing links can cause compilation to fail.
+- **Base stats** accept 0–5000. **Respawn** accepts 0–12000 ticks. Each tick is 0.6 seconds. Omitted stats default to 1 and the respawn rate defaults to 100 ticks. Defaults remain absent until entered. Use the remove button to restore a default.
+- **Additional fields** keeps repeated parameters separate. **Source** edits the shared file or, while copying, just the new section's body. Set the copy's header through **New symbol**. Save changes outside the selected NPC before duplicating it. Other revisions use the general fields editor.

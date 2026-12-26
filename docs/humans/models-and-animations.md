@@ -13,6 +13,8 @@ A model gives something its shape. A texture adds surface detail. A sequence is 
 
 The large **Play** button on the top toolbar launches a [local world](building-and-playing.md). Use the small button under the picture for the animation alone.
 
+To change the animation or compare two sets of body parts, [open the NPC editor](definitions.md#design-an-npc). Its **Draft** preview follows unsaved edits.
+
 ## Check a missing preview
 
 - Select **Models** or **Textures** under **Assets** and search for the name. **Linked assets** in the Inspector can take you to related files.

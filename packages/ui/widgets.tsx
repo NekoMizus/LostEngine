@@ -111,7 +111,14 @@ export function Numeric({
 }
 export const AssetContext = createContext<Assets>(null!)
 let preview: T.WebGLRenderer
-function paint(canvas: HTMLCanvasElement, assets: Assets, d: Definition, yaw: number, frame?: Frame) {
+function paint(
+  canvas: HTMLCanvasElement,
+  assets: Assets,
+  d: Definition,
+  yaw: number,
+  frame?: Frame,
+  transient = false,
+) {
   const ctx = canvas.getContext('2d')!
   const w = canvas.width,
     h = canvas.height
@@ -132,10 +139,10 @@ function paint(canvas: HTMLCanvasElement, assets: Assets, d: Definition, yaw: nu
           .padStart(6, '0')
       ctx.fillRect((w - h) / 2, 0, h, h)
     }
-    return
+    return true
   }
-  const geo = assets.geometry(d, undefined, frame)
-  if (!geo) return
+  const geo = assets.geometry(d, undefined, frame, transient)
+  if (!geo) return false
   preview ??= new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
   preview.setSize(w, h)
   const scene = new T.Scene()
@@ -151,20 +158,30 @@ function paint(canvas: HTMLCanvasElement, assets: Assets, d: Definition, yaw: nu
   camera.lookAt(0, 0, 0)
   preview.render(scene, camera)
   ctx.drawImage(preview.domElement, 0, 0)
-  if (frame) geo.geometry.dispose()
+  if (frame || transient) geo.geometry.dispose()
+  return true
 }
-export function Preview({ def, large = false, frame }: { def: Definition; large?: boolean; frame?: Frame }) {
+export function Preview({
+  def,
+  large = false,
+  frame,
+  transient = false,
+}: {
+  def: Definition
+  large?: boolean
+  frame?: Frame
+  transient?: boolean
+}) {
   const assets = useContext(AssetContext),
     ref = useRef<HTMLCanvasElement>(null)
   const [yaw, setYaw] = useState(0.65)
   const [empty, setEmpty] = useState(false)
   useEffect(() => {
     const canvas = ref.current!
-    const redraw = () => paint(canvas, assets, def, yaw, frame)
+    const redraw = () => setEmpty(!paint(canvas, assets, def, yaw, frame, transient))
     let live = true
     assets.ready.then(() => {
       if (!live) return
-      setEmpty(!['texture', 'flo'].includes(def.kind) && !assets.geometry(def))
       redraw()
       canvas.addEventListener('contextrestored', redraw)
       preview?.domElement.addEventListener('webglcontextrestored', redraw)
@@ -174,12 +191,12 @@ export function Preview({ def, large = false, frame }: { def: Definition; large?
       canvas.removeEventListener('contextrestored', redraw)
       preview?.domElement.removeEventListener('webglcontextrestored', redraw)
     }
-  }, [def, assets, yaw, frame])
+  }, [def, assets, yaw, frame, transient])
   return (
     <div className={'preview ' + (large ? 'large' : '')} title={large ? 'Drag to orbit' : ''}>
       <canvas
         width={large ? 420 : 160}
-        height={large ? 224 : 120}
+        height={transient ? 420 : large ? 224 : 120}
         ref={ref}
         onPointerDown={(e) => {
           if (large) e.currentTarget.setPointerCapture(e.pointerId)

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, FileCode2, List } from 'lucide-react'
-import { definitionCopy, fieldUpdate, record, type Field } from '../formats/records.ts'
+import { NpcEditor } from './npc.tsx'
+import { npcNumberError } from '../formats/npc.ts'
+import { sourceDefinitions } from '../formats/definitions.ts'
+import { sectionText, definitionCopy, fieldUpdate, record, type Field } from '../formats/records.ts'
 import type { ScriptOptions } from '../core/api.ts'
 import { scriptFilename, scriptTemplate } from '../core/script.ts'
 import { useStudio, dirty, report, review, set, task } from '../core/store.ts'
@@ -177,11 +180,59 @@ export function SourceEditor() {
     [raw, rawMode] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const kind = file.split('.').at(-1)!
+  const npc = useMemo(() => {
+    if (!original || kind !== 'npc' || project?.revision !== 289) return
+    return sourceDefinitions.read(original, file, new Map()).find((d) => d.line === line)
+  }, [original, kind, project, file, line])
+  const [shared, snapshot] = useState('')
+  const copyNpc = !!npc && copy
+  const currentLine = copyNpc ? 1 : line
   const form = useMemo(
-    () => (/\.(rs2|constant)$/.test(file) ? undefined : record(text, line)),
-    [text, file, line],
+    () => (/\.(rs2|constant)$/.test(file) ? undefined : record(text, currentLine)),
+    [text, file, currentLine],
   )
   const showSource = raw || !form
+  const bodyStart = copyNpc ? text.indexOf('\n') + 1 : 0
+  let warning = ''
+  if (copyNpc) {
+    if (!/^\w+$/.test(symbol)) warning = 'Use letters, digits and underscores for the new symbol.'
+    else if (project!.nextIds.npc > 32766) warning = 'No NPC IDs remain.'
+    else if (project!.npcSymbols?.has(symbol) || project!.catalog.npc.some((d) => d.symbol === symbol))
+      warning = 'This symbol already exists.'
+    else if (
+      form?.end !== text.split('\n').length ||
+      sourceDefinitions.read(text, file, new Map()).length !== 1
+    )
+      warning = 'A copy can contain only one NPC.'
+  }
+  if (npc && form && !warning) {
+    for (const field of form.fields) {
+      warning = npcNumberError(field.name, field.value) ?? ''
+      if (warning) break
+    }
+  }
+  function toggleCopy() {
+    if (!form) return
+    if (npc) {
+      if (copy) {
+        change(shared)
+        rawMode(false)
+      } else {
+        const outside = (source: string) => {
+          const rows = source.split('\n')
+          rows.splice(line - 1, record(source, line)!.end - line + 1)
+          return rows.join('\n')
+        }
+        if (outside(text) !== outside(original!))
+          return report('Save edits outside this NPC before duplicating.')
+        snapshot(text)
+        const section = sectionText(text, line)
+        change(section.includes('\n') ? section : section + (original!.includes('\r\n') ? '\r\n' : '\n'))
+      }
+    }
+    duplicate(!copy)
+    rename(form.symbol + '_copy')
+  }
   useEffect(() => {
     if (creating) return
     let live = true
@@ -206,9 +257,10 @@ export function SourceEditor() {
         .split('\n')
         .slice(0, line - 1)
         .reduce((n, l) => n + l.length + 1, 0)
-      if (!creating) el.setSelectionRange(index, index)
+      if (copyNpc) el.setSelectionRange(0, 0)
+      else if (!creating) el.setSelectionRange(index, index)
       else el.setSelectionRange(el.value.length, el.value.length)
-      el.scrollTop = (line - 4) * 20
+      el.scrollTop = (currentLine - 4) * 20
       el.focus()
     }
   }, [original, showSource, moving])
@@ -218,18 +270,20 @@ export function SourceEditor() {
     return () => set({ sourceDirty: false })
   }, [changed])
   function submit() {
-    if (!changed || original === undefined) return
+    if (!changed || warning || original === undefined) return
     try {
       if (creating) review({ file, before: '', after: text, create: true })
       else if (!copy) review({ file, after: text, before: original })
       else {
         if (project!.catalog[kind].some((d) => d.symbol === symbol))
           throw Error('This symbol already exists.')
-        const appended = definitionCopy(text, line, symbol).slice(text.trimEnd().length)
+        const after = copyNpc
+          ? definitionCopy(text, 1, symbol, original)
+          : original + definitionCopy(text, line, symbol).slice(text.trimEnd().length)
         review({
           file,
           before: original,
-          after: original + appended,
+          after,
           allocate: { symbol, id: project!.nextIds[kind] },
         })
       }
@@ -238,8 +292,8 @@ export function SourceEditor() {
     }
   }
   const models = useMemo(
-    () => project!.catalog.model.map((d) => <option key={d.symbol} value={d.symbol} />),
-    [project],
+    () => (npc ? [] : project!.catalog.model.map((d) => <option key={d.symbol} value={d.symbol} />)),
+    [project, npc],
   )
   if (moving) return <ScriptDialog destination={file} close={() => move(false)} />
   return (
@@ -263,25 +317,37 @@ export function SourceEditor() {
       </div>
       {form && (
         <div className="formatBar">
-          <button disabled={copy} className={!raw ? 'active' : ''} onClick={() => rawMode(false)}>
+          <button disabled={copy && !npc} className={!raw ? 'active' : ''} onClick={() => rawMode(false)}>
             <List />
             Fields
           </button>
-          <button disabled={copy} className={raw ? 'active' : ''} onClick={() => rawMode(true)}>
+          <button disabled={copy && !npc} className={raw ? 'active' : ''} onClick={() => rawMode(true)}>
             <FileCode2 />
             Source
           </button>
-          {!raw && ['npc', 'loc', 'obj'].includes(kind) && (
-            <button
-              className={'right ' + (copy ? 'active' : '')}
-              onClick={() => {
-                duplicate(!copy)
-                rename(form.symbol + '_copy')
-              }}
-            >
+          {(!raw || copyNpc) && ['npc', 'loc', 'obj'].includes(kind) && (
+            <button className={'right ' + (copy ? 'active' : '')} onClick={toggleCopy}>
               <Copy />
               {copy ? 'Cancel copy' : 'Duplicate'}
             </button>
+          )}
+        </div>
+      )}
+      {npc && (
+        <div className="npcMode">
+          {copy ? (
+            <>
+              <strong>Creating a copy</strong>
+              <label>
+                New symbol · ID {project!.nextIds.npc}
+                <input aria-label="New symbol" value={symbol} onChange={(e) => rename(e.target.value)} />
+              </label>
+              {raw && <small>Editing the copy body only</small>}
+            </>
+          ) : (
+            <>
+              <strong>Editing shared NPC</strong> Changes affect every spawn of [{npc.symbol}].
+            </>
           )}
         </div>
       )}
@@ -292,12 +358,24 @@ export function SourceEditor() {
           spellCheck={false}
           ref={ref}
           wrap="off"
-          value={text}
+          value={text.slice(bodyStart)}
           onChange={(e) => {
             const value = e.target.value
             rawMode(true)
-            change(original?.includes('\r\n') ? value.replaceAll('\n', '\r\n') : value)
+            change(
+              text.slice(0, bodyStart) +
+                (original?.includes('\r\n') ? value.replaceAll('\n', '\r\n') : value),
+            )
           }}
+        />
+      ) : npc ? (
+        <NpcEditor
+          original={npc}
+          symbol={copy ? symbol : form.symbol}
+          text={text}
+          line={currentLine}
+          fields={form.fields}
+          change={change}
         />
       ) : (
         <div className="fields">
@@ -321,6 +399,11 @@ export function SourceEditor() {
           )}
         </div>
       )}
+      {warning && (
+        <div className="npcWarning" role="alert">
+          {warning}
+        </div>
+      )}
       <footer>
         <button
           onClick={() => {
@@ -330,7 +413,7 @@ export function SourceEditor() {
         >
           Close
         </button>
-        <button className="primary" disabled={!changed} onClick={submit}>
+        <button className="primary" disabled={!changed || !!warning} onClick={submit}>
           Review changes
         </button>
       </footer>

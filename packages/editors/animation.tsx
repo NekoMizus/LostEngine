@@ -3,34 +3,46 @@ import { Play, Pause } from 'lucide-react'
 import { AssetContext, Preview, IconButton } from '../ui/widgets.tsx'
 import type { Definition } from '../formats/definitions.ts'
 
-export function AnimationPreview({ def }: { def: Definition }) {
+export function AnimationPreview({ def, transient = false }: { def: Definition; transient?: boolean }) {
   const assets = useContext(AssetContext)
   const { catalog } = assets.project
+  const { anim, readyanim, walkanim } = def.fields
   const links = useMemo(() => {
-    const set = new Set([def.fields.anim, def.fields.readyanim, ...(def.fields.walkanim ?? '').split(',')])
-    return catalog.seq?.filter((seq) => set.has(seq.symbol)) ?? []
-  }, [def, assets])
-  const [seq, setSeq] = useState(links[0]),
+    const symbols = new Set([readyanim, ...(walkanim ?? '').split(','), anim])
+    return [...symbols].flatMap((symbol) => {
+      const seq = catalog.seq?.find((d) => d.symbol === symbol)
+      if (!seq) return []
+      const frames = assets.sequence(seq)
+      return frames.length ? [{ symbol, frames }] : []
+    })
+  }, [anim, readyanim, walkanim, assets])
+  const [choice, setSeq] = useState(''),
     [index, seek] = useState(0),
     [playing, play] = useState(false)
-  const frames = useMemo(() => (seq ? assets.sequence(seq) : []), [seq, assets])
-  const frame = frames[index]
+  const seq = links.find((s) => s.symbol === choice) ?? links[0]
+  const frames = seq?.frames ?? []
+  const frame = frames[index] ?? frames[0]
+  useEffect(() => {
+    seek(0)
+    play(false)
+    setSeq(seq?.symbol ?? '')
+  }, [seq?.symbol])
   useEffect(() => {
     if (playing && frame) {
       const id = setTimeout(() => seek((index + 1) % frames.length), frame.delay * 20)
       return () => clearTimeout(id)
     }
-  }, [index, playing, frame])
+  }, [index, playing, frame, frames.length])
   return (
     <>
-      <Preview def={def} large frame={frame} />
+      <Preview def={def} large frame={frame} transient={transient} />
       {!!frames.length && (
         <div className="animation">
           <select
             value={seq.symbol}
             aria-label="Animation sequence"
             onChange={(e) => {
-              setSeq(links[e.target.selectedIndex])
+              setSeq(e.target.value)
               seek(0)
             }}
           >

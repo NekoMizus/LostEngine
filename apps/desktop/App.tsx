@@ -578,6 +578,7 @@ function Workspace() {
           <HelpCircle />
         </IconButton>
       </div>
+      <Modal />
     </AssetContext.Provider>
   )
 }
@@ -691,7 +692,7 @@ function App() {
           )}
         </div>
       )}
-      <Modal />
+      {!s.map && <Modal />}
       {s.busy && (
         <div className="scrim busy">
           <LoaderCircle />

@@ -1247,6 +1247,12 @@ export async function save() {
       try {
         await loadProject('reload')
         if (created) set({ assetCategory: 'files' })
+        const project = get().project
+        const copy = patches.length === 1 && patches[0].file.endsWith('.npc') && patches[0].allocate
+        if (copy && project?.revision === 289) {
+          const npc = project.catalog.npc?.find((d) => d.id === copy.id && d.symbol === copy.symbol)
+          if (npc) choose(npc)
+        }
       } catch (e) {
         report(e)
         set({ error: 'Changes saved, but reload failed. Reload the project. ' + get().error })

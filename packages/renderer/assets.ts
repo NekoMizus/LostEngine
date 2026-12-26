@@ -4,7 +4,7 @@ import { decodeSet, pose, type Frame } from '../formats/animation.ts'
 import { modelNames, shapes, type Definition } from '../formats/definitions.ts'
 import type { Project } from '../core/api.ts'
 
-function hsl15(rgb: number) {
+export function hsl15(rgb: number) {
   const r = ((rgb >> 10) & 31) / 31,
     g = ((rgb >> 5) & 31) / 31,
     b = (rgb & 31) / 31
@@ -20,7 +20,7 @@ function hsl15(rgb: number) {
   s >>= light > 243 ? 4 : light > 217 ? 3 : light > 192 ? 2 : light > 179 ? 1 : 0
   return ((((((h / 6) * 256) | 0) & 255) >> 2) << 10) + ((s >> 5) << 7) + (light >> 1)
 }
-function hsl(c: number) {
+export function hsl(c: number) {
   return new T.Color().setHSL(
     (c >> 10) / 64 + 0.0078125,
     ((c >> 7) & 7) / 8 + 0.0625,
@@ -137,16 +137,20 @@ export class Assets {
     }
     return frames
   }
-  geometry(d: Definition, shape = shapes(d, this.names)[0] ?? 10, frame?: Frame) {
+  geometry(d: Definition, shape = shapes(d, this.names)[0] ?? 10, frame?: Frame, transient = false) {
+    const cache = !frame && !transient
     const k = [d.kind, d.file, d.line, d.symbol, shape].join(':')
-    if (!frame && this.geometries.has(k)) return this.geometries.get(k)!
+    if (cache && this.geometries.has(k)) return this.geometries.get(k)!
     const batches = new Map<number, number[]>()
     const recol = new Map<number, number>()
     const retex = new Map<number, number>()
     for (let i = 1; i <= 9; i++) {
       const s = d.fields['recol' + i + 's'],
         v = d.fields['recol' + i + 'd']
-      if (s && v) recol.set(hsl15(+s), hsl15(+v))
+      if (s && v && Number.isInteger(+s) && Number.isInteger(+v)) {
+        if (d.kind === 'npc' && this.project.revision === 289 && +s < 100 && +v < 100) recol.set(+s, +v)
+        else recol.set(hsl15(+s), hsl15(+v))
+      }
       const from = this.textureIds.get(d.fields['retex' + i + 's'])
       const to = this.textureIds.get(d.fields['retex' + i + 'd'])
       if (from !== undefined && to !== undefined) retex.set(from, to)
@@ -180,7 +184,7 @@ export class Assets {
       }
     }
     if (!batches.size) {
-      if (!frame) this.geometries.set(k, null)
+      if (cache) this.geometries.set(k, null)
       return null
     }
     const geometry = new T.BufferGeometry(),
@@ -197,7 +201,7 @@ export class Assets {
     geometry.setAttribute('uv', new T.InterleavedBufferAttribute(buf, 2, 6))
     geometry.computeVertexNormals()
     const entry = { geometry, materials }
-    if (!frame) this.geometries.set(k, entry)
+    if (cache) this.geometries.set(k, entry)
     return entry
   }
   releaseGPU() {

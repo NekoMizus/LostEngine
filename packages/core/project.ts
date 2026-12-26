@@ -1,3 +1,4 @@
+import { npcHandlers, type NpcHandler } from '../formats/npc.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { prepareSquare, writeSquare } from './create-square.ts'
@@ -65,11 +66,15 @@ export class Workspace {
         fs.existsSync(path.join(root, 'pack', k + '.pack')) ? idMap(root, k) : new Map<string, number>(),
       ]),
     )
+    const handlers: NpcHandler[] = []
     const insert = this.index.prepare('INSERT OR REPLACE INTO sources VALUES (?,?)')
     for (const file of this.files) {
       const text = readText(root, file)
       insert.run(file, text)
       const kind = file.split('.').at(-1)!
+      if (this.revision === 289 && kind === 'rs2') {
+        for (const h of npcHandlers(text, file)) handlers.push(h)
+      }
       if (!packs.has(kind)) continue
       for (const d of sourceDefinitions.read(text, file, packs.get(kind)!)) {
         if (d.kind === 'dbrow' && d.fields.table === 'magic_spell_table') d.kind = 'spell'
@@ -116,6 +121,7 @@ export class Workspace {
       maps: this.maps,
       labels,
       catalog,
+      ...(this.revision === 289 && { npcHandlers: handlers, npcSymbols: new Set(packs.get('npc')!.keys()) }),
       files: this.files,
       animations,
       animationIds,

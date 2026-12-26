@@ -24,6 +24,7 @@ type Patch = NewScript | { file: string; before: string; after: string; allocate
 - `root` canonical, `revision` numeric, `maps` square names, `labels` name/x/z, `files` indexed script paths.
 - `catalog` kind → [Definition](definitions.md)[], `nextIds` kind → next ID, `diagnostics` strings.
 - `models / textures / animations` symbol → Uint8Array. `animationIds` Map symbol → ID. Main adds `canCompile? / canPlay?`.
+- 289 adds `npcSymbols?: Set<string>` from npc.pack and `npcHandlers?: { trigger: string; target: string; file: string; line: number }[]` from single-line .rs2 trigger headers (1-based, excluding comments). Refresh on project reload. [Action lookup](definitions.md#visual-npc-editor-289).
 - `project()` populates in-memory SQLite sources. Close `ws.index` when replacing workspace or ending tests.
 - `find` case-sensitive substring, ≤128 input chars, ≤200 results ordered by file then line (1-based), trimmed preview ≤180 chars. Empty/overlong query → [].
 

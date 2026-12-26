@@ -6,13 +6,14 @@ export function record(text: string, line: number) {
   if (!header) return
   const fields: Field[] = []
   let block = false
-  for (let i = line; i < rows.length; i++) {
+  let i = line
+  for (; i < rows.length; i++) {
     const row = rows[i]
-    if (block || row.includes('/*')) {
+    if (!block && /^\s*\[/.test(row)) break
+    if (block || row.split('//')[0].includes('/*')) {
       block = !row.includes('*/')
       continue
     }
-    if (/^\s*\[/.test(row)) break
     const m = /^(\s*([a-zA-Z_0-9]+)\s*=\s*)([^\r]*?)(\s*(?:\/\/[^\r]*)?\r?)$/.exec(row)
     if (!m) continue
     let [, prefix, name, value, suffix] = m
@@ -24,7 +25,7 @@ export function record(text: string, line: number) {
     }
     fields.push({ line: i, name, value, prefix, suffix })
   }
-  return { symbol: header[1], fields }
+  return { symbol: header[1], fields, end: i }
 }
 export function fieldUpdate(text: string, field: Field, value: string) {
   if (/[\n\r]/.test(value)) throw Error('Enter one value per line')
@@ -32,11 +33,22 @@ export function fieldUpdate(text: string, field: Field, value: string) {
   rows[field.line] = field.prefix + value + field.suffix
   return rows.join('\n')
 }
-export function definitionCopy(text: string, line: number, symbol: string) {
+export function sectionText(text: string, line: number) {
+  const rows = text.split('\n')
+  const end = record(text, line)!.end
+  return rows.slice(line - 1, end).join('\n') + (end < rows.length ? '\n' : '')
+}
+
+export function definitionCopy(text: string, line: number, symbol: string, destination?: string) {
   const rows = text.split(/\r?\n/)
   const def = record(text, line)
   if (!def || !/^\w+$/.test(symbol)) throw Error('Use letters, digits and underscores for a new definition.')
   const nl = text.includes('\r\n') ? '\r\n' : '\n'
+  if (destination !== undefined) {
+    const section = sectionText(text, line).replace(/^(\s*)\[[^\]]+\]/, '$1[' + symbol + ']')
+    const separator = destination.endsWith('\n') ? nl : nl + nl
+    return destination + separator + section + (section.endsWith('\n') ? '' : nl)
+  }
   const body = def.fields.map((f) => rows[f.line])
   return text.trimEnd() + nl + nl + '[' + symbol + ']' + nl + body.join(nl) + nl
 }
