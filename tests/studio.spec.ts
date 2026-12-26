@@ -14,21 +14,36 @@ async function launchStudio() {
   fs.cpSync(content, root, { recursive: true, filter: (p) => !p.includes('/.git') })
   const map = path.join(root, 'maps', 'm50_50.jm2')
   const before = fs.readFileSync(map, 'utf8')
-  const app = await electron.launch({
-    args: ['--user-data-dir=' + tmp + '/user', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader', '.'],
-    env: {
-      ...process.env,
-      LOSTENGINE_CONTENT: root,
-      XDG_CONFIG_HOME: tmp + '/config',
-      XDG_CACHE_HOME: tmp + '/cache',
-    },
-  })
-  async function close() {
+  const launch = () =>
+    electron.launch({
+      args: [
+        '--user-data-dir=' + tmp + '/user',
+        '--disable-dev-shm-usage',
+        '--enable-unsafe-swiftshader',
+        '.',
+      ],
+      env: {
+        ...process.env,
+        LOSTENGINE_CONTENT: root,
+        XDG_CONFIG_HOME: tmp + '/config',
+        XDG_CACHE_HOME: tmp + '/cache',
+      },
+    })
+  let app = await launch()
+  async function stop() {
     await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
     await app.close().catch(() => {})
+  }
+  async function restart() {
+    await stop()
+    app = await launch()
+    return app.firstWindow()
+  }
+  async function close() {
+    await stop()
     fs.rmSync(tmp, { recursive: true, force: true })
   }
-  return { app, close, map, root, before }
+  return { app, close, restart, map, root, before }
 }
 
 test('Compass turns the viewport north from the starting perspective', async ({}, info) => {
@@ -934,6 +949,105 @@ test('Area selects a room, rotates copies, moves and rejects a crossing', async 
     await page.screenshot({ path: info.outputPath('narrow.png') })
     expect(await page.locator('.toolbar').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     expect(errors).toEqual([])
+  } finally {
+    await close()
+  }
+})
+
+test('Prefabs survive restart and stamp independent, rotated rooms', async ({}, info) => {
+  const { app, restart, close, map, root, before } = await launchStudio()
+  try {
+    let page = await app.firstWindow()
+    async function overhead() {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await expect(page.locator('.identity')).toContainText('1278')
+      await page.getByTitle('Overhead view').click()
+      const box = (await page.getByLabel('3D world').boundingBox())!
+      const step = Math.min(box.width / 26, box.height / 20)
+      const x = box.x + box.width / 2,
+        y = box.y + box.height / 2
+      await expect
+        .poll(async () => {
+          await page.mouse.move(x + step, y)
+          return page.locator('.cursor').textContent()
+        })
+        .toBe('3226, 3232')
+      return { x, y, step }
+    }
+    const start = await overhead()
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const cottage = () => page.getByRole('article', { name: 'Cottage', exact: true })
+    await button('Area').click()
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 2 * start.step, start.y - 4 * start.step, { steps: 5 })
+    await page.mouse.up()
+    await button('Save prefab').click()
+    await page.getByLabel('Prefab name').fill('Cottage')
+    await button('Save').click()
+    await expect(cottage()).toContainText('3×5 · Floors · Scenery')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await button('Duplicate prefab').click()
+    await expect(page.getByLabel('Prefab name')).toHaveValue('Cottage copy')
+    await page.getByLabel('Prefab name').fill(' cottage ')
+    await button('Duplicate').click()
+    await expect(page.getByRole('alert')).toContainText('already exists')
+    await page.getByLabel('Prefab name').fill('Annex')
+    await button('Duplicate').click()
+    await page.getByRole('article', { name: 'Annex' }).getByTitle('Rename prefab').click()
+    await page.getByLabel('Prefab name').fill('Lodge')
+    await button('Rename').click()
+    await expect(page.getByRole('article', { name: 'Lodge' })).toBeVisible()
+    await page.getByLabel('Search prefabs').fill('COTT')
+    await expect(page.getByRole('article')).toHaveCount(1)
+    await page.screenshot({ path: info.outputPath('library.png') })
+    expect(fs.readFileSync(map, 'utf8')).toBe(before)
+
+    page = await restart()
+    const { x, y, step } = await overhead()
+    await button('Prefabs').click()
+    await cottage().getByText('Place').click()
+    await page.keyboard.press(']')
+    await page.mouse.move(x + 4 * step, y)
+    await expect(page.getByRole('group', { name: 'Area options' })).toContainText('5×3')
+    await page.screenshot({ path: info.outputPath('stamp.png') })
+    await page.mouse.click(x + 4 * step, y)
+    await page.keyboard.press('[')
+    await page.keyboard.press('[')
+    await page.mouse.click(x - 4 * step, y + 3 * step)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeEnabled()
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.keyboard.press('Control+Shift+z')
+    await page.keyboard.press('Control+Shift+z')
+    await cottage().getByTitle('Delete prefab').click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await cottage().getByTitle('Delete prefab').click()
+    await button('Delete').click()
+    await expect(cottage()).toHaveCount(0)
+    await page.keyboard.press('Control+s')
+    await page.getByText('Save file', { exact: true }).click()
+    await expect(page.locator('.review')).toHaveCount(0)
+    const saved = readMap(fs.readFileSync(map, 'utf8'))
+    expect(saved.locs).toHaveLength(readMap(before).locs.length + 8)
+    expect(saved.locs.at(-6)).toMatchObject({ id: 1247, x: 30, z: 31, angle: 3 })
+    expect(saved.locs.at(-2)).toMatchObject({ id: 1247, x: 20, z: 30, angle: 1 })
+    const pack = path.join(root, 'pack', 'flo.pack')
+    fs.writeFileSync(pack, fs.readFileSync(pack, 'utf8').replace(/=road$/m, '=renamed_road'))
+    await page.reload()
+    await expect(page.locator('.identity')).toContainText('1278')
+    const source = await page.evaluate(async () => (await window.studio.region('m50_50')).m50_50.source)
+    expect(source).toBe(saved.source)
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await button('Prefabs').click()
+    const lodge = page.getByRole('article', { name: 'Lodge' })
+    await expect(cottage()).toHaveCount(0)
+    await expect(lodge).toContainText('flo road')
+    await expect(lodge.getByText('Place')).toBeDisabled()
+    await page.screenshot({ path: info.outputPath('missing.png') })
   } finally {
     await close()
   }

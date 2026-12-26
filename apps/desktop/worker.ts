@@ -1,3 +1,4 @@
+import { prefabLibrary } from '../../packages/core/prefab-library.ts'
 import { fullBuild } from '../../packages/packer/full.ts'
 import { parentPort, workerData } from 'node:worker_threads'
 import { Workspace } from '../../packages/core/project.ts'
@@ -32,6 +33,10 @@ parentPort!.on('message', ({ id, op, arg }) => {
         ws = next
         break
       }
+      case 'listPrefabs':
+      case 'editPrefab':
+        value = prefabLibrary(workerData.prefabs, ws, op === 'editPrefab' ? arg : undefined)
+        break
       case 'source':
         value = ws.source(arg)
         break

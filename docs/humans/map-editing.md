@@ -48,3 +48,16 @@ To move the room, choose **Move** or press **M** after selecting it. Click once 
 Placements stack when their starting tiles are occupied. The warning counts occupied destination tiles. Check large models visually for other overlaps. A move clears the checked layers at the source before placing the captured room. Each tile can hold up to 255 NPC entries and 255 item entries.
 
 **Esc** clears the rectangle. To reuse the last copy, choose **Area** and **Paste** again. Changing square or plane, discarding map edits or reopening the project clears the area clipboard. The scenery group clipboard is separate.
+
+## Save and reuse a prefab
+
+A prefab is a named snapshot of a rectangular selection. It stays in your local editor library after you close LostEngine. Each Content folder and revision has a separate library. Moving or copying the folder gives it a different library.
+
+1. Choose **Area** and drag around a cottage. Start at the corner you want to use as the anchor. Check the layers to include. For a furnished room, keep **Floors** and **Scenery** checked.
+2. Choose **Save prefab**, enter `Cottage` and click **Save**. The **Prefabs** tab opens below the map. Check the dimensions and layers. The small map shows the anchor as a white diamond, scenery in gold, blocking in red, NPCs in green and items in blue.
+3. Reopen the same project and revision. Go to the destination square and plane, open **Prefabs**, search for `Cottage` and click **Place**. Press **[** or **]** to rotate. A 3×5 cottage turns into a 5×3 footprint. Keep it inside the active square.
+4. Click two destinations and press **Esc**. Expect two independent copies at the existing terrain heights. **Ctrl+Z** removes the last copy. [Review and save](saving.md) to keep your map edits.
+
+Use the pencil to rename a prefab, the two sheets to duplicate it or the bin to delete it after confirmation. Names must be unique ignoring case and contain 1–80 characters after trimming. Library changes take effect immediately, even when you capture an unsaved map edit. Map undo and discard leave the library alone. Deleting a prefab leaves placed copies intact.
+
+If a checked layer has an unknown ID, fix the definition or uncheck that layer before saving. **Place** is disabled when a saved symbol is missing or its current ID cannot fit the map format. Restore the symbol and its pack entry, then choose **File → Reload project**. If you intended to rename the symbol, capture a new prefab with the updated definition. Unreadable entries are skipped with a warning.

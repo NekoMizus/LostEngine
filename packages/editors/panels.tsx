@@ -1,3 +1,4 @@
+import { Prefabs } from './prefabs.tsx'
 import { AnimationPreview } from './animation.tsx'
 import { sourceProfiles } from '../revisions/index.ts'
 import { open, newSquare } from '../core/store.ts'
@@ -289,6 +290,7 @@ const featured = [
 ]
 export function Browser() {
   const { project, selected: active, assetCategory: kind, browserTab: tab, region, map } = useStudio()
+  const [prefabQuery, searchPrefabs] = useState('')
   const [q, search] = useState('')
   const [offset, move] = useState(0)
   const scroll = useRef<HTMLDivElement>(null)
@@ -360,6 +362,11 @@ export function Browser() {
           <Link />
           References
         </button>
+        <button className={tab === 'Prefabs' ? 'tabOn' : ''} onClick={() => set({ browserTab: 'Prefabs' })}>
+          <Package />
+          Prefabs
+        </button>
+        {tab === 'Prefabs' && <SearchBar value={prefabQuery} change={searchPrefabs} hint="Search prefabs" />}
         {tab === 'Assets' && (
           <>
             <select
@@ -389,7 +396,9 @@ export function Browser() {
         )}
         {tab === 'References' && focus && <code>{focus.symbol}</code>}
       </div>
-      {tab === 'Assets' ? (
+      {tab === 'Prefabs' ? (
+        <Prefabs query={prefabQuery} search={searchPrefabs} />
+      ) : tab === 'Assets' ? (
         <div className="assetScroll" ref={scroll}>
           {filtered.slice(offset, offset + size).map((d) => {
             const graphical = ['texture', 'model', 'loc', 'npc', 'obj', 'flo', 'spotanim'].includes(kind)

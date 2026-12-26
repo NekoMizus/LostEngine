@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Desktop } from '../../packages/core/api.ts'
 const call = (op: string, arg?: unknown) => ipcRenderer.invoke('studio', op, arg)
 const studio: Desktop = {
+  listPrefabs: () => call('listPrefabs'),
+  editPrefab: (change) => call('editPrefab', change),
   play: () => call('play'),
   cacheOpen: (last) => call('cacheOpen', last),
   groups: (archive) => call('groups', archive),

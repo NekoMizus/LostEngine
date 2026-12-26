@@ -1441,3 +1441,76 @@ kbd {
   margin: 0;
   accent-color: var(--accent);
 }
+
+.prefabList {
+  overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+  align-content: start;
+  gap: 9px;
+  padding: 9px 12px;
+}
+.prefabList p {
+  grid-column: 1/-1;
+}
+.prefabList article {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  padding: 7px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.prefabList canvas {
+  background: var(--input);
+  width: 80px;
+  height: 80px;
+  border-radius: 4px;
+}
+.prefabList small {
+  display: block;
+  line-height: 1.4;
+  margin: 4px 0;
+}
+.prefabList small:not(.danger) {
+  color: var(--muted);
+}
+.prefabButtons {
+  display: flex;
+  gap: 4px;
+}
+.prefabDialog {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.prefabDialog::backdrop {
+  background: #090b10a6;
+}
+.prefabDialog .modal {
+  width: min(380px, 88vw);
+}
+.prefabDialog input {
+  margin-top: 8px;
+  width: 100%;
+}
+@media (max-height: 810px) {
+  .prefabList {
+    padding-block: 5px;
+  }
+  .prefabList article {
+    padding: 4px 7px;
+    gap: 8px;
+  }
+  .prefabList small {
+    margin: 2px 0;
+    line-height: 1.25;
+  }
+  .prefabButtons button {
+    padding-block: 4px;
+  }
+}

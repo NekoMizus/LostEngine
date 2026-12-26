@@ -1,3 +1,5 @@
+import { savePrefab } from './prefabs.tsx'
+import { layerLabels as labels } from '../core/prefabs.ts'
 import { modes, type SculptMode } from '../core/sculpt.ts'
 import { arrange, stroke, captureArea, projectArea, type Area, type AreaLayers } from '../core/tools.ts'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -201,13 +203,6 @@ function AreaOptions({ area, warning }: { area?: Area; warning: string }) {
   const { areaPreview, areaLayers, areaClipboard, angle, rectangle } = useStudio()
   const choices = areaPreview?.layers ?? areaLayers
   const canCapture = !!rectangle && Object.values(choices).some(Boolean)
-  const labels = {
-    floors: 'Floors',
-    blocking: 'Terrain blocking',
-    scenery: 'Scenery',
-    npcs: 'NPCs',
-    items: 'Items',
-  }
   const count = (k: 'npcs' | 'items') =>
     areaPreview && !choices[k] ? 0 : area?.cells.reduce((sum, c) => sum + c[k].length, 0)
   return (
@@ -260,6 +255,9 @@ function AreaOptions({ area, warning }: { area?: Area; warning: string }) {
             </button>
             <button disabled={!canCapture} onClick={() => captureStamp(true)}>
               Move
+            </button>
+            <button disabled={!canCapture} onClick={savePrefab}>
+              Save prefab
             </button>
           </>
         )}

@@ -15,6 +15,8 @@ interface ContentProvider {
   build(name: string): Promise<BuildResult>
 }
 interface Desktop extends ContentProvider {
+  listPrefabs(): Promise<Library>
+  editPrefab(change: PrefabChange): Promise<Library>
   play(): Promise<BuildResult>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
@@ -32,9 +34,18 @@ interface Desktop extends ContentProvider {
 | `previewSquare / createSquare` | [Workspace creation](workspace.md#create-a-square) returns the complete review. Submit its ID once to write and receive the new name. |
 | `source / save / find` | Project-relative script paths. Map text via `region`, map saves via `Patch`. |
 | `build` | Square name → one. Empty string → all. `full` → reuse eligible previous output. `clean` → fresh. [BuildResult](packing.md) |
+| `listPrefabs / editPrefab` | [Prefab storage](#prefab-storage) scoped to the active project and revision. |
 | `play()` | Full build → fork local world → playtest window. Closing window stops child. |
 | `cacheOpen` | true + latest output → `data/pack` under it. Otherwise picker, cancel → null. Call before [groups/inspect](cache.md). |
 | `reveal()` | Opens latest output folder if present. |
 | `dirty` | Synchronous notification controlling close confirmation. |
 
 IPC `invoke('studio', op, arg)`, except `send('dirty', value)`. Main frame only. Concurrent invokes during open reject. Worker `{id, op, arg} → {id, value} | {id, error}`. Await project open before project operations.
+
+## Prefab storage
+
+`packages/core/prefab-library.ts` opens `prefabs.sqlite` under Electron user data on demand. The worker derives the canonical root and exact revision from the active workspace. No Content patches or map history entries.
+
+- Both calls return `Library` with `entries: {id, name, design}[]` sorted by folded name and `warnings: string[]` for skipped corrupt or unsupported records.
+- `PrefabChange` accepts `{kind:'create', name, design}`, `{kind:'rename'|'duplicate', id, name}` or `{kind:'delete', id}`. Create and duplicate assign a new UUID. Example after UI confirmation, `await window.studio.editPrefab({kind:'delete', id})`.
+- Each edit uses one transaction. Reject missing targets, invalid [designs](state.md#prefabs), payloads over 16 MiB, empty or duplicate names and names longer than 80 UTF-16 code units. Trim before storage and compare lowercase names within the workspace scope.

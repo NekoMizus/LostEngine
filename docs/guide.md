@@ -18,7 +18,7 @@
 
 [Choose a layer, right-click a target or paint collision](humans/layers.md).
 
-[Select and copy groups](humans/map-editing.md), [rotate a room with its floor](humans/map-editing.md#copy-or-move-a-rectangular-area), [sample and paint tiles](humans/terrain-and-brushes.md) or [place scenery and spawns](humans/objects-and-spawns.md).
+[Select and copy groups](humans/map-editing.md), [rotate a room with its floor](humans/map-editing.md#copy-or-move-a-rectangular-area), [save and reuse prefabs](humans/map-editing.md#save-and-reuse-a-prefab), [sample and paint tiles](humans/terrain-and-brushes.md) or [place scenery and spawns](humans/objects-and-spawns.md).
 
 ## Build and play
 

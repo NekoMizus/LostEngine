@@ -12,7 +12,7 @@
 | **Map browser** below World | Jump to a named area, map square or pair of coordinates. Click **+** to [create a square](navigation.md#create-a-map-square). |
 | Middle | Explore the 3D map. The highlighted tile and outline mark your selection. |
 | **Inspector** on the right | Check the selected object, its position and what else shares its tile. Scroll for more properties. |
-| **Assets** at the bottom | Search for things you can place or inspect. **References** shows where the current asset is used. |
+| **Assets** at the bottom | Search for things you can place or inspect. **References** shows where the current asset is used. **Prefabs** lets you [reuse saved areas](map-editing.md#save-and-reuse-a-prefab). |
 | Bottom edge | Read the map filename, selected coordinates and plane. Click the warning count to inspect missing files. |
 
 Drag the edges between panels to resize them. LostEngine remembers the sizes.

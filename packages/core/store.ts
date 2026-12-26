@@ -1,3 +1,4 @@
+import type { PrefabChange } from './prefabs.ts'
 import { port, prepareIsland, seaman, symbols } from './island-content.ts'
 import type { Island } from './island.ts'
 import { sculpt, type SculptMode } from './sculpt.ts'
@@ -56,7 +57,8 @@ type State = {
   strength: number
   collisionMode: 'Block' | 'Clear'
   assetCategory: string
-  browserTab: 'Assets' | 'References'
+  browserTab: 'Assets' | 'References' | 'Prefabs'
+  prefabAction?: PrefabChange
   angle: number
   size: number
   sampledShape?: number
@@ -216,6 +218,7 @@ export function activateLayer(layer: EditableLayer, asset?: Definition, sample?:
     layers,
     assetCategory,
     browserTab: 'Assets',
+    prefabAction: undefined,
     tool: layer === 'Terrain' ? 'Paint' : 'Place',
     placeLayer: layer === 'Terrain' ? s.placeLayer : layer,
     brush: compatible,
@@ -299,6 +302,7 @@ async function loadProject(mode: 'default' | 'choose' | 'reload' | number, targe
     collisionMode: 'Block',
     assetCategory: 'loc',
     browserTab: 'Assets',
+    prefabAction: undefined,
     clipboard: [],
     angle: 0,
     size: 1,

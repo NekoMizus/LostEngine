@@ -9,7 +9,9 @@ app.setName('LostEngine')
 app.whenReady().then(() => {
   const output = path.join(app.getPath('userData'), 'builds')
   fs.mkdirSync(output, { recursive: true })
-  const worker = new Worker(path.join(__dirname, 'worker.cjs'), { workerData: { output } })
+  const worker = new Worker(path.join(__dirname, 'worker.cjs'), {
+    workerData: { output, prefabs: path.join(app.getPath('userData'), 'prefabs.sqlite') },
+  })
   let number = 0,
     failed = '',
     dirty = false,

@@ -1,3 +1,4 @@
+import type { Library, PrefabChange } from './prefabs.ts'
 import type { Catalog } from '../formats/definitions.ts'
 import type { Square } from '../formats/map.ts'
 import type { BuildResult } from '../packer/build.ts'
@@ -36,6 +37,8 @@ export interface ContentProvider {
   build(name: string): Promise<BuildResult>
 }
 export interface Desktop extends ContentProvider {
+  listPrefabs(): Promise<Library>
+  editPrefab(change: PrefabChange): Promise<Library>
   play(): Promise<BuildResult>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
