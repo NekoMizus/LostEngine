@@ -114,19 +114,26 @@ export class Workspace {
   }
   region(name: string) {
     if (!this.maps.includes(name)) throw Error('Map square not found')
-    const center = origin(name),
-      region: Region = {}
-    const codec = mapCodec(this.revision)
+    const center = origin(name)
+    const names = []
     for (let dx = -64; dx <= 64; dx += 64)
       for (let dz = -64; dz <= 64; dz += 64) {
         const neighbor = squareName(center.x + dx, center.z + dz)
-        if (!this.maps.includes(neighbor)) continue
-        try {
-          region[neighbor] = codec.parse(readText(this.root, 'maps/' + neighbor + '.jm2'), this.ids)
-        } catch (e) {
-          throw Error(neighbor + ' — ' + (e as Error).message)
-        }
+        if (this.maps.includes(neighbor)) names.push(neighbor)
       }
+    return this.squares(names)
+  }
+  squares(names: string[]) {
+    const region: Region = {}
+    const codec = mapCodec(this.revision)
+    for (const name of new Set(names)) {
+      if (!this.maps.includes(name)) throw Error('Map square not found')
+      try {
+        region[name] = codec.parse(readText(this.root, 'maps/' + name + '.jm2'), this.ids)
+      } catch (e) {
+        throw Error(name + ' — ' + (e as Error).message)
+      }
+    }
     return region
   }
   source(file: string) {

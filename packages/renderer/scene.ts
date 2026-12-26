@@ -1,3 +1,4 @@
+import { changedChunks, coverage, mapOrigins, type Chunk } from './coverage.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Point, Placement } from '../formats/map.ts'
@@ -63,12 +64,12 @@ export class Viewport {
   gl: T.WebGLRenderer
   assets: Assets
   scene = new T.Scene()
-  camera = new T.OrthographicCamera(-15, 15, 12, -12, 0.1, 240)
+  camera = new T.OrthographicCamera(-15, 15, 12, -12, 0.1, 1200)
   controls: OrbitControls
   observer: ResizeObserver
   sun: T.DirectionalLight
   ground = new T.Group()
-  surface!: T.Mesh
+  surfaces = new T.Group()
   objects = new T.Group()
   markers = new T.Group()
   highlight = new T.Group()
@@ -78,21 +79,36 @@ export class Viewport {
   region: Region = {}
   land!: Landscape
   layers = new Set<Layer>()
-  bounds = { x: 0, z: 0, radius: 40 }
+  chunks = new Map<
+    string,
+    {
+      ground: T.Group
+      objects: T.Group
+      markers: T.Group
+      surface: T.Mesh
+      hits: Map<string, Pick[]>
+      stale: boolean
+    }
+  >()
+  maps: ReturnType<typeof mapOrigins>
+  area?: ReturnType<typeof coverage>
+  request: (names: string[], keep: Set<string>) => void
+  level = -1
   frame = 0
   disposed = false
   onBearing: (angle: number) => void
-  onCenter: (p: Point) => void
   constructor(
     canvas: HTMLCanvasElement,
     assets: Assets,
     onBearing: (angle: number) => void,
-    onCenter: (p: Point) => void,
+    maps: string[],
+    request: Viewport['request'],
   ) {
     this.canvas = canvas
     this.assets = assets
     this.onBearing = onBearing
-    this.onCenter = onCenter
+    this.maps = mapOrigins(maps)
+    this.request = request
     this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
     canvas.addEventListener('webglcontextlost', this.contextLost)
     canvas.addEventListener('webglcontextrestored', this.draw)
@@ -108,15 +124,15 @@ export class Viewport {
     this.sun.shadow.bias = -0.00015
     this.sun.shadow.intensity = 0.7
     this.scene.add(this.ground, this.objects, this.markers, this.highlight, this.cursor)
-    this.camera.position.set(23, 34, 38)
+    // Orthographic size is independent of distance. Leave depth for shallow, wide views.
+    this.camera.position.set(23, 34, 38).setLength(600)
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.minZoom = 0.3
     this.controls.maxZoom = 9
     this.controls.maxPolarAngle = Math.PI * 0.46
     this.controls.screenSpacePanning = false
     this.controls.mouseButtons = { LEFT: T.MOUSE.PAN, MIDDLE: T.MOUSE.PAN, RIGHT: T.MOUSE.ROTATE }
-    this.controls.addEventListener('change', this.draw)
-    this.controls.addEventListener('end', this.panEnd)
+    this.controls.addEventListener('change', this.cameraChanged)
     this.observer = new ResizeObserver(this.resize)
     this.observer.observe(canvas)
     this.resize()
@@ -128,10 +144,9 @@ export class Viewport {
     this.sun.shadow.dispose()
     this.assets.releaseGPU()
   }
-  panEnd = () => {
-    const t = this.controls.target
-    if (Math.hypot(t.x - this.bounds.x, t.z + this.bounds.z) > 10)
-      this.onCenter({ x: Math.floor(t.x), z: Math.floor(-t.z), level: this.selection.level })
+  cameraChanged = () => {
+    this.area = undefined
+    this.draw()
   }
   resize = () => {
     const { clientWidth: w, clientHeight: h } = this.canvas
@@ -140,12 +155,13 @@ export class Viewport {
     const half = Math.max(10, (13 * h) / w)
     Object.assign(this.camera, { left: (-half * w) / h, right: (half * w) / h, top: half, bottom: -half })
     this.camera.updateProjectionMatrix()
-    this.draw()
+    this.cameraChanged()
   }
   draw = () => {
     if (this.frame || this.disposed) return
     this.frame = requestAnimationFrame(() => {
       this.frame = 0
+      if (this.land) this.stream()
       this.onBearing(this.controls.getAzimuthalAngle())
       this.gl.render(this.scene, this.camera)
     })
@@ -163,39 +179,91 @@ export class Viewport {
       this.camera.updateProjectionMatrix()
     }
     if (overhead) shift.set(0, 58, 0.01)
-    this.camera.position.copy(this.controls.target).add(shift)
+    this.camera.position.copy(this.controls.target).add(shift.setLength(600))
     this.controls.update()
-    this.draw()
+    this.cameraChanged()
   }
   faceNorth() {
     const offset = this.camera.position.clone().sub(this.controls.target)
     offset.set(0, offset.y, Math.hypot(offset.x, offset.z))
     this.camera.position.copy(this.controls.target).add(offset)
     this.controls.update()
-    this.draw()
+    this.cameraChanged()
   }
   zoom(factor: number) {
     this.camera.zoom = T.MathUtils.clamp(this.camera.zoom * factor, this.controls.minZoom, 9)
     this.camera.updateProjectionMatrix()
-    this.draw()
+    this.cameraChanged()
   }
-  update(region: Region, layers: Set<Layer>, point: Point, selection: Selection) {
+  private removeChunk(id: string) {
+    const chunk = this.chunks.get(id)!
+    for (const group of [chunk.ground, chunk.objects, chunk.markers]) {
+      group.removeFromParent()
+      drop(group)
+    }
+    chunk.surface.removeFromParent()
+    release(chunk.surface)
+    for (const [key, hits] of chunk.hits) if (this.hits.get(key) === hits) this.hits.delete(key)
+    this.chunks.delete(id)
+  }
+  update(region: Region, layers: Set<Layer>, selection: Selection) {
+    const reset = this.layers !== layers || this.level !== selection.level
+    // Old placement row numbers must never be pickable after an edit.
+    const edited = Object.keys(region).some((name) => this.region[name] && this.region[name] !== region[name])
+    if (reset) for (const id of this.chunks.keys()) this.removeChunk(id)
+    else
+      for (const id of changedChunks(this.region, region)) {
+        const chunk = this.chunks.get(id)
+        if (chunk && edited) this.removeChunk(id)
+        else if (chunk) chunk.stale = true
+      }
     this.region = region
     this.layers = layers
-    this.selection = selection
+    this.level = selection.level
     this.land = new Landscape(this.assets, region)
-    this.bounds = { x: point.x, z: point.z, radius: 40 }
-    const { x, z, radius } = this.bounds
-    drop(this.ground)
-    drop(this.objects)
-    drop(this.markers)
-    this.hits.clear()
-    this.sun.position.set(x - 23, 45, -z + 19)
-    this.sun.target.position.set(x, this.land.center(point), -z)
+    this.area = undefined
+    this.select(selection)
+  }
+  private stream() {
+    const target = this.controls.target
+    if (!this.area) {
+      this.area = coverage(this.camera, target, this.maps, this.layers.has('Upper levels') ? 3 : this.level)
+      const { names, keep, retain } = this.area
+      this.request(names, keep)
+      for (const id of this.chunks.keys()) if (!retain.has(id)) this.removeChunk(id)
+      this.sun.position.set(target.x - 23, 45, target.z + 19)
+      this.sun.target.position.copy(target)
+    }
+    const deadline = performance.now() + 7
+    for (const c of this.area.chunks) {
+      const old = this.chunks.get(c.id)
+      if ((old && !old.stale) || !this.region[c.name]) continue
+      if (old) this.removeChunk(c.id)
+      this.buildChunk(c)
+      const p = this.selection
+      if (p.x >= c.x && p.x < c.x + 32 && p.z >= c.z && p.z < c.z + 32) this.select(p)
+      if (performance.now() >= deadline) {
+        this.draw()
+        break
+      }
+    }
+  }
+  private buildChunk(c: Chunk) {
+    const { layers, selection } = this
+    const bounds = { x: c.x + 16, z: c.z + 16, radius: 16 }
+    const { x, z, radius } = bounds
+    const ground = new T.Group(),
+      objects = new T.Group(),
+      markers = new T.Group(),
+      hitsByRow = new Map<string, Pick[]>()
     const plane = layers.has('Upper levels') ? 3 : selection.level
-    this.surface = this.land.editSurface(this.bounds, selection.level)
-    this.ground.add(this.surface)
-    if (layers.has('Terrain')) this.ground.add(this.land.mesh(this.bounds, plane, layers.has('Grid')))
+    const surface = this.land.editSurface(bounds, selection.level)
+    this.surfaces.add(surface)
+    if (layers.has('Terrain')) ground.add(this.land.mesh(bounds, plane, layers.has('Grid')))
+    this.ground.add(ground)
+    this.objects.add(objects)
+    this.markers.add(markers)
+    this.chunks.set(c.id, { ground, objects, markers, surface, hits: hitsByRow, stale: false })
     const batches = new Map<Geometry, Batch>()
     const dots = new Map<number, { matrix: T.Matrix4; spawn?: Point }[]>()
     const dot = (
@@ -218,13 +286,15 @@ export class Viewport {
           if (this.land.tile(wx, wz, level).flags & 1)
             dot(wx + 0.5, this.land.center({ x: wx, z: wz, level }) + 0.04, -wz - 0.5, 0xff343e, 0.96, 0.96)
     }
-    for (const [name, square] of Object.entries(region)) {
+    {
+      const name = c.name,
+        square = this.region[name]
       const o = origin(name)
       if (layers.has('Scenery') || layers.has('Collision'))
         for (const p of square.locs) {
           const wx = o.x + p.x,
             wz = o.z + p.z
-          if (p.level > plane || Math.abs(wx - x) > radius || Math.abs(wz - z) > radius) continue
+          if (p.level > plane || wx < c.x || wx >= c.x + 32 || wz < c.z || wz >= c.z + 32) continue
           const def = this.assets.definitions.get(p.id)
           if (!def) continue
           const h = this.land.center({ x: wx, z: wz, level: p.level })
@@ -246,9 +316,10 @@ export class Viewport {
             batch.hits.push(hit)
             batches.set(geo, batch)
             const id = name + ':' + p.line
-            const list = this.hits.get(id) ?? []
+            const list = hitsByRow.get(id) ?? []
             list.push(hit)
             this.hits.set(id, list)
+            hitsByRow.set(id, list)
           }
           place(p.angle, p.shape === 2)
           if (p.shape === 2) place((p.angle + 1) % 4)
@@ -262,7 +333,7 @@ export class Viewport {
           const level = k >> 12,
             wx = o.x + ((k >> 6) & 63),
             wz = o.z + (k & 63)
-          if (level !== selection.level || Math.abs(wx - x) > radius || Math.abs(wz - z) > radius) continue
+          if (level !== selection.level || wx < c.x || wx >= c.x + 32 || wz < c.z || wz >= c.z + 32) continue
           const spawn = { x: wx, z: wz, level }
           dot(wx + 0.5, this.land.center(spawn) + 0.15, -wz - 0.5, color, 0.57, 0.57, spawn)
         }
@@ -273,7 +344,7 @@ export class Viewport {
       hits.forEach((h, i) => mesh.setMatrixAt(i, h.matrix))
       mesh.userData = { hits, shared: true }
       mesh.castShadow = mesh.receiveShadow = true
-      this.objects.add(mesh)
+      objects.add(mesh)
     }
     for (const [color, list] of dots) {
       const mesh = new T.InstancedMesh(
@@ -290,9 +361,8 @@ export class Viewport {
       list.forEach((m, i) => mesh.setMatrixAt(i, m.matrix))
       if (list[0].spawn) mesh.userData.spawns = list.map((m) => m.spawn)
       mesh.renderOrder = list[0].spawn ? 3 : color === 0xff343e ? 1 : 2
-      this.markers.add(mesh)
+      markers.add(mesh)
     }
-    this.select(selection)
   }
   select(p: Selection) {
     drop(this.highlight)
@@ -377,26 +447,26 @@ export class Viewport {
     return ray
   }
   private tileHit(ray: T.Raycaster, ground?: T.Object3D) {
-    const point = ground && ray.intersectObject(ground)[0]?.point
+    const point = ground && ray.intersectObject(ground).find((hit) => hit.object instanceof T.Mesh)?.point
     if (!point) return null
     return { x: Math.floor(point.x), z: Math.floor(-point.z), level: this.selection.level }
   }
   pickPlane(x: number, y: number) {
-    return this.tileHit(this.ray(x, y), this.surface)
+    return this.tileHit(this.ray(x, y), this.surfaces)
   }
   pickContext(x: number, y: number): ContextHit | null {
     const ray = this.ray(x, y)
-    const markers = this.markers.children.filter((m) => m.userData.spawns)
+    const markers = this.markers.children.flatMap((g) => g.children).filter((m) => m.userData.spawns)
     const marker = ray.intersectObjects(markers, false)[0]
     const spawn: Point | undefined =
       marker?.instanceId !== undefined ? marker.object.userData.spawns[marker.instanceId] : undefined
     const scenery = new Map<string, Pick>()
-    for (const hit of ray.intersectObjects(this.objects.children, false)) {
+    for (const hit of ray.intersectObjects(this.objects.children, true)) {
       if (hit.instanceId === undefined) continue
       const p: Pick = hit.object.userData.hits[hit.instanceId]
       if (p.loc.level === this.selection.level) scenery.set(p.map + ':' + p.loc.line, p)
     }
-    let point = spawn ?? this.tileHit(ray, this.surface)
+    let point = spawn ?? this.tileHit(ray, this.surfaces)
     if (!point || !this.region[squareName(point.x, point.z)]) {
       const first = scenery.values().next().value
       if (!first) return null
@@ -408,10 +478,10 @@ export class Viewport {
   pick(clientX: number, clientY: number, onlyTile = false) {
     const ray = this.ray(clientX, clientY)
     if (!onlyTile) {
-      const hit = ray.intersectObjects(this.objects.children, false)[0]
+      const hit = ray.intersectObjects(this.objects.children, true)[0]
       if (hit && hit.instanceId !== undefined) return hit.object.userData.hits[hit.instanceId] as Pick
     }
-    return this.tileHit(ray, this.ground.getObjectByName('terrain'))
+    return this.tileHit(ray, this.ground)
   }
   hover(points: Point[], placements: Placement[] = [], invalid = false, spawn?: Definition, tint = 0xffd781) {
     drop(this.cursor)
@@ -468,6 +538,7 @@ export class Viewport {
     this.canvas.removeEventListener('webglcontextrestored', this.draw)
     this.observer.disconnect()
     this.controls.dispose()
+    for (const id of this.chunks.keys()) this.removeChunk(id)
     for (const g of [this.objects, this.ground, this.highlight, this.markers, this.cursor]) drop(g)
     this.sun.shadow.dispose()
     this.gl.dispose()

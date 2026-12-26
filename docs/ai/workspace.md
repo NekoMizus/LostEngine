@@ -6,6 +6,7 @@
 new Workspace(root: string, revision?: number)
 project(): Project
 region(name: string): Region
+squares(names: string[]): Region
 source(file: string): string
 find(symbol: string): Match[]
 save(patch: Patch | Patch[]): void
@@ -15,6 +16,8 @@ type Region = Record<string, Square>
 type Match = { file: string; line: number; preview: string }
 type Patch = { file: string; before: string; after: string; allocate?: { symbol: string; id: number } }
 ```
+
+`squares(names)` parses only the listed project squares once per unique name. Unknown names reject. `region(name)` uses it for the initial 3×3 window.
 
 ## Project
 

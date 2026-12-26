@@ -9,6 +9,7 @@ type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
 activeLayer(s = get()): EditableLayer | undefined
 activateLayer(layer: EditableLayer, asset?: Definition, sample?: Placement): void
 paintCollision(points: Point[], block: boolean): void
+mapStream(): { request(names: string[], keep: Set<string>): void; stop(): void }
 go(p: Selection, focus = true): Promise<void>
 edit(input: MapChange | MapChange[], point?: Point): void
 transform(p: Partial<Placement>, turns = 0): void
@@ -19,6 +20,7 @@ save(): Promise<void>
 discard(): void
 ```
 
+- One `mapStream()` per viewport. Request missing squares in priority order, four per batch. Pin the active square, prune distant entries and ignore obsolete responses. Call `stop()` on unmount. Camera motion never calls `go`. Explicit navigation reuses cached squares and keeps the dirty check.
 - `selection` world X/Z. `local(p)` masks X/Z with 63. `world(placement,map)` adds square origin. `selection.line` = 1-based scenery row. `selected(state)` returns placement unless asset `state.selected` active.
 - `edit` → [modify](maps.md) → readMap → replace active square. One batch = one undo frame (text + selection + related patches). 100-frame edit history. New edit clears redo. Undo restores in memory.
 - `dirty()` checks related patches and compares `saved` to active source. `ready()` opens review and blocks square changes, source opening, builds, play, project reload. Retry action after resolution.

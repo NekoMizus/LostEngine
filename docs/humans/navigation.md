@@ -16,7 +16,9 @@ Choose **Select** before you explore. The middle of the editor shows a 3D view, 
 2. Type `Lumbridge` to find an area, `m50_50` to find a map square or `3225, 3232` to find an exact tile. Click a result or press Enter for the first match.
 3. Check the filename and coordinates at the bottom of the window. The map browser takes you to ground level.
 
-Each map square contains 64 by 64 tiles per level. You can see neighboring squares as you move. To work in another square, [save or discard](saving.md) your current changes and select a tile there.
+Each map square contains 64 by 64 tiles per level. The editor loads neighboring squares in the background as you move, rotate or zoom out. It keeps nearby terrain ready for the return trip. After a large jump, distant terrain may take a moment to appear. Areas without map files stay empty.
+
+Try zooming out over Lumbridge and holding **Shift+D**. The view travels east when north is up. The filename in the status bar stays on your active square, and your edits and undo history stay intact. Press **F** to return to your selection. To edit another square, [save or discard](saving.md) your current changes and select a tile there.
 
 ## Look under scenery or roofs
 

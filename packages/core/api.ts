@@ -25,6 +25,7 @@ export type Patch = { file: string; before: string; after: string; allocate?: { 
 export interface ContentProvider {
   open(mode: 'default' | 'choose' | 'reload' | number): Promise<Project | null>
   region(name: string): Promise<Region>
+  squares(names: string[]): Promise<Region>
   source(file: string): Promise<string>
   save(patch: Patch | Patch[]): Promise<void>
   find(symbol: string): Promise<Match[]>

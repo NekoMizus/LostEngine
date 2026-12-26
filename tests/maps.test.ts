@@ -108,6 +108,8 @@ describe.skipIf(!fs.existsSync(root) || !fs.existsSync(crc) || detect(root) !== 
         )
         expect(ws.find('firerune').length).toBeGreaterThan(0)
         expect(Object.keys(ws.region('m50_50'))).toHaveLength(9)
+        expect(Object.keys(ws.squares(['m50_50', 'm50_50', 'm51_50']))).toEqual(['m50_50', 'm51_50'])
+        expect(() => ws.squares(['../maps/m50_50'])).toThrow('Map square not found')
         expect(Object.keys(p.models).length).toBeGreaterThan(5000)
         for (const data of Object.values(p.models)) decodeModel(data)
         expect(Object.values(p.animations).reduce((count, bytes) => count + decodeSet(bytes).length, 0)).toBe(

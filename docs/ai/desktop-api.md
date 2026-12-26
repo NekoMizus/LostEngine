@@ -6,6 +6,7 @@
 interface ContentProvider {
   open(mode: 'default' | 'choose' | 'reload' | number): Promise<Project | null>
   region(name: string): Promise<Region>
+  squares(names: string[]): Promise<Region>
   source(file: string): Promise<string>
   save(patch: Patch | Patch[]): Promise<void>
   find(symbol: string): Promise<Match[]>
@@ -25,6 +26,7 @@ interface Desktop extends ContentProvider {
 | --- | --- |
 | `open` | default resolves startup folder. choose prompts + persists. reload retains revision. number overrides profile. Cancel/missing current root → null. |
 | `region('m50_50')` | [Workspace](workspace.md) returns available 3×3 squares keyed by name. |
+| `squares(['m50_50'])` | Reads only requested project squares. Returns a Region keyed by unique name. Unknown names reject. |
 | `source / save / find` | Project-relative script paths. Map text via `region`, map saves via `Patch`. |
 | `build` | Square name → one. Empty string → all. `full` → reuse eligible previous output. `clean` → fresh. [BuildResult](packing.md) |
 | `play()` | Full build → fork local world → playtest window. Closing window stops child. |

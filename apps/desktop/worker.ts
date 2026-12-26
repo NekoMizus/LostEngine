@@ -35,6 +35,9 @@ parentPort!.on('message', ({ id, op, arg }) => {
       case 'source':
         value = ws.source(arg)
         break
+      case 'squares':
+        value = ws.squares(arg)
+        break
       case 'region':
         value = ws.region(arg)
         break

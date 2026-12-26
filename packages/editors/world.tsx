@@ -7,6 +7,7 @@ import { AssetContext, IconButton } from '../ui/widgets.tsx'
 import { ContextMenu, menuAt } from './context.tsx'
 import {
   activeLayer,
+  mapStream,
   sculptStroke,
   startSculpt,
   choose,
@@ -243,7 +244,7 @@ export function World() {
     view = useRef<Viewport | null>(null)
   const bearing = useRef<HTMLDivElement>(null),
     cursor = useRef<HTMLDivElement>(null)
-  const [center, setCenter] = useState<Point>(focus)
+  const activeSquare = region[map]
   const painting =
     tool === 'Sculpt' ||
     tool === 'Collision' ||
@@ -271,26 +272,24 @@ export function World() {
   }
   const down = useRef<{ x: number; y: number; button: number; id: number } | null>(null)
   useEffect(() => {
+    const stream = mapStream()
     const v = (view.current = new Viewport(
       canvas.current!,
       assets,
       (angle) => {
         if (bearing.current) bearing.current.style.transform = 'rotate(' + angle + 'rad)'
       },
-      (p) => {
-        const name = squareName(p.x, p.z)
-        if (get().map !== name && get().project?.maps.includes(name)) void go(p)
-        else if (get().region[name]) setCenter(p)
-      },
+      get().project!.maps,
+      stream.request,
     ))
-    return () => v.dispose()
+    return () => {
+      stream.stop()
+      v.dispose()
+    }
   }, [assets])
   useEffect(() => {
-    setCenter(focus)
-  }, [focus])
-  useEffect(() => {
-    view.current!.update(region, layers, center, selection)
-  }, [region, layers, center, selection.level])
+    view.current!.update(region, layers, selection)
+  }, [region, layers, selection.level, assets])
   useEffect(() => {
     view.current!.select(selection)
   }, [selection])
@@ -310,7 +309,7 @@ export function World() {
     brush,
     map,
     selection,
-    region,
+    activeSquare,
     panel,
     busy,
     layers,
@@ -346,14 +345,9 @@ export function World() {
         v.controls.update()
       }
     }
-    const done = (e: KeyboardEvent) => {
-      if ('wasd'.includes(e.key.toLowerCase())) view.current?.panEnd()
-    }
     window.addEventListener('keydown', keys)
-    window.addEventListener('keyup', done)
     return () => {
       window.removeEventListener('keydown', keys)
-      window.removeEventListener('keyup', done)
     }
   }, [])
   return (

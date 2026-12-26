@@ -236,6 +236,54 @@ export async function open(mode: 'default' | 'choose' | 'reload' | number) {
     })
   })
 }
+// Serialize background reads and replace the pending list when the camera moves.
+export function mapStream() {
+  const project = get().project
+  const failed = new Set<string>()
+  let wanted: string[] = []
+  let loading = false
+  let stopped = false
+  async function load() {
+    if (loading) return
+    loading = true
+    try {
+      while (!stopped && project === get().project) {
+        const names = wanted.filter((n) => !get().region[n] && !failed.has(n)).slice(0, 4)
+        if (!names.length) break
+        try {
+          const result = await window.studio.squares(names)
+          if (stopped || project !== get().project) return
+          const region = { ...get().region }
+          for (const n of names) if (wanted.includes(n)) region[n] ??= result[n]
+          set({ region })
+        } catch (e) {
+          if (stopped || project !== get().project) return
+          const bad = names.find((n) => String(e).includes(n + ' —'))
+          for (const n of bad ? [bad] : names) failed.add(n)
+          report(e)
+        }
+      }
+    } finally {
+      loading = false
+    }
+  }
+  return {
+    request(names: string[], keep: Set<string>) {
+      wanted = names
+      const { region, map } = get()
+      const remove = Object.keys(region).filter((n) => n !== map && !keep.has(n))
+      if (remove.length) {
+        const next = { ...region }
+        for (const n of remove) delete next[n]
+        set({ region: next })
+      }
+      void load()
+    },
+    stop() {
+      stopped = true
+    },
+  }
+}
 export async function go(p: Selection, focus = true) {
   const name = squareName(p.x, p.z)
   if (!get().project?.maps.includes(name)) {
@@ -254,7 +302,9 @@ export async function go(p: Selection, focus = true) {
   }
   if (!ready()) return
   await task('Loading ' + name, async () => {
-    const region = await window.studio.region(name)
+    const region = get().region[name]
+      ? get().region
+      : { ...(await window.studio.region(name)), ...get().region }
     set({ ...update, map: name, region, saved: region[name].source, undoStack: [], redoStack: [] })
   })
 }

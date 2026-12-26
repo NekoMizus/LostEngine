@@ -8,6 +8,7 @@ const studio: Desktop = {
   inspect: (archive, id) => call('inspect', [archive, id]),
   open: (mode) => call('open', mode),
   region: (name) => call('region', name),
+  squares: (names) => call('squares', names),
   source: (file) => call('source', file),
   save: (patch) => call('save', patch),
   find: (symbol) => call('find', symbol),

@@ -531,3 +531,41 @@ test('Codexia preview, ferry and fishing setup, sculpting and linked save', asyn
     await close()
   }
 })
+
+test('Zoom and travel across map boundaries preserve a draft and cover the viewport', async ({}, info) => {
+  const { app, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const view = page.getByLabel('3D world')
+    await page.getByTitle('Rotate right').click()
+    await expect(page.locator('button.save')).toBeEnabled()
+    for (let i = 0; i < 6; i++) await page.getByTitle('Zoom out').click()
+    async function covered() {
+      const img = await Jimp.read(await view.screenshot())
+      const { width, height } = img.bitmap
+      let empty = 0
+      for (let x = 10; x < width - 10; x += 6)
+        for (let y = 10; y < height - 10; y += 6) if (img.getPixelColor(x, y) === 0x202932ff) empty++
+      return empty / ((width * height) / 36)
+    }
+    await expect.poll(covered, { timeout: 20000 }).toBeLessThan(0.015)
+    await view.screenshot({ path: info.outputPath('perspective.png') })
+    await page.getByTitle('Face north').click()
+    await page.getByTitle('Overhead view').click()
+    await expect.poll(covered, { timeout: 20000 }).toBeLessThan(0.015)
+    const start = await Jimp.read(await view.screenshot({ path: info.outputPath('zoom.png') }))
+    await page.keyboard.down('Shift')
+    for (let i = 0; i < 32; i++) await page.keyboard.press('d')
+    await page.keyboard.up('Shift')
+    await expect.poll(covered, { timeout: 20000 }).toBeLessThan(0.015)
+    const end = await Jimp.read(await view.screenshot({ path: info.outputPath('travel.png') }))
+    expect(diff(start, end).percent).toBeGreaterThan(0.1)
+    await expect(page.locator('.status')).toContainText('m50_50')
+    await expect(page.locator('.review')).toHaveCount(0)
+    await expect(page.locator('button.save')).toBeEnabled()
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+  } finally {
+    await close()
+  }
+})
