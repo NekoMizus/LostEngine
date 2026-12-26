@@ -1224,3 +1224,89 @@ test('Room previews, cancels, builds and packs a timber cottage', async ({}, inf
     await close()
   }
 })
+
+test('Dungeon preview, conflicts, reseeding and a single saved map edit', async ({}, info) => {
+  const { app, close, restart, map, root, before } = await launchStudio((file) => {
+    const tiles = Array.from({ length: 4096 }, (_, i) => '0 ' + (i >> 6) + ' ' + (i & 63) + ': h30 u48').join(
+      '\n',
+    )
+    fs.writeFileSync(
+      file,
+      '==== MAP ====\n' + tiles + '\n==== LOC ====\n0 15 32: 1278\n==== NPC ====\n==== OBJ ====\n',
+    )
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.locator('.mapName')).toContainText('m50_50')
+    await page.getByTitle('Overhead view').click()
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    await page.getByText('Edit', { exact: true }).click()
+    await button('Generate Dungeon').click()
+    const view = page.getByLabel('3D world')
+    await expect(view).toHaveClass('Area')
+    const box = (await view.boundingBox())!
+    const step = Math.min(box.width / 26, box.height / 20)
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    async function draw(offset: number) {
+      await page.mouse.move(x + offset * step, y + 6 * step)
+      await page.mouse.down()
+      await page.mouse.move(x + 8 * step, y - 6 * step, { steps: 8 })
+      await page.mouse.up()
+      await button('Generate Dungeon').click()
+    }
+    await draw(-10)
+    const apply = button('Apply')
+    await expect(apply).toBeDisabled()
+    await expect(page.getByRole('alert')).toContainText('Scenery')
+    await page.keyboard.press('Escape')
+    await draw(-8)
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('17×13')
+    await expect(apply).toBeEnabled()
+    const preview = dialog.getByRole('img')
+    expect((await preview.boundingBox())!.height).toBeGreaterThan(300)
+    const first = await preview.innerHTML()
+    await dialog.getByLabel('Room count').fill('100')
+    await expect(apply).toBeDisabled()
+    await button('Reset').click()
+    await button('Randomize').click()
+    await dialog.getByLabel('Seed', { exact: true }).fill('732')
+    expect(await preview.innerHTML()).not.toBe(first)
+    await button('Reset').click()
+    expect(await preview.innerHTML()).toBe(first)
+    await page.screenshot({ path: info.outputPath('dungeon.png') })
+    await button('Cancel').click()
+    await expect(page.locator('button.save')).toBeDisabled()
+    await button('Generate Dungeon').click()
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await page.screenshot({ path: info.outputPath('compact.png') })
+    await apply.click()
+    await expect(view).toHaveClass('Select')
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.keyboard.press('Control+Shift+z')
+    await expect(page.locator('button.save')).toBeEnabled()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByTitle('Reset perspective').click()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: info.outputPath('built.png') })
+    expect(fs.readFileSync(map, 'utf8')).toEqual(before)
+    await page.keyboard.press('Control+s')
+    await button('Save file').click()
+    await expect(dialog).toHaveCount(0)
+    const saved = readMap(fs.readFileSync(map, 'utf8'))
+    expect(saved.locs.some((l) => l.id === 1911)).toBe(true)
+    expect([...saved.land.values()].filter((t) => t.o === 11 || t.flags === 1)).toHaveLength(17 * 13)
+    const reopened = await restart()
+    await expect(reopened.locator('.mapName')).toContainText('m50_50')
+    const result = new MapBuild(root).run(['m50_50'], info.outputDir)
+    for (const kind of ['l', 'm'] as const)
+      expect(fs.readFileSync(path.join(result.output!, kind + '50_50')).equals(packMap(saved)[kind])).toBe(
+        true,
+      )
+  } finally {
+    await close()
+  }
+})

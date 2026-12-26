@@ -1227,6 +1227,7 @@ kbd {
   color: #ff958a;
 }
 
+.modal.dungeon,
 .modal.island {
   width: min(790px, 94vw);
   max-height: 94vh;
@@ -1292,9 +1293,11 @@ kbd {
 .islandControls small {
   line-height: 1.55;
 }
+.dungeon p,
 .island p {
   margin: 14px 0 0;
 }
+.dungeon footer,
 .island footer {
   border-top: 1px solid var(--border);
   margin-top: 14px;
@@ -1594,4 +1597,27 @@ kbd {
 .roomActions button {
   flex: 1;
   padding-inline: 6px;
+}
+
+.dungeon .islandPreview svg {
+  height: auto;
+  width: 100%;
+  aspect-ratio: 1;
+  background: #151d25;
+  border: 1px solid #497386;
+  border-radius: 6px;
+}
+.dungeon .seedRow label {
+  flex: 1;
+}
+.dungeon .seedRow input[type='number'] {
+  width: 62%;
+}
+.dungeon input[type='search'] {
+  width: 100%;
+}
+.dungeon .islandWarning {
+  max-height: 80px;
+  overflow: auto;
+  color: #ff9e8f;
 }

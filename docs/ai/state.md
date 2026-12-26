@@ -69,3 +69,21 @@ discard(): void
 - `packages/core/room.ts` exposes `projectRoom(square, map, level, draft)`. Supply inclusive world corners and one non-corner edge tile as `outline.opening`. The plan contains world preview points, walls, roof, entrance, invalid points and issues. `roomChanges(plan)` rejects issues or an absent opening and returns local JM2 changes.
 - Require a flat 3×3 or larger base, all vertices and the exterior approach in the active square. Reject blocking, bridges, intersecting scenery footprints, occupied upper floors and nonstandard roof spacing. Use wall shape 0 along west/north/east/south at angles 0/1/2/3 and a single shape 2 at each clockwise join. The optional doorway uses nonblocking shape 0. Roof edges and corners use shapes 12 and 13 rotated two additional turns. Fill with shape 17 on level + 1.
 - `applyRoom()` rechecks the current square and uses one `editBatch`. Replace floor coverage, preserve heights and spawns, and OR flags with 4 under a roof. Select the opening. Leaving Room, changing the active square, plane, project or square contents, or discarding edits clears the preview.
+
+## Dungeons
+
+`packages/core/dungeon.ts` · [walkthrough](../humans/map-editing.md#generate-a-dungeon)
+
+```ts
+generateDungeon(width: number, length: number, options: DungeonOptions): DungeonLayout
+projectDungeon(square: Square, area: Area, catalog: RoomCatalog, options: DungeonOptions): DungeonPlan
+dungeonChanges(plan: DungeonPlan): MapChange[]
+startDungeon(): void
+applyDungeon(area: Area, options: DungeonOptions): void
+```
+
+- `startDungeon` enters Area if needed. With a completed rectangle it opens panel `dungeon`. Options default to `{ seed: 289, rooms: 6, min: 3, max: 7, corridor: 2, floor: 'darkstone', wall: 'castlewall' }`. Resolve symbols through the room catalog.
+- Local offsets from southwest, X-major reachable keys `x * length + z`. Seeded splits reserve a perimeter and a gap between children. Capacity per dimension is `floor((size - 1) / (min + 1))` before splitting. Join closest child rooms, carve opposite gates along the longer axis (X on ties), then flood-fill cardinal neighbors. Invalid settings throw before editing.
+- Each boundary between walkable and blocked tiles belongs to the east or south tile. Encode west and north edges as shape 0 at angles 0 and 1 respectively, or both as shape 2 at angle 0. For example, a 17×13 default layout yields 125 reachable tiles and 85 placements.
+- Projection reports conflicts in relative cells and gate coordinates in world space. Require flat ground without overlays, bridges, blocking, scenery footprints or spawns. Require clear in-square approaches and upper floors outside upper openings. Preserve heights and unrelated flags. Set bit 0 outside the carved path within the rectangle.
+- Apply rechecks the live Area and square, rejects issues through `dungeonChanges`, then commits local LOC and MAP changes with the usual fishing guard and one history frame. No seed or extra file is saved.

@@ -1,3 +1,4 @@
+import { dungeonChanges, projectDungeon, type DungeonOptions } from './dungeon.ts'
 import { projectRoom, roomCatalog, roomChanges, timber, type RoomDraft } from './room.ts'
 import type { PrefabChange } from './prefabs.ts'
 import { port, prepareIsland, seaman, symbols } from './island-content.ts'
@@ -43,7 +44,17 @@ export type Tool =
   | 'Collision'
   | 'Sculpt'
 export type Panel =
-  'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | 'island' | 'square' | null
+  | 'open'
+  | 'review'
+  | 'build'
+  | 'help'
+  | 'source'
+  | 'problems'
+  | 'cache'
+  | 'island'
+  | 'dungeon'
+  | 'square'
+  | null
 export const layers = [
   'Terrain',
   'Scenery',
@@ -783,27 +794,69 @@ function editBatch(names: string[], prepare: (s: State, batch: Batch) => (region
     try {
       const batch: Batch = new Map()
       const select = prepare(s, batch)
-      const edits: MapEdit[] = []
-      const parsed: Region = {}
-      for (const [name, { point, changes }] of batch) {
-        const before = s.region[name]
-        // LOC row numbers refer to the original text. Patch those before shifting any other rows.
-        let after = before.source
-        for (const kind of ['loc', 'tile', 'NPC', 'OBJ']) {
-          const section = changes.filter((c) => (c.kind === 'spawn' ? c.type : c.kind) === kind)
-          if (section.length) after = modify(after, section)
-        }
-        if (after === before.source) continue
-        const square = readMap(after)
-        guardFishing(s, before, square, changes)
-        parsed[name] = square
-        edits.push({ name, point, before: before.source, after })
-      }
-      if (edits.length) pushEdit(s, edits, parsed, select({ ...s.region, ...parsed }))
+      commitBatch(s, batch, select)
     } catch (e) {
       report(e)
     }
   })
+}
+
+function commitBatch(s: State, batch: Batch, select: (region: Region) => Selection) {
+  const edits: MapEdit[] = []
+  const parsed: Region = {}
+  for (const [name, { point, changes }] of batch) {
+    const before = s.region[name]
+    // LOC row numbers refer to the original text. Patch those before shifting any other rows.
+    let after = before.source
+    for (const kind of ['loc', 'tile', 'NPC', 'OBJ']) {
+      const section = changes.filter((c) => (c.kind === 'spawn' ? c.type : c.kind) === kind)
+      if (section.length) after = modify(after, section)
+    }
+    if (after === before.source) continue
+    const square = readMap(after)
+    guardFishing(s, before, square, changes)
+    parsed[name] = square
+    edits.push({ name, point, before: before.source, after })
+  }
+  if (edits.length) pushEdit(s, edits, parsed, select({ ...s.region, ...parsed }))
+}
+
+export function startDungeon() {
+  const s = get()
+  if (!s.rectangle || s.areaPreview) {
+    startArea()
+    notice('Drag a rectangle, then choose Generate Dungeon in Area options.')
+    return
+  }
+  set({ panel: 'dungeon', error: '', message: '' })
+}
+
+export function applyDungeon(area: Area, options: DungeonOptions) {
+  const s = get()
+  if (s.busy || s.pending || s.panel !== 'dungeon') return
+  try {
+    if (
+      !s.project ||
+      s.tool !== 'Area' ||
+      s.rectangle !== area ||
+      s.areaPreview ||
+      area.map !== s.map ||
+      area.anchor.level !== s.selection.level
+    )
+      throw Error('Select an area on the active plane again.')
+    const plan = projectDungeon(s.region[s.map], area, roomCatalog(s.project), options)
+    const point = plan.entrance
+    commitBatch(s, new Map([[s.map, { point, changes: dungeonChanges(plan) }]]), () => point)
+    set({
+      panel: null,
+      tool: 'Select',
+      focus: point,
+      layers: new Set(s.layers).add('Terrain').add('Scenery'),
+    })
+    notice('Dungeon ready. Ctrl+Z undoes the entire dungeon.')
+  } catch (e) {
+    report(e)
+  }
 }
 
 export function edit(input: MapChange | MapChange[], point?: Point) {

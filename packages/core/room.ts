@@ -53,10 +53,33 @@ export function roomCatalog(project: Project) {
   const errors = (options: RoomOptions) => kinds.flatMap((k) => issue(k, options[k]) ?? [])
   const choices = (kind: keyof RoomOptions) =>
     [...(kind === 'floor' ? index.flo : index.loc).names.keys()].filter((name) => !issue(kind, name))
-  return { index, choices, errors, hasTimber: project.revision === 289 && !errors(timber).length }
+  return { index, issue, choices, errors, hasTimber: project.revision === 289 && !errors(timber).length }
 }
-type RoomCatalog = ReturnType<typeof roomCatalog>
+export type RoomCatalog = ReturnType<typeof roomCatalog>
 export type RoomDraft = { catalog: RoomCatalog; options: RoomOptions; outline?: Outline; hideRoof: boolean }
+
+export function buildingSite(
+  square: Square,
+  map: string,
+  catalog: RoomCatalog,
+  level: number,
+  roofs: boolean,
+) {
+  const inside = (p: Point) => p.level === level && squareName(p.x, p.z) === map
+  const o = origin(map)
+  const local = (p: Point) => ({ x: p.x - o.x, z: p.z - o.z, level: p.level })
+  const tile = (p: Point) => square.land.get(key(local(p))) ?? emptyTile
+  const height = (x: number, z: number, l: number): number =>
+    vertexStep(tile({ x, z, level: l }).h, x, z, l) + (l ? height(x, z, l - 1) : 0)
+  const occupied = new Set<number>()
+  for (const p of square.locs) {
+    if (p.level !== level && !(roofs && p.level === level + 1)) continue
+    const size = footprint(catalog.index.loc.ids.get(p.id), p)
+    for (let x = p.x; x < Math.min(64, p.x + size.width); x++)
+      for (let z = p.z; z < Math.min(64, p.z + size.length); z++) occupied.add(key({ x, z, level: p.level }))
+  }
+  return { inside, local, tile, height, occupied }
+}
 
 // JM2 wall angles run clockwise from west. A corner joins this side to the next.
 const steps = [
@@ -93,7 +116,7 @@ export function projectRoom(square: Square, map: string, level: number, draft: R
   })
   if (!outline) return result()
   const { start, end, opening } = outline
-  const inside = (p: Point) => p.level === level && squareName(p.x, p.z) === map
+  const { inside, local, tile, height, occupied } = buildingSite(square, map, catalog, level, roofs)
   if (!inside(start) || !inside(end)) {
     issues.add('Draw inside the active square and plane.')
     return result()
@@ -107,19 +130,7 @@ export function projectRoom(square: Square, map: string, level: number, draft: R
   if (width < 3 || length < 3) issues.add('Draw at least 3×3 tiles.')
   if (!inside({ x: x1 + 1, z: z1 + 1, level })) issues.add('Leave one tile at the north and east edges.')
   const globalError = issues.size > 0
-  const o = origin(map)
-  const local = (p: Point) => ({ x: p.x - o.x, z: p.z - o.z, level: p.level })
-  const tile = (p: Point) => square.land.get(key(local(p))) ?? emptyTile
-  const height = (x: number, z: number, l: number): number =>
-    vertexStep(tile({ x, z, level: l }).h, x, z, l) + (l ? height(x, z, l - 1) : 0)
   const base = height(x0, z0, level)
-  const occupied = new Set<number>()
-  for (const p of square.locs) {
-    if (p.level !== level && !(roofs && p.level === level + 1)) continue
-    const size = footprint(catalog.index.loc.ids.get(p.id), p)
-    for (let x = p.x; x < Math.min(64, p.x + size.width); x++)
-      for (let z = p.z; z < Math.min(64, p.z + size.length); z++) occupied.add(key({ x, z, level: p.level }))
-  }
   const conflict = (p: Point, message: string) => {
     invalid.add(p)
     issues.add(message)

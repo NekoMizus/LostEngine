@@ -27,6 +27,7 @@ import {
   sculptStroke,
   projectSculpt,
   startSculpt,
+  startDungeon,
   choose,
   paintTiles,
   placeScenery,
@@ -305,6 +306,9 @@ function AreaOptions({ area, warning }: { area?: Area; warning: string }) {
             </button>
             <button disabled={!canCapture} onClick={savePrefab}>
               Save prefab
+            </button>
+            <button disabled={!rectangle} onClick={startDungeon}>
+              Generate Dungeon
             </button>
           </>
         )}

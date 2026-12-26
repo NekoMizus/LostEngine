@@ -4,7 +4,7 @@ import { timber, type RoomDraft, type RoomOptions, type RoomPlan } from '../core
 import { applyRoom, set } from '../core/store.ts'
 
 const fields = { floor: 'Floor', wall: 'Wall set', doorway: 'Doorway', roof: 'Roof' }
-function SymbolField({
+export function SymbolField({
   kind,
   value,
   catalog,

@@ -1,7 +1,5 @@
 import { projectRoom } from '../../packages/core/room.ts'
 import type { Patch } from '../../packages/core/api.ts'
-import { SquareEditor } from '../../packages/editors/square.tsx'
-import { IslandEditor } from '../../packages/editors/island.tsx'
 import { SourceEditor } from '../../packages/editors/source.tsx'
 import { CacheBrowser } from '../../packages/editors/cache.tsx'
 import { createRoot } from 'react-dom/client'
@@ -42,6 +40,7 @@ import {
   startSculpt,
   startArea,
   startRoom,
+  startDungeon,
   captureStamp,
   pasteArea,
   activateLayer,
@@ -101,6 +100,7 @@ function Modal() {
     review: 'Review changes',
     square: 'Create square',
     island: 'Generate Island',
+    dungeon: 'Generate Dungeon',
     source: 'Source editor',
     help: 'Viewport controls',
     build: result?.full ? 'Project build complete' : 'Map build complete',
@@ -123,8 +123,11 @@ function Modal() {
             </IconButton>
           )}
         </header>
-        {panel === 'square' && project && <SquareEditor project={project} close={close} />}
-        {panel === 'island' && <IslandEditor />}
+        <Suspense>
+          {panel === 'square' && project && <SquareEditor project={project} close={close} />}
+          {panel === 'island' && <IslandEditor />}
+          {panel === 'dungeon' && <DungeonEditor />}
+        </Suspense>
         {panel === 'review' && review && (
           <>
             <div className="diff">
@@ -264,6 +267,7 @@ function Menu() {
       ['Generate Island', () => set({ panel: 'island', error: '' }), maps],
       ['Sculpt terrain', startSculpt, maps],
       ['Build room', startRoom, maps],
+      ['Generate Dungeon', startDungeon, maps],
       ['Undo', () => undo(), !!s.undoStack.length],
       ['Redo', () => undo(true), !!s.redoStack.length],
       ['Copy scenery', copyGroup, !!selected(s)],
@@ -441,6 +445,13 @@ function Split({ name, flip = false }: { name: string; flip?: boolean }) {
     />
   )
 }
+const SquareEditor = lazy(() =>
+  import('../../packages/editors/square.tsx').then((m) => ({ default: m.SquareEditor })),
+)
+const IslandEditor = lazy(() =>
+  import('../../packages/editors/island.tsx').then((m) => ({ default: m.IslandEditor })),
+)
+const DungeonEditor = lazy(() => import('../../packages/editors/dungeon.tsx'))
 const RoomInspector = lazy(() => import('../../packages/editors/room.tsx'))
 
 function Workspace() {

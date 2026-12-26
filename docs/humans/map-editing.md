@@ -61,3 +61,18 @@ A prefab is a named snapshot of a rectangular selection. It stays in your local 
 Use the pencil to rename a prefab, the two sheets to duplicate it or the bin to delete it after confirmation. Names must be unique ignoring case and contain 1–80 characters after trimming. Library changes take effect immediately, even when you capture an unsaved map edit. Map undo and discard leave the library alone. Deleting a prefab leaves placed copies intact.
 
 If a checked layer has an unknown ID, fix the definition or uncheck that layer before saving. **Place** is disabled when a saved symbol is missing or its current ID cannot fit the map format. Restore the symbol and its pack entry, then choose **File → Reload project**. If you intended to rename the symbol, capture a new prefab with the updated definition. Unreadable entries are skipped with a warning.
+
+## Generate a dungeon
+
+Use a [flat grass square](navigation.md#create-a-map-square) to try a layout before you commit to it. The generator connects rectangular rooms with corridors, checks that you can reach every floor tile from the entrance and blocks the remaining ground inside your selection.
+
+1. Choose **Area** and drag a **17×13** rectangle on plane 0. Leave a clear strip of ground around it inside the same square. Both corner tiles count.
+2. Choose **Generate Dungeon** in Area options or the **Edit** menu. The Area layer checkboxes only affect copies and moves. Dungeon generation always includes floors, walls and blocking.
+3. In revision 289, try seed **289**, **6** rooms, sizes **3** to **7**, corridor width **2**, floor `darkstone` and wall set `castlewall`. Expect **125 reachable tiles** and **85 walls**. If a material is unavailable, type part of a symbol and choose a compatible match.
+4. Read the preview with north up. Light blue rooms connect through darker blue corridors. Gold lines mark walls. The green entrance and orange exit show where the corridors reach opposite edges. Read their world coordinates below the preview.
+5. Use **Randomize** to try another seed or **Reset** to restore the defaults. **Cancel** or **Esc** returns to the selection without changing the map.
+6. Choose **Apply** to select the entrance. Use **Ctrl+Z** to undo the whole dungeon, or [review and save](saving.md) and [pack the square or try the route in Play](building-and-playing.md). Record the seed and settings separately if you want to recreate the layout.
+
+Red tiles mark conflicts. Clear overlays, blocked tiles, scenery, NPCs and ground items from the selection. Avoid bridges and [flatten the foundation](islands.md#reshape-the-ground), including its north and east corners. Leave both approaches clear. On upper planes, add a floor outside each opening first. The tool checks scenery anchored in the active square. Check for large objects reaching in from neighboring squares yourself.
+
+The minimum room size is 3 tiles. Corridors can be 1 tile wide up to the minimum room size. If rooms cannot fit with the perimeter and spacing, select a larger rectangle, lower the minimum size or request fewer rooms. The generator works on one plane at a time and leaves stairs, encounters and scripts to you.
