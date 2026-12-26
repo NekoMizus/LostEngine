@@ -2,6 +2,8 @@
 
 A tile can have a base floor (an **underlay**) and a covering (an **overlay**). A path over grass is a useful way to picture the two layers.
 
+To change heights across several tiles or turn water into walkable ground, use [Sculpt terrain](islands.md#reshape-the-ground).
+
 ## Extend an existing path
 
 1. Press **G** to see the tiles. Choose **Sample** or press **I**.

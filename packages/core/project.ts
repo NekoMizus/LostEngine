@@ -130,49 +130,79 @@ export class Workspace {
     return region
   }
   source(file: string) {
-    if (!this.files.includes(file)) throw Error('Unknown project source')
+    if (file !== 'maps/labels.txt' && !this.files.includes(file)) throw Error('Unknown project source')
     return readText(this.root, file)
   }
-  save({ file, before, after, allocate }: Patch) {
-    if (
-      typeof before !== 'string' ||
-      typeof after !== 'string' ||
-      after.length > 16 * 1024 * 1024 ||
-      after.includes('\0')
-    )
-      throw Error('Invalid source text')
-    if (this.files.includes(file)) {
-      if (allocate) {
-        const kind = file.split('.').at(-1)!
-        const { symbol, id } = allocate
-        if (
-          !['loc', 'obj', 'npc'].includes(kind) ||
-          !/^\w+$/.test(symbol) ||
-          !after.includes('[' + symbol + ']')
-        )
-          throw Error('Invalid definition')
-        const pack = 'pack/' + kind + '.pack'
-        const text = readText(this.root, pack)
-        const names = idMap(this.root, kind)
-        if (names.has(symbol) || Math.max(...names.values()) + 1 !== id || id > 32766)
-          throw Error('Symbol or ID unavailable. Reload the project and choose a new symbol.')
-        const nl = text.includes('\r\n') ? '\r\n' : '\n'
-        const updated = text + (text.endsWith('\n') ? '' : nl) + id + '=' + symbol + nl
-        saveFile(this.root, pack, text, updated)
-        try {
-          saveFile(this.root, file, before, after)
-        } catch (e) {
-          saveFile(this.root, pack, updated, text)
-          throw e
-        }
-        this.ids = mapIds(this.root)
-      } else saveFile(this.root, file, before, after)
-      this.index.prepare('UPDATE sources SET body=? WHERE file=?').run(after, file)
-    } else {
-      if (!this.maps.some((m) => file === 'maps/' + m + '.jm2')) throw Error('Unknown map')
-      mapCodec(this.revision).parse(after, mapIds(this.root))
-      saveFile(this.root, file, before, after)
+  // Stage related definitions, ID allocations and maps in memory before writing any file.
+  save(input: Patch | Patch[]) {
+    const patches = Array.isArray(input) ? input : [input]
+    const staged = new Map<string, Patch>()
+    const packs = new Map<string, Map<string, number>>()
+    const stage = (file: string, before: string, after: string) => {
+      const prev = staged.get(file)
+      if ((prev?.after ?? readText(this.root, file)) !== before)
+        throw Error(file + ' changed outside LostEngine. Reopen the project before saving.')
+      staged.set(file, { file, before: prev?.before ?? before, after })
     }
+    for (const { file, before, after, allocate } of patches) {
+      if (
+        typeof before !== 'string' ||
+        typeof after !== 'string' ||
+        after.length > 16 * 1024 * 1024 ||
+        after.includes('\0')
+      )
+        throw Error('Invalid source text')
+      if (this.files.includes(file)) {
+        if (allocate) {
+          const kind = file.split('.').at(-1)!
+          const { symbol, id } = allocate
+          if (
+            !['loc', 'obj', 'npc'].includes(kind) ||
+            !/^\w+$/.test(symbol) ||
+            !after.includes('[' + symbol + ']')
+          )
+            throw Error('Invalid definition')
+          const pack = 'pack/' + kind + '.pack'
+          const text = staged.get(pack)?.after ?? readText(this.root, pack)
+          const names = packs.get(kind) ?? idMap(this.root, kind)
+          if (names.has(symbol) || Math.max(...names.values()) + 1 !== id || id > 32766)
+            throw Error('Symbol or ID unavailable. Reload the project and choose a new symbol.')
+          names.set(symbol, id)
+          packs.set(kind, names)
+          const nl = text.includes('\r\n') ? '\r\n' : '\n'
+          stage(pack, text, text + (text.endsWith('\n') ? '' : nl) + id + '=' + symbol + nl)
+        }
+      } else if (file !== 'maps/labels.txt' && !this.maps.some((m) => file === 'maps/' + m + '.jm2'))
+        throw Error('Unknown map')
+      stage(file, before, after)
+    }
+    const ids = mapIds(this.root)
+    for (const [kind, names] of packs) ids[kind as keyof typeof ids] = new Set(names.values())
+    for (const { file, after } of staged.values()) {
+      if (file.endsWith('.jm2') && file.startsWith('maps/')) mapCodec(this.revision).parse(after, ids)
+    }
+    const written: Patch[] = []
+    try {
+      for (const p of staged.values()) {
+        saveFile(this.root, p.file, p.before, p.after)
+        written.push(p)
+      }
+    } catch (e) {
+      const failed: string[] = []
+      for (const p of written.reverse()) {
+        try {
+          saveFile(this.root, p.file, p.after, p.before)
+        } catch {
+          failed.push(p.file)
+        }
+      }
+      if (failed.length) throw Error('Save failed. Check these files before reloading: ' + failed.join(', '))
+      throw e
+    }
+    this.ids = ids
+    for (const { file, after } of staged.values())
+      if (this.files.includes(file))
+        this.index.prepare('UPDATE sources SET body=? WHERE file=?').run(after, file)
   }
   find(symbol: string) {
     if (!symbol || symbol.length > 128) return []

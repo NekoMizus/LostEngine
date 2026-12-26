@@ -110,7 +110,7 @@ export class Viewport {
     this.scene.add(this.ground, this.objects, this.markers, this.highlight, this.cursor)
     this.camera.position.set(23, 34, 38)
     this.controls = new OrbitControls(this.camera, canvas)
-    this.controls.minZoom = 0.48
+    this.controls.minZoom = 0.3
     this.controls.maxZoom = 9
     this.controls.maxPolarAngle = Math.PI * 0.46
     this.controls.screenSpacePanning = false
@@ -158,13 +158,17 @@ export class Viewport {
       this.camera.zoom = 1
       this.camera.updateProjectionMatrix()
     }
+    if (overhead && reset) {
+      this.camera.zoom = Math.min(this.camera.top, this.camera.right) / 34
+      this.camera.updateProjectionMatrix()
+    }
     if (overhead) shift.set(0, 58, 0.01)
     this.camera.position.copy(this.controls.target).add(shift)
     this.controls.update()
     this.draw()
   }
   zoom(factor: number) {
-    this.camera.zoom = T.MathUtils.clamp(this.camera.zoom * factor, 0.48, 9)
+    this.camera.zoom = T.MathUtils.clamp(this.camera.zoom * factor, this.controls.minZoom, 9)
     this.camera.updateProjectionMatrix()
     this.draw()
   }

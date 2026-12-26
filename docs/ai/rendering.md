@@ -15,7 +15,7 @@ hover(points: Point[], placements: Placement[] = [], invalid = false, spawn?: De
 dispose(): void
 ```
 
-- World tile center → `(x+0.5, land.center(p), -z-0.5)`. Bearing in radians. Pan end >10 tiles from bounds center → `onCenter`. Render radius 40.
+- World tile center → `(x+0.5, land.center(p), -z-0.5)`. Bearing in radians. Pan end >10 tiles from bounds center → `onCenter`. Render radius 40. Calling `focus(p, true, true)` fits the active square overhead for island review.
 - `update` rebuilds visible groups on region/layer/center/level change. Upper levels on → through plane 3, else through selected level. Spawn markers filter to selected level. `select` refreshes highlights.
 - `pick` checks scenery instances first unless onlyTile. `Pick {map, loc, matrix, geo}` uses local placement. Terrain hit → world Point on selected level. Ground hidden/miss → null if no object hit.
 - Layer tools use `pickPlane` with client coordinates. `Landscape.editSurface(bounds,level)` builds an invisible height mesh on the selected plane including empty floors. General Select and Sample use `pick`.

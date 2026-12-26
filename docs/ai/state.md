@@ -4,7 +4,7 @@
 
 ```ts
 type Selection = Point & { line?: number; extras?: number[] }
-type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision'
+type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
 type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
 activeLayer(s = get()): EditableLayer | undefined
 activateLayer(layer: EditableLayer, asset?: Definition, sample?: Placement): void
@@ -20,8 +20,9 @@ discard(): void
 ```
 
 - `selection` world X/Z. `local(p)` masks X/Z with 63. `world(placement,map)` adds square origin. `selection.line` = 1-based scenery row. `selected(state)` returns placement unless asset `state.selected` active.
-- `edit` → [modify](maps.md) → readMap → replace active square. One batch = one undo frame (text + selection). 100-frame edit history. New edit clears redo. Undo restores in memory.
-- `dirty()` compares `saved` to active source. `ready()` opens review and blocks square changes, source opening, builds, play, project reload. Retry action after resolution.
+- `edit` → [modify](maps.md) → readMap → replace active square. One batch = one undo frame (text + selection + related patches). 100-frame edit history. New edit clears redo. Undo restores in memory.
+- `dirty()` checks related patches and compares `saved` to active source. `ready()` opens review and blocks square changes, source opening, builds, play, project reload. Retry action after resolution.
+- [Island generation](islands.md) stages linked changes with the map and reloads after save.
 - Map save advances `saved`. Discard restores baseline, clears stacks. Square switch clears stacks. Project open/reload also clears clipboard and brush. `task(label, fn)` skips while busy, reports errors, clears busy.
 
 ## Selection and paint

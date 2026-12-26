@@ -12,6 +12,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 
 - [Choose a layer, right-click targets and edit collision](layers.md)
 - [Move, rotate and copy scenery](map-editing.md)
+- [Build Codexia, sculpt terrain and take the ferry](islands.md)
 - [Paint floors and use brushes](terrain-and-brushes.md)
 - [Place a tree, character or item](objects-and-spawns.md)
 - [Review, save or discard changes](saving.md)
@@ -40,6 +41,7 @@ interface
 navigation
 layers
 map-editing
+islands
 terrain-and-brushes
 objects-and-spawns
 saving

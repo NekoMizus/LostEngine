@@ -8,7 +8,7 @@ project(): Project
 region(name: string): Region
 source(file: string): string
 find(symbol: string): Match[]
-save(patch: Patch): void
+save(patch: Patch | Patch[]): void
 build(name: string, output: string): BuildResult
 
 type Region = Record<string, Square>
@@ -27,8 +27,10 @@ type Patch = { file: string; before: string; after: string; allocate?: { symbol:
 ## Writes
 
 1. Read `before` via `source(file)` or `region(name)[name].source`. Preserve exact text.
-2. `file` ∈ `project.files` or `maps/<known square>.jm2`. Map save parses `after` with current pack IDs. [Allocation](definitions.md) for scripts only.
+2. `file` ∈ `project.files`, `maps/labels.txt` or `maps/<known square>.jm2`. Map save parses `after` with current pack IDs. [Allocation](definitions.md) for scripts only.
 3. `packages/core/files.ts` rejects paths outside root, links, non-files, invalid UTF-8, NUL, reads >16 MiB. `save` caps `after.length` at 16×1024² code units and rejects NUL.
 4. `saveFile(root,file,before,after)` checks current text before temp write and before rename. Conflict → reject, reload/reapply. Script save updates SQLite. UI reloads project after script save.
+
+A batch checks all files and parses maps with the proposed IDs before writing. For repeated files, each `before` must match the previous `after`. On failure, earlier writes are rolled back in reverse order with conflict checks. Inspect any files listed in a rollback error. [Island example](islands.md).
 
 Direct `Workspace.build` handles one square or empty string only. Worker intercepts `full` and `clean`.

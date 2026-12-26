@@ -1,0 +1,234 @@
+import { get, set, edit, useStudio } from '../packages/core/store.ts'
+import { expect, it } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {
+  checkOcean,
+  defaults,
+  generateIsland,
+  islandTerrain,
+  point,
+  type Island,
+} from '../packages/core/island.ts'
+import { stationary } from '../packages/core/island-content.ts'
+import { sculpt } from '../packages/core/sculpt.ts'
+import { Workspace } from '../packages/core/project.ts'
+import { readMap, modify, key, emptyTile } from '../packages/formats/map.ts'
+import { packMap } from '../packages/packer/maps.ts'
+
+const catalog = {
+  flo: ['water', 'grassland', 'sand', 'woodenfloor'].map((symbol, id) => ({
+    symbol,
+    id,
+    name: '',
+    file: '',
+    kind: 'flo',
+    line: 0,
+    fields: {},
+  })),
+}
+const ocean = readMap(
+  '==== MAP ====\n' +
+    Array.from({ length: 4096 }, (_, k) => '0 ' + (k >> 6) + ' ' + (k & 63) + ': h1 o1 f1 u2\n').join('') +
+    '==== LOC ====\n',
+)
+
+function components({ cells }: Island, water: boolean) {
+  const left = new Set(cells.filter((t) => (t.surface === 'water') === water).map(key))
+  const sizes: number[] = []
+  for (const root of left) {
+    const queue = [root]
+    left.delete(root)
+    for (const k of queue) {
+      for (const step of [-64, 64, -1, 1]) {
+        const next = k + step
+        if (Math.abs((next & 63) - (k & 63)) <= 1 && left.delete(next)) queue.push(next)
+      }
+    }
+    sizes.push(queue.length)
+  }
+  return sizes.sort((a, b) => b - a)
+}
+
+it('keeps the robot face, inner banks, dock and building pad connected across presets', () => {
+  const initial = generateIsland(defaults)
+  expect(generateIsland(defaults)).toEqual(initial)
+  expect(generateIsland({ ...defaults, seed: 4 })).not.toEqual(initial)
+  for (const width of [42, 44, 48])
+    for (const beach of [1, 3, 4]) {
+      const island = generateIsland({ ...defaults, width, beach, hills: 48, seed: width * beach })
+      const { cells, spots } = island
+      const at = (x: number, z: number) => cells[key(point(x, z))]
+      expect(components(island, false)).toHaveLength(1)
+      expect(components(island, true).slice(1)).toEqual([120, 64, 64])
+      expect(cells.every((t) => t.surface === at(63 - t.x, t.z).surface)).toBe(true)
+      expect(cells.every((t) => t.surface === 'water' || Math.min(t.x, t.z, 63 - t.x, 63 - t.z) >= 4)).toBe(
+        true,
+      )
+      expect(
+        cells
+          .filter((t) => Math.abs(t.x - 32) <= 6 && Math.abs(t.z - 32) <= 6)
+          .every((t) => t.h === 6 && t.surface === 'grass'),
+      ).toBe(true)
+      expect(
+        cells
+          .filter((t) => t.surface === 'water' && t.x < 63 && t.z < 63)
+          .every(({ x, z }) =>
+            [at(x, z), at(x + 1, z), at(x, z + 1), at(x + 1, z + 1)].every((t) => t.h === 1),
+          ),
+      ).toBe(true)
+      expect(at(31, 7).surface).toBe('dock')
+      expect(at(32, 6).surface).toBe('dock')
+      expect(at(34, 5).surface).toBe('water')
+      expect(new Set(spots.map(key)).size).toBe(6)
+      for (const { x, z } of spots) {
+        expect(at(x, z).surface).toBe('water')
+        expect(at(x, z + (z === 20 ? 1 : -1)).surface).toBe('grass')
+      }
+      for (const pair of [spots.slice(0, 2), spots.slice(2, 4), spots.slice(4)])
+        expect(pair.map((p) => p.fish).sort()).toEqual(['freshfish', 'saltfish'])
+    }
+})
+
+it('keeps organic land connected and leaves the boat in water', () => {
+  for (const seed of [0, 8, 289, 55341, 999999]) {
+    const island = generateIsland({ ...defaults, shape: 'Organic', seed })
+    expect(components(island, false)).toHaveLength(1)
+    expect(components(island, true)).toHaveLength(1)
+    expect(island.spots).toEqual([])
+    expect(
+      island.cells
+        .filter((t) => t.x >= 34 && t.x <= 36 && t.z >= 5 && t.z <= 7)
+        .every((t) => t.surface === 'water'),
+    ).toBe(true)
+  }
+})
+
+it('uses catalog floor IDs and encodes the water, shore and clear movement flags', () => {
+  const island = generateIsland(defaults)
+  const result = readMap(modify(ocean.source, islandTerrain(ocean, catalog, island)))
+  expect(result.land.get(key(point(32, 32)))).toEqual({ ...emptyTile, u: 2, h: 6 })
+  expect(result.land.get(key(point(31, 7)))).toEqual({ ...emptyTile, u: 2, h: 1, o: 4 })
+  expect(result.land.get(key(point(28, 10)))).toMatchObject({ u: 3, flags: 0 })
+  for (const spot of island.spots)
+    expect(result.land.get(key(spot))).toEqual({ ...emptyTile, u: 2, o: 1, h: 1, flags: 1 })
+  expect([...packMap(result).m.slice(0, 6)]).toEqual([2, 1, 50, 83, 1, 1])
+  for (const bad of [
+    result,
+    { ...ocean, npcs: new Map([[4, [3]]]) },
+    { ...ocean, objects: new Map([[4, []]]) },
+  ])
+    expect(() => checkOcean(bad, 1)).toThrow(/empty/)
+})
+
+it('sculpts shared corners once and preserves unrelated flags, water and other planes', () => {
+  const p = point(32, 32),
+    next = point(32, 33)
+  let square = readMap(modify(ocean.source, islandTerrain(ocean, catalog, generateIsland(defaults))))
+  const changes = sculpt(square, 'm48_46', catalog, [p, next], p, 'Raise', 4)
+  expect(changes).toHaveLength(6)
+  square = readMap(modify(square.source, changes))
+  expect(square.land.get(key(next))?.h).toBe(10)
+  const apply = (mode: Parameters<typeof sculpt>[5], at = p, start = at) => {
+    square = readMap(modify(square.source, sculpt(square, 'm48_46', catalog, [at], start, mode, 4)))
+    return square.land.get(key(at))!
+  }
+  expect(apply('Smooth').h).toBeLessThan(10)
+  expect(apply('Flatten', p, point(30, 30)).h).toBe(6)
+  expect(apply('Lower').h).toBe(2)
+  expect(apply('Lower').h).toBe(1)
+  square.land.get(key(p))!.flags = 6
+  expect(apply('Water')).toMatchObject({ h: 1, o: 1, flags: 7 })
+  expect(apply('Raise').h).toBe(1)
+  expect(apply('Land')).toMatchObject({ u: 2, o: 0, flags: 6 })
+  expect(apply('Sand')).toMatchObject({ u: 3, o: 0, flags: 6 })
+  expect(() => apply('Raise', { ...p, level: 1 })).toThrow(/plane 0/)
+  expect(() => apply('Water', point(63, 30))).toThrow(/corners/)
+  square.land.get(key(p))!.flags = 32
+  expect(() => apply('Water')).toThrow(/32/)
+})
+
+it('copies only stationary fishing behaviour and keeps the whirlpool parameter', () => {
+  const npc = stationary(
+    '[0_50_50_freshfish]\ncategory=freshfish\ntimer=1\nparam=whirlpool,macro\nparam=fishing_movement_enum,river\nop1=Lure\nop3=Bait',
+    1,
+    'freshfish',
+  )
+  expect(npc).toContain('param=whirlpool,macro')
+  expect(npc).toContain('category=freshfish')
+  expect(npc).toContain('moverestrict=nomove')
+  expect(npc).not.toMatch(/timer=|fishing_movement_enum/)
+})
+
+it('preflights linked saves, including stale files, chained ID allocations and both maps', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'island-save-'))
+  try {
+    for (const dir of ['scripts', 'maps', 'pack']) fs.mkdirSync(path.join(root, dir))
+    const map = '==== MAP ====\n==== LOC ====\n'
+    const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8')
+    for (const kind of ['npc', 'loc', 'obj'])
+      fs.writeFileSync(path.join(root, 'pack/' + kind + '.pack'), '0=old\r\n')
+    for (const name of ['m1_1', 'm2_2']) fs.writeFileSync(path.join(root, 'maps/' + name + '.jm2'), map)
+    const file = 'scripts/test.npc'
+    fs.writeFileSync(path.join(root, file), '[old]')
+    fs.writeFileSync(path.join(root, 'maps/labels.txt'), '')
+    const ws = new Workspace(root, 289)
+    try {
+      const patches = [
+        { file: 'maps/labels.txt', before: '', after: '=Codexia,96,96,1\n' },
+        { file, before: '[old]', after: '[old]\n[a]', allocate: { id: 1, symbol: 'a' } },
+        { file, before: '[old]\n[a]', after: '[old]\n[a]\n[b]', allocate: { id: 2, symbol: 'b' } },
+        { file: 'maps/m1_1.jm2', before: map, after: map + '==== NPC ====\n0 1 1: 1' },
+      ]
+      const second = { file: 'maps/m2_2.jm2', before: map, after: map + '==== NPC ====\n0 1 1: 2' }
+      expect(() => ws.save([...patches, { ...second, before: 'stale' }])).toThrow(/changed outside/)
+      expect(() => ws.save([...patches, { ...second, after: second.after + '9' }])).toThrow(/Unknown NPC/)
+      expect(read(file)).toEqual('[old]')
+      expect(read('pack/npc.pack')).toEqual('0=old\r\n')
+      expect(read('maps/labels.txt')).toEqual('')
+      expect(read('maps/m1_1.jm2')).toEqual(map)
+      ws.save([...patches, second])
+      expect(read('pack/npc.pack')).toBe('0=old\r\n1=a\r\n2=b\r\n')
+      expect(ws.region('m2_2').m2_2.npcs.get(65)).toEqual([2])
+    } finally {
+      ws.index.close()
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('rejects a whole stroke if it fills a pool spawn or takes the last dry bank', () => {
+  const map = 'm48_46'
+  const at = point(18, 38)
+  const source = modify(ocean.source, islandTerrain(ocean, catalog, generateIsland(defaults)))
+  const square = readMap(modify(source, { kind: 'spawn', type: 'NPC', at, id: 19, count: 1 }))
+  set({
+    ...useStudio.getInitialState(),
+    map,
+    project: {
+      root: '',
+      revision: 289,
+      catalog,
+      maps: [map],
+      labels: [],
+      files: [],
+      models: {},
+      textures: {},
+      animations: {},
+      animationIds: new Map(),
+      diagnostics: [],
+      nextIds: {},
+    },
+    region: { [map]: square },
+    related: [{ file: 'spots.npc', before: '', after: '', allocate: { symbol: 'island_saltfish', id: 19 } }],
+  })
+  edit(sculpt(square, map, catalog, [point(12, 38), at], at, 'Land', 3))
+  expect(get().error).toContain('strand')
+  const bank = point(18, 37)
+  edit(sculpt(square, map, catalog, [bank], bank, 'Water', 3))
+  expect(get().error).toContain('walkable bank')
+  expect(get().undoStack).toHaveLength(0)
+  expect(get().region[map]).toBe(square)
+})

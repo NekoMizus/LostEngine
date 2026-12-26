@@ -1,3 +1,4 @@
+import { modes, type SculptMode } from '../core/sculpt.ts'
 import { arrange, stroke } from '../core/tools.ts'
 import { group, togglePlacement } from '../core/store.ts'
 import { useContext, useEffect, useRef, useState } from 'react'
@@ -6,6 +7,8 @@ import { AssetContext, IconButton } from '../ui/widgets.tsx'
 import { ContextMenu, menuAt } from './context.tsx'
 import {
   activeLayer,
+  sculptStroke,
+  startSculpt,
   choose,
   paintCollision,
   get,
@@ -26,6 +29,8 @@ import { emptyTile, key, origin, type Placement, squareName, type Point } from '
 import { shapes } from '../formats/definitions.ts'
 
 export function nearest(p: Point) {
+  const draftLabel = get().related.find((p) => p.file === 'maps/labels.txt')
+  if (draftLabel) return draftLabel.after.slice(draftLabel.before.length).trim().slice(1).split(',')[0]
   const labels = get().project?.labels ?? []
   let dist = Infinity,
     name = squareName(p.x, p.z)
@@ -59,6 +64,8 @@ function locations(view: Viewport, at: Point) {
 
 function brushTint() {
   const s = get()
+  if (s.tool === 'Sculpt')
+    return s.sculptMode === 'Water' ? 0x78ceff : s.sculptMode === 'Land' ? 0x92ed98 : undefined
   if (s.tool === 'Collision') return s.collisionMode === 'Block' ? 0xff5058 : 0x4cffd3
 }
 function preview(view: Viewport, p: Point | null) {
@@ -73,7 +80,12 @@ function preview(view: Viewport, p: Point | null) {
     view.hover([p], [], invalid, s.brush)
     return
   }
-  if (s.tool === 'Collision' || s.tool === 'Paint' || (s.tool === 'Place' && s.brush?.kind === 'loc')) {
+  if (
+    s.tool === 'Sculpt' ||
+    s.tool === 'Collision' ||
+    s.tool === 'Paint' ||
+    (s.tool === 'Place' && s.brush?.kind === 'loc')
+  ) {
     const points = new Map<number, Point>()
     stroke(points, at, at, s.size)
     const cells = Array.from(points.values())
@@ -108,9 +120,10 @@ function worldLoc(l: Placement, p: Point) {
   return { ...l, x: l.x + p.x - local(p).x, z: l.z + p.z - local(p).z }
 }
 
-function commitBrush(view: Viewport, cells: Point[]) {
+function commitBrush(view: Viewport, cells: Point[], start = cells[0]) {
   const s = get()
   if (!cells.length) return
+  if (s.tool === 'Sculpt') return sculptStroke(cells, start)
   if (s.tool === 'Collision') {
     paintCollision(
       cells.map((p) => worldLocPoint(p, s.map)),
@@ -221,6 +234,8 @@ export function World() {
     panel,
     busy,
     collisionMode,
+    sculptMode,
+    strength,
   } = useStudio()
   const needsBrush = !brush && (tool === 'Place' || tool === 'Paint')
   const [menu, showMenu] = useState<ReturnType<typeof menuAt>>(null)
@@ -230,10 +245,11 @@ export function World() {
     cursor = useRef<HTMLDivElement>(null)
   const [center, setCenter] = useState<Point>(focus)
   const painting =
+    tool === 'Sculpt' ||
     tool === 'Collision' ||
     (tool === 'Paint' && brush?.kind === 'flo') ||
     (tool === 'Place' && brush?.kind === 'loc')
-  const drag = useRef<{ points: Map<number, Point>; last: Point; id: number } | null>(null)
+  const drag = useRef<{ points: Map<number, Point>; last: Point; start: Point; id: number } | null>(null)
   const hover = useRef<Point | null>(null)
   function extend(x: number, y: number) {
     const d = drag.current,
@@ -279,7 +295,7 @@ export function World() {
     view.current!.select(selection)
   }, [selection])
   useEffect(() => {
-    view.current!.focus(focus, focus.reset)
+    view.current!.focus(focus, focus.reset, focus.overhead)
   }, [focus])
   useEffect(() => {
     drag.current = null
@@ -287,7 +303,22 @@ export function World() {
     showMenu(null)
     if (hover.current?.level !== selection.level) hover.current = null
     if (view.current) preview(view.current, hover.current)
-  }, [angle, tool, size, brush, map, selection, region, panel, busy, layers, collisionMode, focus])
+  }, [
+    angle,
+    tool,
+    size,
+    brush,
+    map,
+    selection,
+    region,
+    panel,
+    busy,
+    layers,
+    collisionMode,
+    sculptMode,
+    strength,
+    focus,
+  ])
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (
@@ -342,7 +373,7 @@ export function World() {
             return
           }
           e.currentTarget.setPointerCapture(e.pointerId)
-          drag.current = { points: new Map(), last: local(hit), id: e.pointerId }
+          drag.current = { points: new Map(), last: local(hit), start: local(hit), id: e.pointerId }
           extend(e.clientX, e.clientY)
         }}
         onLostPointerCapture={() => {
@@ -367,11 +398,12 @@ export function World() {
           down.current = null
           if (drag.current?.id === e.pointerId && e.button === 0) {
             extend(e.clientX, e.clientY)
+            const start = drag.current.start
             const cells = Array.from(drag.current.points.values())
             drag.current = null
             hover.current = null
             view.current!.hover([])
-            commitBrush(view.current!, cells)
+            commitBrush(view.current!, cells, start)
             return
           }
           if (
@@ -438,6 +470,33 @@ export function World() {
         tool === 'Sample' ||
         !!selection.extras?.length) && (
         <div className="toolOptions glass">
+          {tool === 'Paint' && <button onClick={startSculpt}>Sculpt</button>}
+          {tool === 'Sculpt' && (
+            <>
+              <select
+                aria-label="Sculpt mode"
+                value={sculptMode}
+                onChange={(e) => set({ sculptMode: e.target.value as SculptMode })}
+              >
+                {modes.map((mode) => (
+                  <option key={mode}>{mode}</option>
+                ))}
+              </select>
+              {['Raise', 'Lower', 'Smooth'].includes(sculptMode) && (
+                <label>
+                  Strength
+                  <input
+                    type="range"
+                    min="1"
+                    max="16"
+                    value={strength}
+                    onChange={(e) => set({ strength: +e.target.value })}
+                  />
+                  {strength}
+                </label>
+              )}
+            </>
+          )}
           {tool === 'Collision' &&
             (['Block', 'Clear'] as const).map((mode) => (
               <button
@@ -451,8 +510,8 @@ export function World() {
             ))}
           {painting && (
             <>
-              {tool !== 'Collision' && 'Brush'}
-              {[1, 3, 5].map((n) => (
+              {tool !== 'Collision' && tool !== 'Sculpt' && 'Brush'}
+              {(tool === 'Sculpt' ? [1, 3, 5, 9] : [1, 3, 5]).map((n) => (
                 <button
                   key={n}
                   aria-pressed={size === n}

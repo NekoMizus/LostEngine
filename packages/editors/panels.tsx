@@ -32,6 +32,7 @@ import {
 import { AssetContext, IconButton, SearchBar, Preview, Section, Numeric } from '../ui/widgets.tsx'
 import {
   useStudio,
+  pendingName,
   activateLayer,
   activeLayer,
   choose,
@@ -602,7 +603,9 @@ export function Inspector() {
                   onClick={() => edit({ kind: 'spawn', type, at, ...entry, remove: true }, p)}
                 >
                   <Package />
-                  {label(project!.catalog[type.toLowerCase()].find((d) => d.id === entry.id))} ×{entry.count}
+                  {(type === 'NPC' && pendingName(entry.id)) ||
+                    label(project!.catalog[type.toLowerCase()].find((d) => d.id === entry.id))}{' '}
+                  ×{entry.count}
                   <Trash2 className="right" />
                 </button>
               )),

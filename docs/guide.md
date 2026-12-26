@@ -10,6 +10,8 @@
 
 [Make a first edit](humans/getting-started.md), [find a tile](humans/navigation.md) or [edit a definition](humans/definitions.md). **Save file** writes directly to the open project. [Review changes and recover from conflicts](humans/saving.md) before switching projects.
 
+[Generate Codexia](humans/islands.md), sculpt beaches and hills, or take the island ferry from Port Sarim.
+
 ### Edit groups and paint with brushes
 
 [Choose a layer, right-click a target or paint collision](humans/layers.md).

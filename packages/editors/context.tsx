@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import {
   activeLayer,
+  pendingName,
   choose,
   edit,
   get,
@@ -130,7 +131,9 @@ function contextTargets(hit: ContextHit, assets: Catalog) {
       else actions.push(['Select tile', () => void go(p, false)])
       targets.push({
         layer,
-        name: label(d) + (type === 'OBJ' ? ' ×' + entry.count : ''),
+        name:
+          ((type === 'NPC' && pendingName(entry.id)) || label(d)) +
+          (type === 'OBJ' ? ' ×' + entry.count : ''),
         detail: layer + ' · ID ' + entry.id,
         actions,
       })

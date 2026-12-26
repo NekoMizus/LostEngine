@@ -18,6 +18,8 @@ Map edits stay in the editor until you choose **Save file**. That button writes 
 
 If the review appeared while switching squares, opening a source file or building, choose what to do with the draft and then repeat your original action.
 
+For a [generated island](islands.md), **Save all changes** includes the map label and any NPC, script and Port Sarim changes in the review. Saving this batch reloads the project. Undo the draft before saving if you want to remove the island.
+
 ## Undo a mistake
 
 Use **Ctrl+Z** for a map edit and **Ctrl+Shift+Z** to redo it. If the edit has already been saved and is still in the undo history, undo it and **save again** to update the file. Changing squares or reloading the project clears the history. Use your backup to restore earlier files.

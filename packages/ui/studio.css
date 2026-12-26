@@ -1220,3 +1220,109 @@ kbd {
 .mapMenu .destructive {
   color: #ff958a;
 }
+
+.modal.island {
+  width: min(790px, 94vw);
+  max-height: 94vh;
+}
+.islandBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(300px, 1fr);
+  gap: 22px;
+  overflow: auto;
+}
+.islandPreview canvas {
+  width: 100%;
+  border: 1px solid #497386;
+  border-radius: 6px;
+}
+.islandPreview div {
+  display: flex;
+  font-size: 11px;
+  margin-top: 5px;
+  color: var(--muted);
+}
+.islandControls {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.islandControls .seedRow,
+.islandControls label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 28px;
+}
+.islandControls span {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  width: 22px;
+}
+.islandControls input,
+.islandControls select {
+  margin-left: auto;
+  width: 64%;
+  accent-color: var(--accent);
+}
+.islandControls input[type='range'] {
+  width: 54%;
+  padding: 0;
+}
+.islandControls input[type='number'] {
+  width: 31%;
+}
+.islandControls input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+}
+.islandControls svg,
+.islandWarning {
+  color: var(--accent);
+}
+.islandControls button {
+  background: var(--hover);
+}
+.islandControls small {
+  line-height: 1.55;
+}
+.island p {
+  margin: 14px 0 0;
+}
+.island footer {
+  border-top: 1px solid var(--border);
+  margin-top: 14px;
+}
+.viewport canvas.Sculpt {
+  cursor: crosshair;
+}
+.toolOptions select {
+  padding: 3px;
+}
+.toolOptions label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.toolOptions input[type='range'] {
+  width: 70px;
+  padding: 0;
+  accent-color: var(--accent);
+}
+@media (max-width: 720px) {
+  .islandBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.diff > div + div {
+  margin-top: 18px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.diff > div > code {
+  display: block;
+  color: var(--text);
+  font-weight: 600;
+  margin-bottom: 8px;
+}

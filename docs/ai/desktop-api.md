@@ -7,7 +7,7 @@ interface ContentProvider {
   open(mode: 'default' | 'choose' | 'reload' | number): Promise<Project | null>
   region(name: string): Promise<Region>
   source(file: string): Promise<string>
-  save(patch: Patch): Promise<void>
+  save(patch: Patch | Patch[]): Promise<void>
   find(symbol: string): Promise<Match[]>
   build(name: string): Promise<BuildResult>
 }

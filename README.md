@@ -22,6 +22,8 @@ On first launch the editor looks for `.ai/LostCity/Content`. Choose **File → O
 
 Right-click the map for actions on the selected plane. In **World → Layers**, click a name to [choose a tool or paint collision](docs/humans/layers.md) and use the eye to toggle visibility.
 
+[Build Codexia](docs/humans/islands.md) to try island generation, terrain sculpting, fishing pools and the Port Sarim ferry.
+
 ## Documentation
 
 - [For humans](docs/humans/index.md) — Follow the illustrated first edit, explore the controls and troubleshoot a project.

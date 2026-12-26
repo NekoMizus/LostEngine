@@ -1,3 +1,6 @@
+import { prepareIsland, symbols } from './island-content.ts'
+import type { Island } from './island.ts'
+import { sculpt, type SculptMode } from './sculpt.ts'
 import { arrange } from './tools.ts'
 import { create } from 'zustand'
 import type { Project, Region, Patch } from './api.ts'
@@ -10,13 +13,15 @@ import {
   type Point,
   type Placement,
   type MapChange,
+  type Square,
   key,
 } from '../formats/map.ts'
 import type { Definition } from '../formats/definitions.ts'
 import type { BuildResult } from '../packer/build.ts'
 export type Selection = Point & { line?: number; extras?: number[] }
-export type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision'
-export type Panel = 'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | null
+export type Tool =
+  'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
+export type Panel = 'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | 'island' | null
 export const layers = [
   'Terrain',
   'Scenery',
@@ -30,16 +35,19 @@ export type Layer = (typeof layers)[number]
 export type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
 const layerKinds = { Terrain: 'flo', Scenery: 'loc', 'NPC spawns': 'npc', 'Ground items': 'obj' }
 type PlaceLayer = Exclude<EditableLayer, 'Collision' | 'Terrain'>
-type Frame = { text: string; selection: Selection }
+type Frame = { text: string; selection: Selection; related: Patch[] }
 type State = {
   project?: Project
   region: Region
   map: string
   selection: Selection
-  focus: Point & { reset?: boolean }
+  focus: Point & { reset?: boolean; overhead?: boolean }
   layers: Set<Layer>
   tool: Tool
   placeLayer: PlaceLayer
+  related: Patch[]
+  sculptMode: SculptMode
+  strength: number
   collisionMode: 'Block' | 'Clear'
   assetCategory: string
   browserTab: 'Assets' | 'References'
@@ -64,6 +72,9 @@ const initial = { x: 3225, z: 3232, level: 0 }
 export const useStudio = create<State>(() => ({
   map: '',
   angle: 0,
+  related: [],
+  sculptMode: 'Land',
+  strength: 4,
   size: 1,
   clipboard: [],
   region: {},
@@ -86,7 +97,7 @@ export const useStudio = create<State>(() => ({
 export const get = useStudio.getState,
   set = useStudio.setState
 export function dirty(s = get()) {
-  return !!s.map && s.saved !== s.region[s.map]?.source
+  return !!s.map && (!!s.related.length || s.saved !== s.region[s.map]?.source)
 }
 export function selected(s: State) {
   if (s.selected) return
@@ -100,7 +111,7 @@ export function local(p: Point) {
   return { x: p.x & 63, z: p.z & 63, level: p.level }
 }
 export function activeLayer(s = get()): EditableLayer | undefined {
-  if (s.tool === 'Paint') return 'Terrain'
+  if (s.tool === 'Paint' || s.tool === 'Sculpt') return 'Terrain'
   if (s.tool === 'Place') return s.placeLayer
   if (s.tool === 'Collision') return 'Collision'
   if (s.tool === 'Move' || s.tool === 'Rotate' || s.tool === 'Paste') return 'Scenery'
@@ -137,7 +148,7 @@ export function activateLayer(layer: EditableLayer, asset?: Definition, sample?:
     selected: compatible,
     sampledShape: sample?.shape,
     angle: sample?.angle ?? 0,
-    size: activeLayer(s) === layer ? s.size : 1,
+    size: activeLayer(s) === layer && s.tool !== 'Sculpt' ? s.size : 1,
   })
 }
 export function choose(d: Definition, sample?: Placement) {
@@ -199,6 +210,7 @@ export async function open(mode: 'default' | 'choose' | 'reload' | number) {
       selected: undefined,
       panel: null,
       result: undefined,
+      related: [],
       saved: '',
       undoStack: [],
       redoStack: [],
@@ -284,13 +296,14 @@ export function pasteTool() {
     })
 }
 function snapshot(s: State): Frame {
-  return { text: s.region[s.map].source, selection: s.selection }
+  return { text: s.region[s.map].source, selection: s.selection, related: s.related }
 }
 function restore(frame: Frame, undoStack: Frame[], redoStack: Frame[]) {
   const s = get()
   set({
     region: { ...s.region, [s.map]: readMap(frame.text) },
     selection: frame.selection,
+    related: frame.related,
     undoStack,
     redoStack,
     selected: undefined,
@@ -307,6 +320,98 @@ export function undo(redo = false) {
     other = [...(redo ? s.undoStack : s.redoStack), snapshot(s)]
   restore(prev, redo ? other : rest, redo ? rest : other)
 }
+function pushEdit(s: State, square: Square, selection: Selection, prev: Frame, related: Patch[]) {
+  set({
+    region: { ...s.region, [s.map]: square },
+    selection,
+    related,
+    undoStack: [...s.undoStack.slice(-99), prev],
+    redoStack: [],
+    selected: undefined,
+    error: '',
+  })
+}
+export function pendingName(id: number) {
+  const symbol = get().related.find((p) => p.allocate?.id === id)?.allocate?.symbol
+  if (symbol) return symbol === symbols.ferry ? 'Island Ferryman' : 'Fishing spot'
+}
+function guardFishing(s: State, square: Square, changes: MapChange[]) {
+  if (!s.project || !square.npcs.size || changes[0]?.kind !== 'tile') return
+  const water = s.project.catalog.flo?.find((d) => d.symbol === 'water')
+  if (!water) return
+  const before = s.region[s.map]
+  const fishIds = new Set(s.project.catalog.npc?.filter((d) => d.name === 'Fishing spot').map((d) => d.id))
+  for (const [k, spawns] of square.npcs) {
+    if (!spawns.some((id) => fishIds.has(id) || pendingName(id) === 'Fishing spot')) continue
+    if (before.land.get(k)?.o !== water.id + 1) continue
+    if (square.land.get(k)?.o !== water.id + 1)
+      throw Error('This would strand a fishing spot. Remove the spawn before changing its water tile.')
+    // A bank in a neighboring square is outside this edit. Check only fully local banks.
+    const x = (k >> 6) & 63,
+      z = k & 63
+    if (!x || !z || x === 63 || z === 63) continue
+    const accessible = (sq: Square) =>
+      [-1, 1, -64, 64].some((delta) => {
+        const t = sq.land.get(k + delta)
+        return t && t.o !== water.id + 1 && !(t.flags & 1)
+      })
+    if (accessible(before) && !accessible(square))
+      throw Error('Keep a walkable bank beside each fishing spot.')
+  }
+}
+export function startSculpt() {
+  const s = get()
+  if (s.selection.level !== 0) return report('Switch to plane 0 to sculpt the ground.')
+  const { x, z, level } = s.selection
+  set({
+    tool: 'Sculpt',
+    selected: undefined,
+    selection: { x, z, level },
+    layers: showLayer('Terrain'),
+    size: 3,
+    sculptMode: 'Land',
+  })
+}
+export function sculptStroke(cells: Point[], start: Point) {
+  const s = get()
+  try {
+    const center = origin(s.map)
+    edit(sculpt(s.region[s.map], s.map, s.project!.catalog, cells, start, s.sculptMode, s.strength), {
+      x: center.x + start.x,
+      z: center.z + start.z,
+      level: 0,
+    })
+  } catch (e) {
+    report(e)
+  }
+}
+export async function applyIsland(island: Island, name: string) {
+  const s = get()
+  if (!ready()) return
+  await task('Preparing ' + name, async () => {
+    const { text, related } = await prepareIsland(
+      window.studio,
+      s.project!,
+      s.map,
+      s.region[s.map],
+      island,
+      name,
+    )
+    const center = origin(s.map)
+    const selection = { x: center.x + 32, z: center.z + 32, level: 0 }
+    const layers = showLayer('Terrain')
+    const visible = new Set(layers).add('Scenery')
+    if (island.spots.length || island.ferry) visible.add('NPC spawns')
+    pushEdit(s, readMap(text), selection, snapshot(s), related)
+    set({
+      tool: 'Select',
+      panel: null,
+      layers: visible,
+      focus: { ...selection, reset: true, overhead: true },
+    })
+    notice(name + ' is ready to review. Ctrl+Z undoes the whole island.')
+  })
+}
 export function edit(input: MapChange | MapChange[], point?: Point) {
   const s = get()
   if (s.busy || !s.map || (Array.isArray(input) && !input.length)) return
@@ -317,6 +422,7 @@ export function edit(input: MapChange | MapChange[], point?: Point) {
     const text = modify(prev.text, changes)
     if (text === prev.text) return
     const square = readMap(text)
+    guardFishing(s, square, changes)
     let selection: Selection = point ?? s.selection
     if (change.kind === 'loc') {
       const placed = change.before
@@ -326,14 +432,7 @@ export function edit(input: MapChange | MapChange[], point?: Point) {
         ? selectionOf(placed, s.map)
         : (point ?? { x: s.selection.x, z: s.selection.z, level: s.selection.level })
     }
-    set({
-      region: { ...s.region, [s.map]: square },
-      selection,
-      undoStack: [...s.undoStack.slice(-99), prev],
-      redoStack: [],
-      selected: undefined,
-      error: '',
-    })
+    pushEdit(s, square, selection, prev, s.related)
   } catch (e) {
     report(e)
   }
@@ -381,18 +480,24 @@ export async function save() {
   const map = patch.file.startsWith('maps/')
   let reload = false
   await task('Saving changes', async () => {
-    await window.studio.save(patch)
-    if (map) set({ saved: patch.after })
+    const related = map ? get().related : []
+    await window.studio.save(related.length ? [...related, patch] : patch)
+    if (related.length) reload = true
+    if (map) set({ saved: patch.after, related: [] })
     else reload = true
     set({ panel: null, patch: undefined })
-    notice('Saved ' + patch.file)
+    notice(related.length ? 'Saved island and supporting files' : 'Saved ' + patch.file)
   })
   if (reload) await open('reload')
 }
 export function discard() {
   const s = get()
   if (s.patch?.file.startsWith('maps/'))
-    restore({ text: s.saved, selection: { ...s.selection, line: undefined, extras: undefined } }, [], [])
+    restore(
+      { text: s.saved, related: [], selection: { ...s.selection, line: undefined, extras: undefined } },
+      [],
+      [],
+    )
   set({ panel: null, patch: undefined, error: '' })
 }
 export function source(file: string, line = 1) {

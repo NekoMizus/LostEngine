@@ -1,3 +1,4 @@
+import { IslandEditor } from '../../packages/editors/island.tsx'
 import { SourceEditor } from '../../packages/editors/source.tsx'
 import { CacheBrowser } from '../../packages/editors/cache.tsx'
 import { createRoot } from 'react-dom/client'
@@ -32,6 +33,7 @@ import { Assets } from '../../packages/renderer/assets.ts'
 import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
 import {
   useStudio,
+  startSculpt,
   activateLayer,
   copyGroup,
   pasteTool,
@@ -72,10 +74,11 @@ function Logo() {
   )
 }
 function Modal() {
-  const { panel, patch, result, project } = useStudio()
+  const { panel, patch, result, project, related } = useStudio()
   if (!panel) return null
   const title = {
     review: 'Review changes',
+    island: 'Generate Island',
     source: 'Source editor',
     help: 'Viewport controls',
     build: result?.full ? 'Project build complete' : 'Map build complete',
@@ -98,31 +101,36 @@ function Modal() {
             </IconButton>
           )}
         </header>
+        {panel === 'island' && <IslandEditor />}
         {panel === 'review' && patch && (
           <>
-            <code>{patch.file}</code>
-            {patch.allocate && (
-              <p>
-                Also append{' '}
-                <code>
-                  {patch.allocate.id}={patch.allocate.symbol}
-                </code>{' '}
-                to pack/{patch.file.split('.').at(-1)}.pack
-              </p>
-            )}
             <div className="diff">
-              {structuredPatch('', '', patch.before, patch.after, '', '', { context: 2 }).hunks.map(
-                (h, i) => (
-                  <div key={i}>
-                    <code>@@ line {h.oldStart}</code>
-                    {h.lines.map((l, j) => (
-                      <pre key={j} className={l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}>
-                        {l}
-                      </pre>
-                    ))}
-                  </div>
-                ),
-              )}
+              {[...related, patch].map((patch, index) => (
+                <div key={index}>
+                  <code>{patch.file}</code>
+                  {patch.allocate && (
+                    <p>
+                      Also append{' '}
+                      <code>
+                        {patch.allocate.id}={patch.allocate.symbol}
+                      </code>{' '}
+                      to pack/{patch.file.split('.').at(-1)}.pack
+                    </p>
+                  )}
+                  {structuredPatch('', '', patch.before, patch.after, '', '', { context: 2 }).hunks.map(
+                    (h, i) => (
+                      <div key={i}>
+                        <code>@@ line {h.oldStart}</code>
+                        {h.lines.map((l, j) => (
+                          <pre key={j} className={l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}>
+                            {l}
+                          </pre>
+                        ))}
+                      </div>
+                    ),
+                  )}
+                </div>
+              ))}
             </div>
             <footer>
               <button className="danger" onClick={discard}>
@@ -133,7 +141,7 @@ function Modal() {
               </button>
               <button className="primary" onClick={save}>
                 <Save />
-                Save file
+                {related.length ? 'Save all changes' : 'Save file'}
               </button>
             </footer>
           </>
@@ -229,6 +237,8 @@ function Menu() {
       ['Review & save', () => review(), dirty(s)],
     ],
     Edit: [
+      ['Generate Island', () => set({ panel: 'island', error: '' }), maps],
+      ['Sculpt terrain', startSculpt, maps],
       ['Undo', () => undo(), !!s.undoStack.length],
       ['Redo', () => undo(true), !!s.redoStack.length],
       ['Copy scenery', copyGroup, !!selected(s)],
@@ -342,6 +352,7 @@ function Toolbar() {
             if (s.layers.has('Upper levels')) toggle('Upper levels')
             set({
               selection: { ...s.selection, line: undefined, extras: undefined, level },
+              ...(s.tool === 'Sculpt' && level ? { tool: 'Select' as const } : {}),
               selected: undefined,
             })
           }}
@@ -475,7 +486,10 @@ function keys(e: KeyboardEvent) {
     if (k === 'c' && !window.getSelection()?.toString()) copyGroup()
     if (k === 'v') pasteTool()
     if (k === 'o') void open('choose')
-    if (k === 'z' || k === 'y') undo(e.shiftKey || k === 'y')
+    if (k === 'z' || k === 'y') {
+      e.preventDefault()
+      undo(e.shiftKey || k === 'y')
+    }
     return
   }
   if (!s.map) return
