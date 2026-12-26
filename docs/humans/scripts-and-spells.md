@@ -39,3 +39,22 @@ Check the path above the editor before editing. A single file can contain severa
 Use **Blank** to start with an empty file. Even an empty draft needs a save. **Cancel** in review returns to editing. **Close** in the editor lets you discard just the script. Neither action creates a file.
 
 Choose an unused procedure name starting with a letter or underscore, followed by letters, digits or underscores. Compilation checks for conflicting definitions. If another program creates your file before you save, choose **Cancel → Change destination** and enter a different filename. Your text stays intact.
+
+## Edit weighted drops
+
+In revision 289, **Drops** lets you change the rewards for one random roll. A weight counts how many integers give that reward. The odds show the exact fraction and a rounded percentage, assuming the script reaches the roll. Different quantities of the same item have separate rows.
+
+1. In a practice copy, open **Assets → Source files**, search for `barbarian.rs2` and open the file under `scripts/drop tables/scripts`.
+2. Choose **Drops** and select `[ai_queue3,_barbarian]`. The script draws a number from 0 through 127. The bronze axe receives 0–5 and the staff receives 6–9.
+3. Change the first **Weight** from 6 to 4 and the second from 4 to 6. The staff now receives 4–9. The **Unassigned** row still covers 92–127, so 36 outcomes give no reward from this roll.
+4. Choose **Apply changes**, then **Review changes**. Only the first comparison should change, from `$random < 6` to `$random < 4`. Choose **Save file** to keep it and [compile the project](building-and-playing.md) to check the result.
+
+You can also type an item symbol and select a suggestion, or change the quantity to a positive whole number. The final `else` reward or unassigned row takes the remaining weight. Reduce another weight first if the total is too high. Zero keeps the branch in the file with no winning numbers.
+
+**Reset** clears pending changes to the current table. **Apply changes** updates the script draft. Apply or reset before switching handlers, jumping to a line or reviewing. **Cancel** in review keeps your draft.
+
+### Understand other drops
+
+**Guaranteed** lists direct rewards such as the fur and raw meat in `bear.rs2` after the hero check. **Configured** shows rewards supplied by NPC settings. Independent rolls and special calls can give additional rewards. They do not use up any of the main roll.
+
+Only simple chains of literal thresholds and item grants are editable. For example, Gunthor's table calls `~randomjewel`. Its row shows the odds of reaching that call, while the actual jewel remains unresolved. The table is read-only. Click a line number to inspect the script. Use **Source** for structural changes or complex logic and check the diff before saving.

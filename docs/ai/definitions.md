@@ -64,3 +64,12 @@ definitionCopy(text: string, line: number, symbol: string, destination?: string)
 - `manwear` and `womanwear` use `model,offset` with signed byte offsets. Other model links take a single symbol. Preview one link as `model` plus numbered recolors through [transient geometry](assets.md). Up to nine contiguous source/destination pairs. Inventory offsets accept signed and unsigned 16-bit forms.
 - Use distinct `wearpos`, `wearpos2`, `wearpos3` in order. Actions are `iop1…5` (inventory) and `op1…5` (ground). Weight in g, kg, oz or lb must fit signed 16-bit grams after conversion. Keep suffixes on disk.
 - Follow the isolated NPC copy workflow for items. Reject `cert_` symbols synthesized by the packer and names already defined or packed. A standalone allocation selects the saved copy for ground placement after reload.
+
+## Weighted drops (289)
+
+`packages/formats/drops.ts` · `packages/editors/drops.tsx`
+
+- `dropTables(text): DropTable[]` analyzes handlers separately. Lines are 1-based. Token offsets are UTF-16 indices into the unmodified draft. A `reason` makes the table read-only. Direct grants, configured drops, independent checks, special calls and unresolved expressions have separate notes.
+- Recognize one standalone `def_int $v = random(N)` immediately followed by `if ($v < T)` and optional `else if` and `else`. Bounds and thresholds are decimal literals. Accept empty blocks or single `obj_add(npc_coord, symbol, count, duration)` grants with literal count and decimal or constant duration. Other bodies can retain branch odds without permitting edits.
+- `dropEdits(table)` yields string inputs by occurrence. `dropPreview(table, edits, items)` returns ranges and a blocking error. Pass `project.itemIndex.symbols.get('obj')` as `items`. Use nonnegative weights, positive signed 32-bit quantities and known symbols. The last weight is derived. Each range covers `[start, start + weight)` with odds `weight / N`.
+- `editDrops(text, table, edits, items)` checks the current table, replaces only changed thresholds, item symbols and counts, then verifies the parsed result. For weights 6, 4 and 118, setting the first two to 4 and 6 changes only the first threshold. Send the updated draft through the existing [source patch](workspace.md#update-existing-files) review.

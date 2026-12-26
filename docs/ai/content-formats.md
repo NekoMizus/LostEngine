@@ -30,5 +30,5 @@ New squares have 4,096 plane-0 rows at explicit `h1`, a `grassland` underlay and
 
 - `pack/<kind>.pack` → `decimalID=symbol`, unique IDs + names per file. `map.pack` uses terrain/scenery names e.g. `m50_50`, `l50_50`.
 - `maps/labels.txt` → `=name,x,z` world coordinates. Index keeps labels with existing squares.
-- `scripts/**` → [definitions](definitions.md) by extension. `.rs2` and `.constant` raw text in editor.
+- `scripts/**` → [definitions](definitions.md) by extension. `.rs2` and `.constant` support raw text. Revision 289 adds [weighted drops](definitions.md#weighted-drops-289) for RuneScript.
 - `models/*.ob2` ↔ `model.pack`. `models/*.anim` ↔ `animset.pack` when present. `anim.pack` maps frame symbols. `textures/*.png` ↔ `texture.pack`. Recursive scan, basename match, max 1 MiB per indexed binary.

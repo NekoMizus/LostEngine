@@ -2283,3 +2283,98 @@ param=attack_anim,human_sword_stab // keep`,
     await close()
   }
 })
+
+test('Drops isolates handlers, balances weights and compiles the saved script', async ({}, info) => {
+  test.setTimeout(150000)
+  const { app, root, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const dialog = page.getByRole('dialog')
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true })
+    const field = (name: string) => dialog.getByLabel(name, { exact: true })
+    const folder = 'scripts/drop tables/scripts/'
+    async function open(name: string) {
+      await expect(page.locator('.busy')).toHaveCount(0)
+      await page.getByLabel('Asset category').selectOption('files')
+      await page.getByPlaceholder('Search source files').fill(name)
+      await page.getByTitle(folder + name, { exact: true }).click()
+      await button('Drops').click()
+    }
+    await open('bear.rs2')
+    await expect(dialog).toContainText('No weighted roll')
+    await expect(dialog).toContainText('raw_bear_meat × 1')
+    await expect(button('Review changes')).toBeDisabled()
+    await button('Close').click()
+    await open('drop_table.rs2')
+    await expect(dialog).toContainText('Expected random with a positive literal size')
+    await expect(button('Apply changes')).toHaveCount(0)
+    await button('Close').click()
+    await open('barbarian.rs2')
+    await expect(dialog).toContainText('36/128')
+    await dialog.screenshot({ path: info.outputPath('drops.png') })
+    await field('Drop handler').selectOption({ index: 1 })
+    await expect(dialog).toContainText('Read-only')
+    await expect(dialog).toContainText('~randomjewel')
+    await dialog.locator('.dropNotes').filter({ hasText: '~randomjewel' }).getByRole('button').click()
+    expect(
+      await field('Source').evaluate((el: HTMLTextAreaElement) =>
+        el.value.slice(el.selectionStart).trimStart(),
+      ),
+    ).toMatch(/^obj_add\(npc_coord, ~randomjewel/)
+    await button('Close').click()
+    const file = path.join(root, folder + 'barbarian.rs2')
+    const before = fs.readFileSync(file, 'utf8').replace(
+      /if \(\$random < 6\)[\s\S]*?(?=\[ai_queue3,gunthor)/,
+      `if ($random < 6) { // first
+    obj_add(npc_coord, bronze_axe, 1, ^lootdrop_duration);
+} else if ($random < 10) {
+    obj_add(npc_coord, plainstaff, 1, ^lootdrop_duration);
+} else {
+    obj_add(npc_coord, coins, 5, ^lootdrop_duration);
+}
+
+`,
+    )
+    fs.writeFileSync(file, before)
+    await open('barbarian.rs2')
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await field('Weight 1').fill('129')
+    await expect(dialog.getByRole('alert')).toContainText('exceeds')
+    await expect(button('Apply changes')).toBeDisabled()
+    await button('Reset').click()
+    await field('Weight 1').fill('4')
+    await field('Weight 2').fill('6')
+    await field('Item 3').fill('unknown_item')
+    await expect(button('Apply changes')).toBeDisabled()
+    await field('Item 3').fill('firerune')
+    await field('Quantity 3').fill('7')
+    await expect(dialog).toContainText('118/128')
+    await expect(button('Source')).toBeDisabled()
+    await dialog.screenshot({ path: info.outputPath('drops-compact.png') })
+    await button('Apply changes').click()
+    await button('Source').click()
+    const after = before.replace('$random < 6', '$random < 4').replace('coins, 5,', 'firerune, 7,')
+    await expect(field('Source')).toHaveValue(after)
+    await button('Drops').click()
+    await button('Review changes').click()
+    await button('Cancel').click()
+    expect(fs.readFileSync(file, 'utf8')).toBe(before)
+    await expect(field('Weight 1')).toHaveValue('4')
+    await button('Review changes').click()
+    await button('Save file').click()
+    await expect(dialog).toHaveCount(0)
+    expect(fs.readFileSync(file, 'utf8')).toBe(after)
+    await open('barbarian.rs2')
+    await expect(field('Weight 2')).toHaveValue('6')
+    await expect(field('Item 3')).toHaveValue('firerune')
+    await expect(field('Quantity 3')).toHaveValue('7')
+    await button('Close').click()
+    if (fs.existsSync('dist/engine289.mjs')) {
+      await page.getByText('Build', { exact: true }).click()
+      await page.getByText('Compile project · 289').click()
+      await expect(dialog).toContainText('Verified 2136', { timeout: 60000 })
+    }
+  } finally {
+    await close()
+  }
+})

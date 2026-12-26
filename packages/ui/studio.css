@@ -2021,3 +2021,71 @@ kbd {
   height: clamp(108px, calc(57vh - 275px), 300px);
   flex: none;
 }
+
+.dropBody {
+  overflow: auto;
+  min-height: 0;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+.dropBody strong {
+  color: var(--accent);
+}
+.dropNotes {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.dropBody .npcLink {
+  padding: 5px;
+  font-size: 12px;
+}
+.dropActions,
+.dropSummary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.dropBar {
+  display: flex;
+  height: 8px;
+  border-radius: 3px;
+  overflow: hidden;
+  margin: 5px 0 10px;
+}
+.dropBody table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: left;
+}
+.dropBody th,
+.dropBody td {
+  padding: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.dropBody th {
+  position: sticky;
+  top: -10px;
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--muted);
+}
+.dropBody td:nth-child(2) {
+  width: 35%;
+  min-width: 150px;
+}
+.dropBody td small {
+  display: block;
+}
+.dropBody input {
+  width: 100%;
+}
+.dropBody td:nth-child(3),
+.dropBody td:nth-child(4) {
+  width: 14%;
+  min-width: 82px;
+}

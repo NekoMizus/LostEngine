@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, FileCode2, List, Swords } from 'lucide-react'
+import { Copy, Dices, FileCode2, List, Swords } from 'lucide-react'
+import { DropEditor } from './drops.tsx'
+import { dropTables, editDrops, type DropEdit } from '../formats/drops.ts'
 import { ItemEditor } from './item.tsx'
 import { itemIssues } from '../formats/item.ts'
 import { CombatEditor } from './combat.tsx'
@@ -185,6 +187,23 @@ export function SourceEditor() {
     [combat, showCombat] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const kind = file.split('.').at(-1)!
+  const tables = useMemo(
+    () =>
+      kind === 'rs2' &&
+      project?.revision === 289 &&
+      (file.startsWith('scripts/drop tables/') || /\bobj_add\b/.test(text))
+        ? dropTables(text)
+        : [],
+    [text, kind, project, file],
+  )
+  const [drops, showDrops] = useState(false)
+  const [target, jump] = useState(line)
+  const [draft, update] = useState<DropEdit[]>()
+  const table = tables.findLast((t) => t.line <= target) ?? tables[0]
+  function openSource(row: number) {
+    jump(row)
+    showDrops(false)
+  }
   const visual = useMemo(() => {
     if (!original || !['obj', 'npc'].includes(kind) || project?.revision !== 289) return
     return sourceDefinitions.read(original, file, new Map()).find((d) => d.line === line)
@@ -270,25 +289,25 @@ export function SourceEditor() {
   useEffect(() => {
     const el = ref.current
     if (el && original !== undefined) {
-      const index = original
+      const index = text
         .replaceAll('\r\n', '\n')
         .split('\n')
-        .slice(0, line - 1)
+        .slice(0, target - 1)
         .reduce((n, l) => n + l.length + 1, 0)
       if (isolated) el.setSelectionRange(0, 0)
-      else if (!creating) el.setSelectionRange(index, index)
+      else if (!creating || tables.length) el.setSelectionRange(index, index)
       else el.setSelectionRange(el.value.length, el.value.length)
-      el.scrollTop = (currentLine - 4) * 20
+      el.scrollTop = (isolated ? 0 : target - 4) * 20
       el.focus()
     }
-  }, [original, showSource, moving])
-  const changed = creating || (original !== undefined && (copy || text !== original))
+  }, [original, showSource, moving, drops])
+  const changed = creating || !!draft || (original !== undefined && (copy || text !== original))
   useEffect(() => {
     set({ sourceDirty: changed })
     return () => set({ sourceDirty: false })
   }, [changed])
   function submit() {
-    if (!changed || warning || original === undefined) return
+    if (!changed || draft || warning || original === undefined) return
     try {
       if (creating) review({ file, before: '', after: text, create: true })
       else if (!copy) review({ file, after: text, before: original })
@@ -319,11 +338,12 @@ export function SourceEditor() {
       <div className="formatBar">
         <code className="filepath">
           {creating && 'New file · '}
-          {file} • {line}
+          {file} • {target}
         </code>
         {creating && (
           <button
             className="right"
+            disabled={!!draft}
             onClick={() => {
               set({ error: '' })
               move(true)
@@ -333,6 +353,33 @@ export function SourceEditor() {
           </button>
         )}
       </div>
+      {table && (
+        <div className="formatBar">
+          <button className={drops ? 'active' : ''} onClick={() => showDrops(true)}>
+            <Dices />
+            Drops
+          </button>
+          <button className={drops ? '' : 'active'} disabled={!!draft} onClick={() => openSource(target)}>
+            <FileCode2 />
+            Source
+          </button>
+          {drops && (
+            <select
+              className="right"
+              aria-label="Drop handler"
+              disabled={!!draft}
+              value={table.line}
+              onChange={(e) => jump(Number(e.target.value))}
+            >
+              {tables.map((t) => (
+                <option key={t.line} value={t.line}>
+                  {t.header} · {t.line}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
       {form && (
         <div className="formatBar">
           <button
@@ -389,7 +436,24 @@ export function SourceEditor() {
           )}
         </div>
       )}
-      {showSource ? (
+      {drops ? (
+        <DropEditor
+          key={table.line}
+          table={table}
+          items={project!.itemIndex!.symbols.get('obj')!}
+          draft={draft}
+          update={update}
+          source={openSource}
+          apply={() => {
+            try {
+              change(editDrops(text, table, draft!, project!.itemIndex!.symbols.get('obj')!))
+              update(undefined)
+            } catch (e) {
+              report(e)
+            }
+          }}
+        />
+      ) : showSource ? (
         <textarea
           className="code"
           aria-label="Source"
@@ -473,7 +537,7 @@ export function SourceEditor() {
         >
           Close
         </button>
-        <button className="primary" disabled={!changed || !!warning} onClick={submit}>
+        <button className="primary" disabled={!changed || !!draft || !!warning} onClick={submit}>
           Review changes
         </button>
       </footer>
