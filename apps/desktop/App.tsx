@@ -1,3 +1,4 @@
+import { findRoute } from '../../packages/core/route.ts'
 import { buildCollisionIndex } from '../../packages/core/collision.ts'
 import { projectRoom } from '../../packages/core/room.ts'
 import type { Patch } from '../../packages/core/api.ts'
@@ -220,7 +221,7 @@ function Modal() {
               ['Right drag', 'Orbit'],
               ['Right click', 'Actions on the active plane'],
               ['Layer name / eye', 'Choose tool / toggle visibility'],
-              ['Collision', 'Inspect edges or paint terrain blocks'],
+              ['Collision', 'Preview routes, inspect edges or paint terrain blocks'],
               ['Scroll', 'Zoom'],
               ['W A S D', 'Pan · Shift for larger steps'],
               ['Alt + click', 'Select terrain beneath scenery'],
@@ -458,12 +459,25 @@ const IslandEditor = lazy(() =>
 )
 const BiomeEditor = lazy(() => import('../../packages/editors/biome.tsx'))
 const DungeonEditor = lazy(() => import('../../packages/editors/dungeon.tsx'))
+const RouteInspector = lazy(() => import('../../packages/editors/route.tsx'))
 const CollisionInspector = lazy(() => import('../../packages/editors/collision.tsx'))
 const RoomInspector = lazy(() => import('../../packages/editors/room.tsx'))
 
 function Workspace() {
-  const { project, selection, map, brush, tool, room, region, layers, collisionMode, collisionPreview } =
-    useStudio()
+  const {
+    project,
+    selection,
+    map,
+    brush,
+    tool,
+    room,
+    region,
+    layers,
+    collisionMode,
+    collisionPreview,
+    route,
+    routeOptions,
+  } = useStudio()
   const square = region[map]
   const plan = useMemo(
     () => room && projectRoom(square, map, selection.level, room),
@@ -474,6 +488,13 @@ function Workspace() {
   const collision = useMemo(
     () => (visible ? buildCollisionIndex(region, assets, selection.level) : undefined),
     [visible, region, assets, selection.level],
+  )
+  const result = useMemo(
+    () =>
+      collision && route?.end && route.start.level === collision.level
+        ? findRoute(collision, route.start, route.end, routeOptions)
+        : undefined,
+    [collision, route, routeOptions],
   )
   const projected = useMemo(
     () =>
@@ -509,9 +530,13 @@ function Workspace() {
       >
         <Outliner />
         <Split name="left" />
-        <World roomPlan={plan} collision={projected} />
+        <World roomPlan={plan} collision={projected} result={result} />
         <Split name="right" flip />
-        {tool === 'Collision' && collisionMode === 'Inspect edges' && collision && projected ? (
+        {tool === 'Collision' && collisionMode === 'Route' && collision ? (
+          <Suspense fallback={<aside className="inspector" />}>
+            <RouteInspector index={collision} result={result} />
+          </Suspense>
+        ) : tool === 'Collision' && collisionMode === 'Inspect edges' && collision && projected ? (
           <Suspense fallback={<aside className="inspector" />}>
             <CollisionInspector index={collision} projected={projected} />
           </Suspense>
@@ -557,6 +582,11 @@ function keys(e: KeyboardEvent) {
     return
   }
   if (s.collisionPreview && e.key === 'Escape') return set({ collisionPreview: undefined })
+  if (e.key === 'Escape' && (s.route || (s.tool === 'Collision' && s.collisionMode === 'Route'))) {
+    set({ route: undefined })
+    cancelPending()
+    return selectTool('Select')
+  }
   if (s.room && e.key === 'Escape') return selectTool('Select')
   if (
     (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') ||
@@ -584,7 +614,7 @@ function keys(e: KeyboardEvent) {
   if (k === 'i') selectTool('Sample')
   if (k === 'm') selectTool('Move')
   if (k === 'g') toggle('Grid')
-  if (s.room) return
+  if (s.room || (s.tool === 'Collision' && s.collisionMode === 'Route')) return
   if (k === 'r' || k === ']') rotate()
   if (k === '[') rotate(-1)
   if (s.tool === 'Area') return

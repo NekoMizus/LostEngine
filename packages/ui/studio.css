@@ -1725,3 +1725,22 @@ kbd {
   height: 3px;
   border-top: 2px dashed #c5cedd;
 }
+.routePanel label,
+.routePoint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.routePanel select,
+.routePoint strong {
+  margin-left: auto;
+}
+.routePoint::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border: 2px solid #55ff9a;
+}
+.routePoint.end::before {
+  border-color: #ffd354;
+}

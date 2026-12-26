@@ -31,6 +31,7 @@ Choose **Help → Viewport controls** in the editor for a reminder. Finish typin
 | Copy and start pasting scenery or an area | Ctrl+C, then Ctrl+V |
 | Place copies and finish | Click once per copy, then Esc |
 | Sample scenery or a floor | I, then click scenery or Alt+click ground |
+| [Preview a walking route](layers.md#preview-a-walking-route) | Collision → Route, click start and destination, Esc to clear |
 | Apply a brush | Left-click or drag and release |
 | Remove selected scenery | Delete |
 | Undo or redo a map edit | Ctrl+Z or Ctrl+Shift+Z |

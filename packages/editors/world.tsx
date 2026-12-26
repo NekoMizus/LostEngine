@@ -1,3 +1,4 @@
+import type { RouteResult } from '../core/route.ts'
 import { neighbor, type CollisionIndex } from '../core/collision.ts'
 import type { RoomPlan } from '../core/room.ts'
 import { savePrefab } from './prefabs.tsx'
@@ -115,6 +116,14 @@ function preview(
   start?: Point,
 ) {
   stream.preview([])
+  const { tool, collisionMode, routeOptions } = get()
+  if (tool === 'Collision' && collisionMode === 'Route') {
+    const points: Point[] = []
+    if (p)
+      for (let x = p.x; x < p.x + routeOptions.size; x++)
+        for (let z = p.z; z < p.z + routeOptions.size; z++) points.push({ x, z, level: p.level })
+    return view.hover(points, [], false, undefined, 0x6beaff)
+  }
   if (!p) return view.hover([])
   const s = get()
   const outside = squareName(p.x, p.z) !== s.map
@@ -325,7 +334,15 @@ function AreaOptions({ area, warning }: { area?: Area; warning: string }) {
   )
 }
 
-export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?: CollisionIndex }) {
+export function World({
+  roomPlan,
+  collision,
+  result,
+}: {
+  roomPlan?: RoomPlan
+  collision?: CollisionIndex
+  result?: RouteResult
+}) {
   const assets = useContext(AssetContext)
   const {
     region,
@@ -342,9 +359,11 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
     busy,
     pending,
     collisionMode,
+    route,
     direction,
     channel,
     collisionPreview,
+    routeOptions,
     sculptMode,
     sculptShape,
     sculptFalloff,
@@ -377,9 +396,10 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
         ' · Placements will stack.'
       : '')
   const inspecting = tool === 'Collision' && collisionMode === 'Inspect edges'
+  const routing = tool === 'Collision' && collisionMode === 'Route'
   const painting =
     tool === 'Sculpt' ||
-    (tool === 'Collision' && !inspecting) ||
+    (tool === 'Collision' && !inspecting && !routing) ||
     (tool === 'Paint' && brush?.kind === 'flo') ||
     (tool === 'Place' && brush?.kind === 'loc')
   const loader = useRef<ReturnType<typeof mapStream>>(null!)
@@ -440,9 +460,12 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
     view.current!.setCollision(collision, channel)
   }, [collision, channel, assets])
   useEffect(() => {
-    view.current!.highlight.visible = !outlining && !inspecting
+    view.current!.showRoute(route, routeOptions.size, result)
+  }, [route, routeOptions.size, result, region, assets])
+  useEffect(() => {
+    view.current!.highlight.visible = !outlining && !inspecting && !routing
     view.current!.select(selection)
-  }, [selection, outlining, inspecting])
+  }, [selection, outlining, inspecting, routing])
   useEffect(() => {
     view.current!.focus(focus, focus.reset, focus.overhead)
   }, [focus])
@@ -462,6 +485,7 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
     direction,
     channel,
     collisionPreview,
+    routeOptions,
     sculptMode,
     sculptShape,
     sculptFalloff,
@@ -672,6 +696,16 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
             if (outlining) setAreaHover(null)
             else if (!inspecting) view.current!.hover([])
             showMenu(menuAt(hit, assets, e.clientX - rect.left, e.clientY - rect.top))
+          } else if (!e.button && routing && !e.altKey) {
+            if (busy || panel || pending) return
+            const hit = view.current!.pickPlane(e.clientX, e.clientY, true)
+            if (!hit) return
+            const failed = result?.failure?.to
+            if (failed && hit.x === failed.x && hit.z === failed.z) {
+              set({ showFailure: true })
+              return
+            }
+            set({ route: route && !route.end ? { ...route, end: hit } : { start: hit } })
           } else if (!e.button && inspecting && !e.altKey) {
             const hit = view.current!.pickEdge(e.clientX, e.clientY)
             if (hit) inspectEdge(hit.from, hit.direction)
@@ -719,7 +753,7 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
           }
           const v = view.current!,
             pt = activeLayer()
-              ? v.pickPlane(e.clientX, e.clientY, painting || tool === 'Move' || tool === 'Paste')
+              ? v.pickPlane(e.clientX, e.clientY, painting || routing || tool === 'Move' || tool === 'Paste')
               : v.pick(e.clientX, e.clientY, true)
           if (pt && !('loc' in pt)) {
             const last = hover.current
@@ -748,6 +782,9 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
           {channel === 'movement' && <span>Terrain</span>}
           <span className={channel}>{channel === 'movement' ? 'Scenery' : 'Projectile block'}</span>
           <span className="missingEdge">Unknown</span>
+          {result && !routing && (
+            <b>{result.distance === undefined ? result.status : result.distance + ' steps'}</b>
+          )}
         </div>
       )}
       {room && dragArea && (
@@ -759,6 +796,7 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
       {(needsBrush ||
         painting ||
         inspecting ||
+        routing ||
         tool === 'Paste' ||
         tool === 'Move' ||
         tool === 'Sample' ||
@@ -810,7 +848,7 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
             </>
           )}
           {tool === 'Collision' &&
-            (['Block', 'Clear', 'Inspect edges'] as const).map((mode) => (
+            (['Block', 'Clear', 'Inspect edges', 'Route'] as const).map((mode) => (
               <button
                 key={mode}
                 aria-pressed={collisionMode === mode}
@@ -857,7 +895,7 @@ export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?
                 ? 'Paste ' + clipboard.length
                 : tool === 'Move'
                   ? 'Move ' + group().length
-                  : !painting && !inspecting
+                  : !painting && !inspecting && !routing
                     ? group().length + ' selected'
                     : ''}
           {(tool === 'Move' || tool === 'Paste' || (painting && tool === 'Place')) && (

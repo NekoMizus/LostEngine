@@ -1,3 +1,4 @@
+import { routeMaps, type Route, type RouteOptions } from './route.ts'
 import {
   collisionTile,
   previewFix,
@@ -98,7 +99,10 @@ type State = {
   sculptShape: BrushShape
   sculptFalloff: boolean
   strength: number
-  collisionMode: 'Block' | 'Clear' | 'Inspect edges'
+  collisionMode: 'Block' | 'Clear' | 'Inspect edges' | 'Route'
+  route?: Route
+  routeOptions: RouteOptions
+  showFailure: boolean
   direction: number
   channel: 'movement' | 'projectiles'
   collisionPreview?: CollisionPreview
@@ -145,6 +149,8 @@ export const useStudio = create<State>(() => ({
   layers: new Set<Layer>(['Terrain', 'Scenery', 'Upper levels']),
   tool: 'Select',
   placeLayer: 'Scenery',
+  routeOptions: { size: 1, limit: 128 },
+  showFailure: false,
   collisionMode: 'Block',
   direction: 0,
   channel: 'movement',
@@ -177,6 +183,13 @@ export function inspectEdge(from: Point, direction: number) {
 }
 
 useStudio.subscribe((s, prev) => {
+  if (
+    s.route &&
+    (s.project !== prev.project || !s.layers.has('Collision') || s.route.start.level !== s.selection.level)
+  )
+    set({ route: undefined })
+  if (s.showFailure && (s.route !== prev.route || s.routeOptions !== prev.routeOptions))
+    set({ showFailure: false })
   const preview = s.collisionPreview
   if (
     preview &&
@@ -511,7 +524,15 @@ export function mapStream() {
   const failed = new Set<string>()
   let wanted: string[] = []
   let preview = new Set<string>()
+  let route = new Set<string>()
   const unsubscribe = useStudio.subscribe((s, prev) => {
+    if (s.route !== prev.route || s.routeOptions.limit !== prev.routeOptions.limit) {
+      route = new Set(
+        s.route ? routeMaps(s.route.start, s.routeOptions.limit).filter((n) => available.has(n)) : [],
+      )
+      for (const n of route) failed.delete(n)
+      if (route.size) void load()
+    }
     if (s.panel === 'biome' && prev.panel !== 'biome' && s.rectangle && project)
       for (const name of biomeMaps(project, s.rectangle)) failed.delete(name)
     if (!s.pending) return
@@ -552,7 +573,7 @@ export function mapStream() {
           pending.run()
           continue
         }
-        const queue = new Set([...(pending?.names ?? []), ...preview, ...wanted])
+        const queue = new Set([...(pending?.names ?? []), ...preview, ...route, ...wanted])
         const names = [...queue].filter((n) => !current[n] && !failed.has(n)).slice(0, 4)
         if (!names.length) break
         try {
@@ -561,7 +582,7 @@ export function mapStream() {
           const region = { ...get().region }
           for (const n of names) {
             if (!result[n]) throw Error(n + ' — Missing square')
-            if (wanted.includes(n) || preview.has(n) || get().pending?.names.includes(n))
+            if (wanted.includes(n) || preview.has(n) || route.has(n) || get().pending?.names.includes(n))
               region[n] ??= result[n]
           }
           set({ region })
@@ -572,7 +593,7 @@ export function mapStream() {
           for (const n of errors) failed.add(n)
           const blocked = get().pending?.names.some((n) => errors.includes(n) && !get().region[n])
           if (blocked) cancelPending()
-          if (blocked || errors.some((n) => wanted.includes(n) || preview.has(n))) report(e)
+          if (blocked || errors.some((n) => wanted.includes(n) || preview.has(n) || route.has(n))) report(e)
         }
       }
     } finally {
@@ -590,6 +611,7 @@ export function mapStream() {
       const pinned = new Set([
         map,
         ...preview,
+        ...route,
         ...(pending?.names ?? []),
         ...(selection.extras ?? []).map((p) => p.map),
       ])

@@ -55,10 +55,19 @@ discard(): void
 `packages/core/collision.ts` · Static revision 289 rules. No Engine dependency.
 
 - `buildCollisionIndex(region, catalog, level)` takes loaded drafts, a scenery ID map in `definitions`, a model name set in `names` and an effective plane. Plane 1 flag 2 lowers each terrain or placement anchor one level. Ignore negative levels.
-- `inspectStep(index, from, to)` takes adjacent world points on that plane. Returns `movement` and `projectiles` (Open, Blocked or Unknown), source `terrain`, placement `rows` deduplicated by map and line, and `missing` maps. Check destination and both orthogonal steps for a diagonal. Unknown data takes precedence. Projectile checks use directional masks only.
+- `inspectStep(index, from, to, size = 1)` takes adjacent world points on that plane. Returns `movement` and `projectiles` (Open, Blocked or Unknown), source `terrain`, placement `rows` deduplicated by map and line, and `missing` maps. For a 1×1 diagonal, check the destination and both orthogonal steps. For 2×2 movement, `stepChecks` tests both leading corners or the diagonal corner and both swept flanks. Unknown data takes precedence. Projectile checks use directional masks only.
 - `blockwalk=no` disables both channels. `blockrange=no` leaves movement only. Shapes 0–3 mirror wall faces on both tiles, 4–8 have no collision, 9–21 use rotated width and length, and active 22 blocks walking only. Infer absent active from a shape 10 model or an operation.
 - `inspectEdge(from, direction)` selects Collision → Inspect edges. Directions run clockwise from west (0) to southwest (7). For example, `inspectStep(index, p, neighbor(p, 4))` tests east.
 - `stageFix(map, fix, catalog)` previews one local terrain or wall edit. `applyFix(preview, catalog)` revalidates the snapshot, then uses one history frame while preserving the inspected step. Selection, source or tool changes invalidate the preview. Use `go(world(loc, map))` for the exact stacked row.
+
+## Walking routes
+
+`packages/core/route.ts` · `findRoute(index, start, end, { size: 1, limit: 128 })` takes world points on the index plane. Size is 1 or 2. The southwest anchor must reach the exact destination. The starting footprint must be loaded. Like revision 289, movement checks entry and assumes the actor already occupies its starting tiles.
+
+- Limit is 32, 64 or 128 tiles per side. The whole footprint must fit from `start - limit / 2` inclusive to `start + limit / 2` exclusive on each axis. Breadth-first order is W, E, S, N, SW, SE, NW, NE.
+- `Reachable` returns an inclusive `path` and `distance` in steps. Other statuses return an empty path. `Outside search limit` rejects a distant target. If no known path exists, retry allowing unknown faces while retaining known blocks to distinguish `Unknown territory` from `Unreachable within search area`.
+- Optional `failure` holds the first non-open step along a one-tile interpolated stroke, even on a successful detour. Inspect its `from`, `to` and `step` for source rows, flags and missing maps.
+- Collision → Route stores `route: {start, end?}` and `routeOptions` outside history. `mapStream` pins available `routeMaps`. Derive results from live drafts after streaming, edits or undo. Escape, project or plane changes and hiding Collision clear the endpoints.
 
 ## Rectangular areas
 

@@ -155,27 +155,16 @@ export default function CollisionInspector({
             </div>
           )}
         </section>
-        {result.terrain.map(({ at, map, tile, link }) => {
-          const o = origin(map)
+        {result.terrain.map((ground) => {
+          const { at, map, tile } = ground
           const blocked = !!(tile.flags & 1)
           return (
             <section key={map + ':' + at.x + ',' + at.z}>
-              <strong>
-                Terrain · {o.x + at.x}, {o.z + at.z}
-              </strong>
-              {at.level > 3 ? (
-                <small>Bridge · No source plane above 3</small>
-              ) : (
-                <>
-                  <small>
-                    {map} · Plane {at.level} · Flags {tile.flags}
-                    {blocked ? ' · Movement blocked (bit 1)' : ''}
-                    {link & 2 ? ' · Bridge (plane 1, bit 2)' : ''}
-                  </small>
-                  <button onClick={() => stageFix(map, { kind: 'terrain', at, block: !blocked }, assets)}>
-                    {blocked ? 'Clear terrain' : 'Block terrain'}
-                  </button>
-                </>
+              <TerrainSource ground={ground} />
+              {at.level <= 3 && (
+                <button onClick={() => stageFix(map, { kind: 'terrain', at, block: !blocked }, assets)}>
+                  {blocked ? 'Clear terrain' : 'Block terrain'}
+                </button>
               )}
             </section>
           )
@@ -185,13 +174,7 @@ export default function CollisionInspector({
           const p = world(loc, map)
           return (
             <section key={map + ':' + loc.line}>
-              <strong>
-                {def?.symbol ?? 'Unresolved scenery'} · ID {loc.id}
-              </strong>
-              <small>
-                {map} · {p.x}, {p.z} · Plane {loc.level}
-                {loc.level !== index.level ? ' · Bridge' : ''}
-              </small>
+              <ScenerySource row={row} level={index.level} />
               <small>
                 Shape {loc.shape} · {loc.angle * 90}°
                 {def &&
@@ -228,5 +211,42 @@ export default function CollisionInspector({
         </section>
       </div>
     </aside>
+  )
+}
+
+export function TerrainSource({ ground }: { ground: ReturnType<typeof inspectStep>['terrain'][number] }) {
+  const { map, at, tile, link } = ground
+  const o = origin(map)
+  return (
+    <>
+      <strong>
+        Terrain · {o.x + at.x}, {o.z + at.z}
+      </strong>
+      {at.level > 3 ? (
+        <small>Bridge · No source plane above 3</small>
+      ) : (
+        <small>
+          {map} · Plane {at.level} · Flags {tile.flags}
+          {tile.flags & 1 ? ' · Movement blocked (bit 1)' : ''}
+          {link & 2 ? ' · Bridge (plane 1, bit 2)' : ''}
+        </small>
+      )}
+    </>
+  )
+}
+
+export function ScenerySource({ row, level }: { row: Obstacle; level: number }) {
+  const { map, loc, def } = row
+  const p = world(loc, map)
+  return (
+    <>
+      <strong>
+        {def?.symbol ?? 'Unresolved scenery'} · ID {loc.id}
+      </strong>
+      <small>
+        {map} · {p.x}, {p.z} · Plane {loc.level} · Row {loc.line}
+        {loc.level !== level ? ' · Bridge' : ''}
+      </small>
+    </>
   )
 }

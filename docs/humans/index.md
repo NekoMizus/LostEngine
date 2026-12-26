@@ -12,6 +12,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 
 - [Create a grass or ocean square](navigation.md#create-a-map-square)
 - [Choose a layer, right-click targets and edit collision](layers.md)
+- [Preview a walking route](layers.md#preview-a-walking-route)
 - [Inspect a blocked step and fix a wall](layers.md#inspect-a-blocked-step)
 - [Move, rotate and copy scenery or rectangular areas](map-editing.md)
 - [Save and reuse prefabs](map-editing.md#save-and-reuse-a-prefab)

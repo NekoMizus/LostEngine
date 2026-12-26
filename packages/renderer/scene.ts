@@ -1,3 +1,5 @@
+import { routeMesh } from './route.ts'
+import type { Route, RouteResult } from '../core/route.ts'
 import { collisionMesh, pickDirection, edgeArrow } from './collision.ts'
 import type { CollisionIndex } from '../core/collision.ts'
 import { changedChunks, coverage, mapOrigins, type Chunk } from './coverage.ts'
@@ -77,6 +79,7 @@ export class Viewport {
   objects = new T.Group()
   markers = new T.Group()
   highlight = new T.Group()
+  route = new T.Group()
   cursor = new T.Group()
   hits = new Map<string, Pick[]>()
   selection: Selection = { x: 0, z: 0, level: 0 }
@@ -130,7 +133,7 @@ export class Viewport {
     this.sun.shadow.normalBias = 0.025
     this.sun.shadow.bias = -0.00015
     this.sun.shadow.intensity = 0.7
-    this.scene.add(this.ground, this.objects, this.markers, this.highlight, this.cursor)
+    this.scene.add(this.ground, this.objects, this.markers, this.highlight, this.route, this.cursor)
     // Orthographic size is independent of distance. Leave depth for shallow, wide views.
     this.camera.position.set(23, 34, 38).setLength(600)
     this.controls = new OrbitControls(this.camera, canvas)
@@ -476,6 +479,11 @@ export class Viewport {
       direction: pickDirection(hit.x, -hit.z),
     }
   }
+  showRoute(route: Route | undefined, size: number, result?: RouteResult) {
+    drop(this.route)
+    if (route) this.route.add(routeMesh(this.land, route, size, result))
+    this.draw()
+  }
   showEdge(from: Point, to: Point, color: number) {
     this.cursor.add(edgeArrow(this.land, from, to, color))
     this.draw()
@@ -659,7 +667,8 @@ export class Viewport {
     this.observer.disconnect()
     this.controls.dispose()
     for (const id of this.chunks.keys()) this.removeChunk(id)
-    for (const g of [this.objects, this.ground, this.highlight, this.markers, this.cursor]) drop(g)
+    for (const g of [this.objects, this.ground, this.highlight, this.markers, this.route, this.cursor])
+      drop(g)
     this.sun.shadow.dispose()
     this.gl.dispose()
   }

@@ -108,7 +108,31 @@ export function buildCollisionIndex(
   return { region, level, cells }
 }
 
-export function inspectStep(index: CollisionIndex, from: Point, to: Point) {
+export type ActorSize = 1 | 2
+// Offsets from the southwest anchor and incoming wall faces, shared by the
+// detailed inspector and the route search. A corner checks three faces.
+// On a diagonal a 2×2 actor sweeps five faces at each flanking tile.
+export function stepChecks(direction: number, size: ActorSize) {
+  const [dx, dz] = directions[direction]
+  function probe(x: number, z: number, travel: number, radius: number) {
+    let sides = 0
+    for (let i = -radius; i <= radius; i++) sides |= 1 << ((travel + 4 + i) % 8)
+    return { x, z, sides }
+  }
+  if (size === 1 && !(dx && dz)) return [probe(dx, dz, direction, 0)]
+  const x = dx > 0 ? size : -1
+  const z = dz > 0 ? size : -1
+  if (!dz) return [probe(x, 0, dx < 0 ? 7 : 5, 1), probe(x, 1, dx < 0 ? 1 : 3, 1)]
+  if (!dx) return [probe(0, z, dz < 0 ? 7 : 1, 1), probe(1, z, dz < 0 ? 5 : 3, 1)]
+  const flank = (size - 1) * 2
+  return [
+    probe(x, z - dz, dx < 0 ? 0 : 4, flank),
+    probe(x - dx, z, dz < 0 ? 6 : 2, flank),
+    probe(x, z, direction, 1),
+  ]
+}
+
+export function inspectStep(index: CollisionIndex, from: Point, to: Point, size: ActorSize = 1) {
   const dx = to.x - from.x,
     dz = to.z - from.z
   const direction = directions.findIndex(([x, z]) => dx === x && dz === z)
@@ -125,19 +149,13 @@ export function inspectStep(index: CollisionIndex, from: Point, to: Point) {
       if (!b.sides || b.sides & sides) obstacles.set(b.map + ':' + b.loc.line, b)
     }
   }
-  if (!index.region[squareName(from.x, from.z)]) missing.add(squareName(from.x, from.z))
-  const back = (direction + 4) % 8
-  let mask = 1 << back
-  // A diagonal enters the destination across three possible wall faces and must
-  // also clear both orthogonal steps from the starting tile.
-  if (dx && dz) {
-    for (const offset of [1, 7]) {
-      const side = (back + offset) % 8
-      mask |= 1 << side
-      check(neighbor(from, (side + 4) % 8), 1 << side)
+  for (let x = from.x; x < from.x + size; x++)
+    for (let z = from.z; z < from.z + size; z++) {
+      const map = squareName(x, z)
+      if (!index.region[map]) missing.add(map)
     }
-  }
-  check(to, mask)
+  for (const { x, z, sides } of stepChecks(direction, size))
+    check({ x: from.x + x, z: from.z + z, level: index.level }, sides)
   const rows = [...obstacles.values()]
   const unknown = !!missing.size || rows.some((b) => b.unknown)
   function status(blocked: boolean) {

@@ -12,7 +12,7 @@ In **World → Layers**, click a layer **name** to activate its tool and show th
 | Scenery | Pick scenery, press **R** to turn the preview and click or drag to place it. |
 | NPC spawns | Choose a character and click once per [starting point](objects-and-spawns.md). |
 | Ground items | Choose an item and click once per spawn. Each starts with a quantity of one. |
-| Collision | Choose **Block** or **Clear** and click or drag across terrain. Choose **Inspect edges** to check one step. |
+| Collision | Choose **Block** or **Clear** and click or drag across terrain. Choose **Inspect edges** to check one step or **Route** to preview a walk. |
 
 Choosing a placeable asset directly also activates its layer. **Grid** and **Upper levels** only change the view. General **Select** and **Sample** still pick visible scenery first. Hold **Alt** while clicking to reach the floor beneath it.
 
@@ -53,3 +53,24 @@ Switch **Movement** to **Projectiles** for violet projectile restrictions. The I
 **Jump to row** selects one placement, even in a stack or a neighboring square. **Replace wall** keeps the angle and shape and offers compatible scenery. **Remove** deletes only that placement. A shared scenery definition controls whether it blocks walking or projectiles. These fixes leave the definition and its other placements alone.
 
 On bridges, the overlay shows the plane where collision takes effect. A bridge flag on plane 1 lowers collision by one plane at that tile. The Inspector identifies the original plane and applies the fix there. The ordinary **Block** and **Clear** brushes always paint the selected source plane.
+
+## Preview a walking route
+
+Check a path through your current edits before saving. The preview uses terrain and scenery on one effective plane, including bridge collision.
+
+1. In revision 289, visit `3094, 3106` on Tutorial Island. Choose **Plane 0**, **Overhead view**, then **Collision → Route**.
+2. Click `3094, 3106` and then `3094, 3111`. A cyan path connects the green start to the gold destination. The Inspector shows **Reachable · 5 steps**. A diagonal costs one step, just like a straight move.
+3. Click the start again and try `3094, 3112`. Click the red cross or choose **Show obstacles**. The potted plant (`egypt_plantpotted`) blocks entry. The cross marks the first failed step on the direct line, even when the cyan path finds a detour.
+4. For a wall or terrain block, open **Inspect edges** from the obstacle details. [Apply a fix](#inspect-a-blocked-step) or use **Clear** to open a gap. The route updates on Apply, brush release, undo and redo. Return to **Route** for details.
+
+Choose **2×2** under **Actor size** to test a wider actor. Click the southwest corner of its footprint at both ends. Start on ground where the actor already fits. **Reverse** swaps the endpoints. Click another tile to begin a new route, choose **Clear route** to reset, or press **Esc** to clear the overlay and return to Select. Changing planes or hiding Collision also clears it.
+
+**Search limit** sets a square around the start. The default is 128×128 tiles. Choose 64×64 or 32×32 to restrict detours. The entire footprint must stay inside the square.
+
+| Result | What to try |
+| --- | --- |
+| Outside search limit | Move the start closer or increase the limit. |
+| Unknown territory | Wait for nearby squares to load. A dashed cross marks an unknown step. Check for missing maps or unresolved scenery if the uncertainty remains. |
+| Unreachable within search area | Inspect the first obstacle or increase the search area. A longer route might exist outside it. |
+
+The preview never saves or edits a map. It requires the exact destination. Use [Play](building-and-playing.md) to check dynamic doors, NPCs, teleports and scripted movement.
