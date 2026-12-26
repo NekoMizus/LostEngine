@@ -1,3 +1,10 @@
+import {
+  collisionTile,
+  previewFix,
+  type CollisionPreview,
+  type Fix,
+  type CollisionCatalog,
+} from './collision.ts'
 import type { BiomeOptions } from './biome.ts'
 import { dungeonChanges, projectDungeon, type DungeonOptions } from './dungeon.ts'
 import { projectRoom, roomCatalog, roomChanges, timber, type RoomDraft } from './room.ts'
@@ -91,7 +98,10 @@ type State = {
   sculptShape: BrushShape
   sculptFalloff: boolean
   strength: number
-  collisionMode: 'Block' | 'Clear'
+  collisionMode: 'Block' | 'Clear' | 'Inspect edges'
+  direction: number
+  channel: 'movement' | 'projectiles'
+  collisionPreview?: CollisionPreview
   assetCategory: string
   browserTab: 'Assets' | 'References' | 'Prefabs'
   prefabAction?: PrefabChange
@@ -136,6 +146,8 @@ export const useStudio = create<State>(() => ({
   tool: 'Select',
   placeLayer: 'Scenery',
   collisionMode: 'Block',
+  direction: 0,
+  channel: 'movement',
   assetCategory: 'loc',
   browserTab: 'Assets',
   drafts: {},
@@ -148,6 +160,60 @@ export const useStudio = create<State>(() => ({
 }))
 export const get = useStudio.getState,
   set = useStudio.setState
+export function inspectEdge(from: Point, direction: number) {
+  const s = get()
+  const map = squareName(from.x, from.z)
+  if (!s.region[map] || s.busy || s.pending || s.panel) return
+  set({
+    map,
+    selection: { x: from.x, z: from.z, level: from.level },
+    direction,
+    tool: 'Collision',
+    layers: showLayer('Collision'),
+    collisionMode: 'Inspect edges',
+    selected: undefined,
+    error: '',
+  })
+}
+
+useStudio.subscribe((s, prev) => {
+  const preview = s.collisionPreview
+  if (
+    preview &&
+    (s.tool !== 'Collision' ||
+      s.collisionMode !== 'Inspect edges' ||
+      s.project !== prev.project ||
+      s.selection !== prev.selection ||
+      s.direction !== prev.direction ||
+      s.region[preview.map] !== preview.square)
+  )
+    set({ collisionPreview: undefined })
+})
+
+export function stageFix(map: string, fix: Fix, catalog: CollisionCatalog) {
+  const s = get()
+  if (s.tool !== 'Collision' || s.collisionMode !== 'Inspect edges' || !s.region[map]) return
+  try {
+    set({ collisionPreview: previewFix(s.region[map], map, fix, catalog), error: '' })
+  } catch (e) {
+    set({ collisionPreview: undefined })
+    report(e)
+  }
+}
+
+export function applyFix(preview: CollisionPreview, catalog: CollisionCatalog) {
+  editBatch([], (s, batch) => {
+    const { map, square, fix } = preview
+    if (s.collisionPreview !== preview || s.region[map] !== square)
+      throw Error('Collision preview expired. Select the edge again.')
+    const { change } = previewFix(square, map, fix, catalog)
+    const at = fix.kind === 'terrain' ? fix.at : fix.loc
+    const o = origin(map)
+    batch.set(map, { point: { x: o.x + at.x, z: o.z + at.z, level: at.level }, changes: [change] })
+    return () => s.selection
+  })
+}
+
 useStudio.subscribe((s, prev) => {
   if (!s.room) return
   if (s.tool !== 'Room') set({ room: undefined })
@@ -289,6 +355,8 @@ export function activateLayer(layer: EditableLayer, asset?: Definition, sample?:
       selection: { x, z, level },
       size: 1,
       collisionMode: 'Block',
+      direction: 0,
+      channel: 'movement',
     })
     return
   }
@@ -381,6 +449,8 @@ async function loadProject(mode: 'default' | 'choose' | 'reload' | number, targe
     brush: undefined,
     placeLayer: 'Scenery',
     collisionMode: 'Block',
+    direction: 0,
+    channel: 'movement',
     assetCategory: 'loc',
     browserTab: 'Assets',
     prefabAction: undefined,
@@ -947,9 +1017,8 @@ export function paintTiles(
       const at = local(p)
       const tile = s.region[owner(p)].land.get(key(at)) ?? emptyTile
       if ('block' in brush) {
-        const flags = brush.block ? tile.flags | 1 : tile.flags & ~1
-        if (flags > 32) throw Error('Cannot add a movement block to flags 32. No tiles changed.')
-        if (flags !== tile.flags) add(batch, p, { kind: 'tile', at, tile: { ...tile, flags } })
+        if (!!(tile.flags & 1) !== brush.block)
+          add(batch, p, collisionTile(s.region[owner(p)], at, brush.block))
       } else if (tile[brush.field] !== brush.value) {
         add(batch, p, { kind: 'tile', at, tile: { ...tile, [brush.field]: brush.value } })
       }

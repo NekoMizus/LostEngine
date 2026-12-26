@@ -12,7 +12,7 @@ In **World → Layers**, click a layer **name** to activate its tool and show th
 | Scenery | Pick scenery, press **R** to turn the preview and click or drag to place it. |
 | NPC spawns | Choose a character and click once per [starting point](objects-and-spawns.md). |
 | Ground items | Choose an item and click once per spawn. Each starts with a quantity of one. |
-| Collision | Choose **Block** or **Clear** and click or drag across terrain. |
+| Collision | Choose **Block** or **Clear** and click or drag across terrain. Choose **Inspect edges** to check one step. |
 
 Choosing a placeable asset directly also activates its layer. **Grid** and **Upper levels** only change the view. General **Select** and **Sample** still pick visible scenery first. Hold **Alt** while clicking to reach the floor beneath it.
 
@@ -35,6 +35,21 @@ Use **↑** and **↓** to move, **→** to open actions, **←** to go back and
 3. Choose **Clear** and paint over the block. The red mark disappears. You can also change one tile with the checkbox or **right-click → Collision**.
 4. [Review and save](saving.md) the map. [Playtest](building-and-playing.md) to check the route.
 
-Red marks a terrain block. Orange shows where scenery may block movement. Clearing terrain leaves walls and scenery in place. The preview estimates their footprints. Directional walls and bridges can affect movement differently in game.
+Red marks terrain blocks. Orange squares show solid scenery. Short bars with arrowheads mark wall edges and corners. Clearing terrain leaves walls and scenery in place.
 
 The brush preserves height, floor settings and other flags. If a tile already has **Flags 32**, adding a block would exceed the map format's limit. The editor reports the problem and skips the whole stroke.
+
+## Inspect a blocked step
+
+1. On a practice copy of revision 289, visit `3201, 3212` on **Plane 0**. Choose **Overhead view**, then **Collision → Inspect edges**.
+2. Click just inside the west side of the tile or choose **W** in the Inspector. The white arrow points to `3200, 3212`. The Inspector lists `castlewall` (ID 1911). Movement and projectiles are blocked in both directions.
+3. Choose **Right** under that wall. The overlay previews the rotated wall. **After** shows an open step to the west. Choose **Cancel** or press **Esc** to leave the wall untouched. **Apply** makes one undoable edit.
+4. To test overlapping blocks, leave the original wall in place. Choose **Block terrain → Apply**, then **Clear terrain → Apply**. The wall still blocks the step. Use **Ctrl+Z** to undo or [review and save](saving.md).
+
+**Out** follows the arrow. **Back** checks the return step. Choose **Reverse step** to inspect the other direction. A terrain block prevents entry. A wall can block both ways. Click a corner to check a diagonal, which must also clear both adjoining steps. Dashed marks and **Unknown** mean a neighbor or definition is unavailable.
+
+Switch **Movement** to **Projectiles** for violet projectile restrictions. The Inspector always reports both. It checks a single step for a one-tile actor using revision 289 rules. Use [Play](building-and-playing.md) for longer shots, scripted doors, temporary obstacles and moving characters.
+
+**Jump to row** selects one placement, even in a stack or a neighboring square. **Replace wall** keeps the angle and shape and offers compatible scenery. **Remove** deletes only that placement. A shared scenery definition controls whether it blocks walking or projectiles. These fixes leave the definition and its other placements alone.
+
+On bridges, the overlay shows the plane where collision takes effect. A bridge flag on plane 1 lowers collision by one plane at that tile. The Inspector identifies the original plane and applies the fix there. The ordinary **Block** and **Clear** brushes always paint the selected source plane.

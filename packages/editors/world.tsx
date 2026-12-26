@@ -1,3 +1,4 @@
+import { neighbor, type CollisionIndex } from '../core/collision.ts'
 import type { RoomPlan } from '../core/room.ts'
 import { savePrefab } from './prefabs.tsx'
 import { layerLabels as labels } from '../core/prefabs.ts'
@@ -18,6 +19,7 @@ import { Minus, Plus, MapPin, Orbit, PanelTop, LocateFixed } from 'lucide-react'
 import { AssetContext, IconButton } from '../ui/widgets.tsx'
 import { ContextMenu, menuAt } from './context.tsx'
 import {
+  inspectEdge,
   group,
   placeArea,
   captureStamp,
@@ -323,7 +325,7 @@ function AreaOptions({ area, warning }: { area?: Area; warning: string }) {
   )
 }
 
-export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
+export function World({ roomPlan, collision }: { roomPlan?: RoomPlan; collision?: CollisionIndex }) {
   const assets = useContext(AssetContext)
   const {
     region,
@@ -340,6 +342,9 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
     busy,
     pending,
     collisionMode,
+    direction,
+    channel,
+    collisionPreview,
     sculptMode,
     sculptShape,
     sculptFalloff,
@@ -371,9 +376,10 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
         (projected.overlaps === 1 ? ' occupied tile' : ' occupied tiles') +
         ' · Placements will stack.'
       : '')
+  const inspecting = tool === 'Collision' && collisionMode === 'Inspect edges'
   const painting =
     tool === 'Sculpt' ||
-    tool === 'Collision' ||
+    (tool === 'Collision' && !inspecting) ||
     (tool === 'Paint' && brush?.kind === 'flo') ||
     (tool === 'Place' && brush?.kind === 'loc')
   const loader = useRef<ReturnType<typeof mapStream>>(null!)
@@ -431,9 +437,12 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
     view.current!.update(region, layers, selection)
   }, [region, layers, selection.level, assets])
   useEffect(() => {
-    view.current!.highlight.visible = !outlining
+    view.current!.setCollision(collision, channel)
+  }, [collision, channel, assets])
+  useEffect(() => {
+    view.current!.highlight.visible = !outlining && !inspecting
     view.current!.select(selection)
-  }, [selection, outlining])
+  }, [selection, outlining, inspecting])
   useEffect(() => {
     view.current!.focus(focus, focus.reset, focus.overhead)
   }, [focus])
@@ -450,6 +459,9 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
     busy,
     layers,
     collisionMode,
+    direction,
+    channel,
+    collisionPreview,
     sculptMode,
     sculptShape,
     sculptFalloff,
@@ -468,6 +480,32 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
   }, gestureInputs)
   useEffect(() => {
     if (pending) return
+    if (inspecting) {
+      const v = view.current!
+      const to = neighbor(selection, direction)
+      const tiles = [selection, to]
+      const placements: Placement[] = []
+      if (collisionPreview) {
+        const { map, change } = collisionPreview
+        if (change.kind === 'loc') {
+          const loc = change.after ?? change.before!
+          placements.push({ ...loc, ...world(loc, map) })
+        }
+      }
+      loader.current.preview([
+        squareName(to.x, to.z),
+        squareName(to.x, selection.z),
+        squareName(selection.x, to.z),
+      ])
+      const tint = collisionPreview
+        ? collisionPreview.fix.kind === 'remove'
+          ? 0xff5058
+          : 0x53ffad
+        : 0x65cfff
+      v.hover(tiles, placements, false, undefined, tint)
+      v.showEdge(selection, to, 0xffffff)
+      return
+    }
     if (roomPlan && room?.outline) {
       const v = view.current!
       loader.current.preview([])
@@ -579,7 +617,7 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
           hover.current = null
           drag.current = null
           down.current = null
-          if (!outlining) view.current?.hover([])
+          if (!outlining && !inspecting) view.current?.hover([])
         }}
         onPointerDown={(e) => {
           down.current = { x: e.clientX, y: e.clientY, button: e.button, id: e.pointerId }
@@ -632,8 +670,11 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
             const rect = e.currentTarget.getBoundingClientRect()
             hover.current = null
             if (outlining) setAreaHover(null)
-            else view.current!.hover([])
+            else if (!inspecting) view.current!.hover([])
             showMenu(menuAt(hit, assets, e.clientX - rect.left, e.clientY - rect.top))
+          } else if (!e.button && inspecting && !e.altKey) {
+            const hit = view.current!.pickEdge(e.clientX, e.clientY)
+            if (hit) inspectEdge(hit.from, hit.direction)
           } else if (!e.button && room && !e.altKey) {
             const hit = view.current!.pickPlane(e.clientX, e.clientY, true)
             if (hit && room.outline)
@@ -650,7 +691,7 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
             interact(view.current!, e.clientX, e.clientY, e.altKey, e.shiftKey)
         }}
         onPointerLeave={() => {
-          if (get().pending || drag.current) return
+          if (get().pending || drag.current || inspecting) return
           if (outlining) return setAreaHover(null)
           hover.current = null
           preview(view.current!, loader.current, null)
@@ -662,6 +703,14 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
             return
           }
           if (e.buttons || get().pending) return
+          if (inspecting) {
+            const hit = view.current!.pickEdge(e.clientX, e.clientY)
+            if (hit && cursor.current) {
+              const to = neighbor(hit.from, hit.direction)
+              cursor.current.textContent = hit.from.x + ', ' + hit.from.z + ' → ' + to.x + ', ' + to.z
+            }
+            return
+          }
           if (outlining) {
             const pt = view.current!.pickPlane(e.clientX, e.clientY, true)
             if (pt && cursor.current) cursor.current.textContent = pt.x + ', ' + pt.z
@@ -696,8 +745,9 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
       )}
       {layers.has('Collision') && (
         <div className="collisionLegend glass">
-          <span>Terrain block</span>
-          <span>Scenery block</span>
+          {channel === 'movement' && <span>Terrain</span>}
+          <span className={channel}>{channel === 'movement' ? 'Scenery' : 'Projectile block'}</span>
+          <span className="missingEdge">Unknown</span>
         </div>
       )}
       {room && dragArea && (
@@ -708,6 +758,7 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
       {areaMode && <AreaOptions area={areaPreview?.area ?? sourceArea} warning={warning} />}
       {(needsBrush ||
         painting ||
+        inspecting ||
         tool === 'Paste' ||
         tool === 'Move' ||
         tool === 'Sample' ||
@@ -759,16 +810,30 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
             </>
           )}
           {tool === 'Collision' &&
-            (['Block', 'Clear'] as const).map((mode) => (
+            (['Block', 'Clear', 'Inspect edges'] as const).map((mode) => (
               <button
                 key={mode}
                 aria-pressed={collisionMode === mode}
                 className={collisionMode === mode ? 'active' : ''}
-                onClick={() => set({ collisionMode: mode })}
+                onClick={() =>
+                  mode === 'Inspect edges'
+                    ? inspectEdge(selection, direction)
+                    : set({ collisionMode: mode, channel: 'movement' })
+                }
               >
                 {mode}
               </button>
             ))}
+          {inspecting && (
+            <select
+              aria-label="Collision display"
+              value={channel}
+              onChange={(e) => set({ channel: e.target.value === 'movement' ? 'movement' : 'projectiles' })}
+            >
+              <option value="movement">Movement</option>
+              <option value="projectiles">Projectiles</option>
+            </select>
+          )}
           {painting && (
             <div role="group" aria-label="Brush size" className="brushSizes">
               {tool !== 'Collision' && tool !== 'Sculpt' && 'Brush'}
@@ -792,7 +857,7 @@ export function World({ roomPlan }: { roomPlan?: RoomPlan }) {
                 ? 'Paste ' + clipboard.length
                 : tool === 'Move'
                   ? 'Move ' + group().length
-                  : !painting
+                  : !painting && !inspecting
                     ? group().length + ' selected'
                     : ''}
           {(tool === 'Move' || tool === 'Paste' || (painting && tool === 'Place')) && (

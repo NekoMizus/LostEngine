@@ -1409,3 +1409,84 @@ test('Biome preview protects a path, fishing bank and clearing through save and 
     await close()
   }
 })
+
+test('Inspect directional collision, preview a wall fix and pack the saved crossing', async ({}, info) => {
+  const { app, close, map, before, restart } = await launchStudio((file) => {
+    fs.writeFileSync(
+      file,
+      fs
+        .readFileSync(file, 'utf8')
+        .replace('0 25 32: 1278 10 3\n', '')
+        .replace('0 26 32: u50', '0 26 32: f1 u50')
+        .replace('==== LOC ====', '==== LOC ====\n0 26 32: 1602 0'),
+    )
+  })
+  try {
+    const page = await app.firstWindow()
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.locator('.mapName')).toContainText('m50_50')
+    await page.getByTitle('Overhead view').click()
+    const view = page.getByLabel('3D world')
+    const panel = page.locator('.edges')
+    const button = (name: string) => page.getByRole('button', { name, exact: true })
+    const inspect = async () => {
+      await page.getByTitle('Edit Collision').click()
+      await button('Inspect edges').click()
+      const box = (await view.boundingBox())!
+      const step = Math.min(box.width / 26, box.height / 20)
+      await page.mouse.click(box.x + box.width / 2 + step * 0.38, box.y + box.height / 2)
+      await expect(panel).toContainText('3225, 3232 → 3226, 3232')
+    }
+    await inspect()
+    const out = panel.locator('.edgeLine').first()
+    await expect(out).toContainText('BlockedBlocked')
+    await expect(panel).toContainText('timberwall')
+    await panel.getByText(/Jump to row/).click()
+    await expect(page.locator('.identity')).toContainText('1602')
+    await page.getByPlaceholder('Area, square or X, Z').fill('3225, 3232')
+    await page.keyboard.press('Enter')
+    await inspect()
+    await button('Clear terrain').click()
+    await expect(page.locator('button.save')).toBeDisabled()
+    await button('Apply').click()
+    await expect(out).toContainText('BlockedBlocked')
+    await page.getByLabel('Collision display').selectOption('projectiles')
+    await page.screenshot({ path: info.outputPath('edge.png') })
+    await panel.getByTitle('Rotate wall right').click()
+    await expect(panel.locator('.edgeLine').last()).toContainText('AfterOpenOpen')
+    await page.keyboard.press('Escape')
+    await expect(panel).toContainText('Shape 0 · 0°')
+    await panel.getByTitle('Rotate wall right').click()
+    await button('Apply').click()
+    await expect(out).toContainText('OpenOpen')
+    await page.keyboard.press('Control+z')
+    await panel.getByText('Remove', { exact: true }).click()
+    await button('Apply').click()
+    await expect(out).toContainText('OpenOpen')
+    await page.keyboard.press('Control+z')
+    await page.getByLabel(/Replace wall row/).selectOption('1582')
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await page.screenshot({ path: info.outputPath('edge-compact.png') })
+    await button('Apply').click()
+    await expect(panel).toContainText('Nonblocking wall')
+    await expect(out).toContainText('OpenOpen')
+    await page.locator('button.save').click()
+    await button('Save file').click()
+    await expect(page.locator('.review')).toHaveCount(0)
+    const saved = fs.readFileSync(map, 'utf8')
+    expect(saved).toBe(
+      before.replace('0 26 32: f1 u50', '0 26 32: u50').replace('0 26 32: 1602 0', '0 26 32: 1582 0'),
+    )
+    expect(errors).toEqual([])
+    const again = await restart()
+    await again.getByText('Pack map', { exact: true }).click()
+    const output = await again.locator('.modal .filepath').innerText()
+    const packed = packMap(readMap(saved))
+    for (const type of ['m', 'l'] as const)
+      expect(fs.readFileSync(path.join(output, type + '50_50')).equals(packed[type])).toBe(true)
+  } finally {
+    await close()
+  }
+})

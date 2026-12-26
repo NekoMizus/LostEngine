@@ -1174,9 +1174,6 @@ kbd {
   margin-right: 6px;
   background: #ff5058;
 }
-.collisionLegend span + span::before {
-  background: #ff9d26;
-}
 .menuBackdrop {
   position: absolute;
   inset: 0;
@@ -1672,4 +1669,59 @@ kbd {
 }
 .biomeLegend {
   justify-content: space-between;
+}
+.edges section {
+  padding: 12px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+.edges button {
+  border-color: var(--border);
+  padding: 5px 7px;
+  font-size: 12px;
+}
+.edges select {
+  min-width: 0;
+}
+.edgeActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.edgePreview {
+  display: grid;
+  gap: 7px;
+  color: var(--accent);
+}
+.edgeResults {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  font-size: 12px;
+  gap: 5px 9px;
+  font-variant-numeric: tabular-nums;
+}
+.edgeLine {
+  display: contents;
+}
+.edgeLine [data-state='Open'] {
+  color: #72e5b7;
+}
+.edgeLine [data-state='Blocked'] {
+  color: #ff8889;
+}
+.collisionLegend .movement::before {
+  background: #ffa233;
+}
+.collisionLegend .projectiles::before {
+  background: #c893ff;
+}
+.collisionLegend .missingEdge::before {
+  background: none;
+  height: 3px;
+  border-top: 2px dashed #c5cedd;
 }

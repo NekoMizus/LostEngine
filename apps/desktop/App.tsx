@@ -1,3 +1,4 @@
+import { buildCollisionIndex } from '../../packages/core/collision.ts'
 import { projectRoom } from '../../packages/core/room.ts'
 import type { Patch } from '../../packages/core/api.ts'
 import { SourceEditor } from '../../packages/editors/source.tsx'
@@ -219,7 +220,7 @@ function Modal() {
               ['Right drag', 'Orbit'],
               ['Right click', 'Actions on the active plane'],
               ['Layer name / eye', 'Choose tool / toggle visibility'],
-              ['Collision', 'Block or clear terrain by dragging'],
+              ['Collision', 'Inspect edges or paint terrain blocks'],
               ['Scroll', 'Zoom'],
               ['W A S D', 'Pan · Shift for larger steps'],
               ['Alt + click', 'Select terrain beneath scenery'],
@@ -457,16 +458,34 @@ const IslandEditor = lazy(() =>
 )
 const BiomeEditor = lazy(() => import('../../packages/editors/biome.tsx'))
 const DungeonEditor = lazy(() => import('../../packages/editors/dungeon.tsx'))
+const CollisionInspector = lazy(() => import('../../packages/editors/collision.tsx'))
 const RoomInspector = lazy(() => import('../../packages/editors/room.tsx'))
 
 function Workspace() {
-  const { project, selection, map, brush, tool, room, region } = useStudio()
+  const { project, selection, map, brush, tool, room, region, layers, collisionMode, collisionPreview } =
+    useStudio()
   const square = region[map]
   const plan = useMemo(
     () => room && projectRoom(square, map, selection.level, room),
     [square, map, selection.level, room],
   )
   const assets = useMemo(() => new Assets(project!), [project])
+  const visible = layers.has('Collision')
+  const collision = useMemo(
+    () => (visible ? buildCollisionIndex(region, assets, selection.level) : undefined),
+    [visible, region, assets, selection.level],
+  )
+  const projected = useMemo(
+    () =>
+      collisionPreview && collision
+        ? buildCollisionIndex(
+            { ...region, [collisionPreview.map]: collisionPreview.after },
+            assets,
+            selection.level,
+          )
+        : collision,
+    [collision, collisionPreview, region, assets, selection.level],
+  )
   useEffect(() => {
     assets.ready.catch(report)
     return () => assets.dispose()
@@ -490,9 +509,13 @@ function Workspace() {
       >
         <Outliner />
         <Split name="left" />
-        <World roomPlan={plan} />
+        <World roomPlan={plan} collision={projected} />
         <Split name="right" flip />
-        {room && plan ? (
+        {tool === 'Collision' && collisionMode === 'Inspect edges' && collision && projected ? (
+          <Suspense fallback={<aside className="inspector" />}>
+            <CollisionInspector index={collision} projected={projected} />
+          </Suspense>
+        ) : room && plan ? (
           <Suspense fallback={<aside className="inspector" />}>
             <RoomInspector room={room} plan={plan} />
           </Suspense>
@@ -533,6 +556,7 @@ function keys(e: KeyboardEvent) {
       set({ panel: s.panel === 'review' && s.review?.kind === 'source' ? 'source' : null, review: undefined })
     return
   }
+  if (s.collisionPreview && e.key === 'Escape') return set({ collisionPreview: undefined })
   if (s.room && e.key === 'Escape') return selectTool('Select')
   if (
     (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') ||

@@ -1,3 +1,5 @@
+import { collisionMesh, pickDirection, edgeArrow } from './collision.ts'
+import type { CollisionIndex } from '../core/collision.ts'
 import { changedChunks, coverage, mapOrigins, type Chunk } from './coverage.ts'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -81,12 +83,15 @@ export class Viewport {
   region: Region = {}
   land!: Landscape
   layers = new Set<Layer>()
+  collision?: CollisionIndex
+  channel: 'movement' | 'projectiles' = 'movement'
   chunks = new Map<
     string,
     {
       ground: T.Group
       objects: T.Group
       markers: T.Group
+      overlay?: T.Mesh | null
       surface: T.Mesh
       hits: Map<string, Pick[]>
       stale: boolean
@@ -226,6 +231,26 @@ export class Viewport {
     this.area = undefined
     this.select(selection)
   }
+  setCollision(index: CollisionIndex | undefined, channel: 'movement' | 'projectiles') {
+    this.collision = index
+    this.channel = channel
+    for (const chunk of this.chunks.values()) {
+      if (chunk.overlay) {
+        chunk.overlay.removeFromParent()
+        release(chunk.overlay)
+      }
+      chunk.overlay = undefined
+    }
+    this.draw()
+  }
+  private overlay(c: Chunk) {
+    const chunk = this.chunks.get(c.id)!
+    if (!this.collision || chunk.overlay !== undefined) return false
+    const mesh = collisionMesh(this.collision, this.land, c, this.channel)
+    if (mesh) chunk.markers.add(mesh)
+    chunk.overlay = mesh ?? null
+    return true
+  }
   private stream() {
     const target = this.controls.target
     if (!this.area) {
@@ -239,9 +264,17 @@ export class Viewport {
     const deadline = performance.now() + 7
     for (const c of this.area.chunks) {
       const old = this.chunks.get(c.id)
-      if ((old && !old.stale) || !this.region[c.name]) continue
+      if (!this.region[c.name]) continue
+      if (old && !old.stale) {
+        if (this.overlay(c) && performance.now() >= deadline) {
+          this.draw()
+          break
+        }
+        continue
+      }
       if (old) this.removeChunk(c.id)
       this.buildChunk(c)
+      this.overlay(c)
       const p = this.selection
       if (
         (p.x >= c.x && p.x < c.x + 32 && p.z >= c.z && p.z < c.z + 32) ||
@@ -271,32 +304,12 @@ export class Viewport {
     this.markers.add(markers)
     this.chunks.set(c.id, { ground, objects, markers, surface, hits: hitsByRow, stale: false })
     const batches = new Map<Geometry, Batch>()
-    const dots = new Map<number, { matrix: T.Matrix4; spawn?: Point }[]>()
-    const dot = (
-      x: number,
-      h: number,
-      z: number,
-      color: number,
-      width: number,
-      length: number,
-      spawn?: Point,
-    ) => {
-      const list = dots.get(color) ?? []
-      list.push({ matrix: new T.Matrix4().makeScale(width, 0.06, length).setPosition(x, h, z), spawn })
-      dots.set(color, list)
-    }
-    if (layers.has('Collision')) {
-      const level = selection.level
-      for (let wx = x - radius; wx < x + radius; wx++)
-        for (let wz = z - radius; wz < z + radius; wz++)
-          if (this.land.tile(wx, wz, level).flags & 1)
-            dot(wx + 0.5, this.land.center({ x: wx, z: wz, level }) + 0.04, -wz - 0.5, 0xff343e, 0.96, 0.96)
-    }
+    const dots = new Map<number, Point[]>()
     {
       const name = c.name,
         square = this.region[name]
       const o = origin(name)
-      if (layers.has('Scenery') || layers.has('Collision'))
+      if (layers.has('Scenery'))
         for (const p of square.locs) {
           const wx = o.x + p.x,
             wz = o.z + p.z
@@ -304,16 +317,6 @@ export class Viewport {
           const def = this.assets.definitions.get(p.id)
           if (!def) continue
           const h = this.land.center({ x: wx, z: wz, level: p.level })
-          if (
-            layers.has('Collision') &&
-            p.level === selection.level &&
-            def.fields.blockwalk !== 'no' &&
-            (p.shape < 4 || (p.shape >= 9 && p.shape < 22) || (p.shape === 22 && def.fields.active === 'yes'))
-          ) {
-            const { width, length } = footprint(def, p)
-            dot(wx + width / 2, h + 0.08, -wz - length / 2, 0xff9d26, width - 0.25, length - 0.25)
-          }
-          if (!layers.has('Scenery')) continue
           const geo = this.assets.geometry(def, p.shape)
           if (!geo) continue
           const place = (angle: number, mirror = false) => {
@@ -340,8 +343,9 @@ export class Viewport {
             wx = o.x + ((k >> 6) & 63),
             wz = o.z + (k & 63)
           if (level !== selection.level || wx < c.x || wx >= c.x + 32 || wz < c.z || wz >= c.z + 32) continue
-          const spawn = { x: wx, z: wz, level }
-          dot(wx + 0.5, this.land.center(spawn) + 0.15, -wz - 0.5, color, 0.57, 0.57, spawn)
+          const list = dots.get(color) ?? []
+          list.push({ x: wx, z: wz, level })
+          dots.set(color, list)
         }
       }
     }
@@ -358,15 +362,22 @@ export class Viewport {
         new T.MeshBasicMaterial({
           color,
           transparent: true,
-          opacity: list[0].spawn ? 0.72 : 0.56,
+          opacity: 0.72,
           depthTest: false,
           depthWrite: false,
         }),
         list.length,
       )
-      list.forEach((m, i) => mesh.setMatrixAt(i, m.matrix))
-      if (list[0].spawn) mesh.userData.spawns = list.map((m) => m.spawn)
-      mesh.renderOrder = list[0].spawn ? 3 : color === 0xff343e ? 1 : 2
+      list.forEach((p, i) =>
+        mesh.setMatrixAt(
+          i,
+          new T.Matrix4()
+            .makeScale(0.57, 0.06, 0.57)
+            .setPosition(p.x + 0.5, this.land.center(p) + 0.15, -p.z - 0.5),
+        ),
+      )
+      mesh.userData.spawns = list
+      mesh.renderOrder = 3
       markers.add(mesh)
     }
   }
@@ -456,6 +467,18 @@ export class Viewport {
     const point = ground && ray.intersectObject(ground).find((hit) => hit.object instanceof T.Mesh)?.point
     if (!point) return null
     return { x: Math.floor(point.x), z: Math.floor(-point.z), level: this.selection.level }
+  }
+  pickEdge(x: number, y: number) {
+    const hit = this.ray(x, y).intersectObject(this.surfaces)[0]?.point
+    if (!hit) return
+    return {
+      from: { x: Math.floor(hit.x), z: Math.floor(-hit.z), level: this.level },
+      direction: pickDirection(hit.x, -hit.z),
+    }
+  }
+  showEdge(from: Point, to: Point, color: number) {
+    this.cursor.add(edgeArrow(this.land, from, to, color))
+    this.draw()
   }
   pickPlane(x: number, y: number, includeGaps = false) {
     const ray = this.ray(x, y)

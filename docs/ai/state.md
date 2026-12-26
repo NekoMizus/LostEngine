@@ -50,6 +50,16 @@ discard(): void
 - `copyGroup()` → `pasteTool()` → repeated click. Move/Paste/Place scenery rotate preview via `angle`.
 - `stroke(points,from,to,size,shape?,falloff?)` interpolates into a Map keyed by world level, X and Z. Defaults to Square, no falloff. Only [Sculpt](islands.md#sculpt-terrain) uses optional shapes, weights and sizes above 5. Cancel pending strokes when mode, shape, falloff or strength changes. Commit on release. Floor writes `id+1` to `o` when `overlay=yes` else `u`. Sample prefers `o || u`. NPC/OBJ single click.
 
+## Directional collision
+
+`packages/core/collision.ts` · Static revision 289 rules. No Engine dependency.
+
+- `buildCollisionIndex(region, catalog, level)` takes loaded drafts, a scenery ID map in `definitions`, a model name set in `names` and an effective plane. Plane 1 flag 2 lowers each terrain or placement anchor one level. Ignore negative levels.
+- `inspectStep(index, from, to)` takes adjacent world points on that plane. Returns `movement` and `projectiles` (Open, Blocked or Unknown), source `terrain`, placement `rows` deduplicated by map and line, and `missing` maps. Check destination and both orthogonal steps for a diagonal. Unknown data takes precedence. Projectile checks use directional masks only.
+- `blockwalk=no` disables both channels. `blockrange=no` leaves movement only. Shapes 0–3 mirror wall faces on both tiles, 4–8 have no collision, 9–21 use rotated width and length, and active 22 blocks walking only. Infer absent active from a shape 10 model or an operation.
+- `inspectEdge(from, direction)` selects Collision → Inspect edges. Directions run clockwise from west (0) to southwest (7). For example, `inspectStep(index, p, neighbor(p, 4))` tests east.
+- `stageFix(map, fix, catalog)` previews one local terrain or wall edit. `applyFix(preview, catalog)` revalidates the snapshot, then uses one history frame while preserving the inspected step. Selection, source or tool changes invalidate the preview. Use `go(world(loc, map))` for the exact stacked row.
+
 ## Rectangular areas
 
 - `startArea()` enters Area mode. Drag on the active plane. `captureArea(square, map, anchor, end, definitions)` takes inclusive world corners in one square. Store the resulting `Area` in `rectangle`. Cells and scenery use offsets from the first corner. Capture stacked rows and spawn quantities independently of visibility.

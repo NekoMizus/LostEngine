@@ -41,4 +41,4 @@ Press **G** to show tile edges. Hold **Alt** and click the ground beneath an obj
 
 In **World → Layers**, turn off **Upper levels** to see under roofs. Use the **Plane** menu on the top toolbar to view a specific level from 0 to 3. Plane 0 is ground level. The separate **Plane** field under **Transform** moves selected scenery, so use the toolbar when you just want to look.
 
-Click the eye beside **Collision** to preview movement blocks. Click the name to [paint collision](layers.md). Right-click the map to choose among visible targets on the selected plane. After moving a wall or placing scenery near a path, [try walking through the area](building-and-playing.md) to check the result.
+Click the eye beside **Collision** to preview movement blocks. Click the name to [paint collision](layers.md) or [inspect a blocked step](layers.md#inspect-a-blocked-step). Right-click the map to choose among visible targets on the selected plane. After moving a wall or placing scenery near a path, [try walking through the area](building-and-playing.md) to check the result.

@@ -19,6 +19,7 @@ import {
   local,
   notice,
   paintCollision,
+  inspectEdge,
   set,
   world,
   type EditableLayer,
@@ -155,7 +156,7 @@ function contextTargets(hit: ContextHit, assets: Catalog) {
   }
   if (s.layers.has('Collision')) {
     const blocked = !!(tile && tile.flags & 1)
-    const actions: Action[] = [['Inspect collision', () => void go(p, false)]]
+    const actions: Action[] = [['Inspect collision', () => inspectEdge(p, 0)]]
     if (editable)
       actions.push([
         blocked ? 'Clear terrain collision' : 'Block movement',

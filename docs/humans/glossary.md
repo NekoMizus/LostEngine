@@ -6,7 +6,7 @@
 | Brush | A tool that applies a floor or places scenery across one or more tiles. |
 | Cache | Files prepared for the game to load. |
 | Checksum or CRC | A number calculated from a file. A different number means the contents differ. |
-| Collision | Rules about where movement is blocked. The editor shows an estimate. |
+| Collision | Rules that block movement or projectiles. The editor checks static terrain and scenery for a single step. |
 | Compile | Check scripts and turn project files into game data. |
 | Content | The folder holding the editable world and its assets. |
 | Coordinates | The X and Z numbers that identify a position on the map. |
