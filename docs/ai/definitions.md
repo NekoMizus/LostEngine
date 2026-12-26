@@ -46,6 +46,15 @@ definitionCopy(text: string, line: number, symbol: string, destination?: string)
 - Resolve modelN/headN by model symbol, readyanim and one or four walkanim symbols via seq. Warn on missing references and keep the value. Use [transient geometry](assets.md) for previews.
 - `actionLinks(handlers, 'op3', symbol, category)` resolves `opnpc3` and `apnpc3` independently. Return all declarations at the first matching scope per trigger, in order of symbol, `_category`, then `_`. For example, duplicating Zeke retains `[opnpc3,_shop_keeper]` through category. No scripts are generated.
 
+## Monster combat (289)
+
+`packages/formats/combat.ts` · `packages/editors/combat.tsx`
+
+- `combatRows(fields)` groups supported rows by key in source order. A projected parameter field stores everything through the comma and following whitespace in its prefix. Pass that exact field to `editCombat(text, line, key, value, field)` or omit the field to insert an override. Example — changing `param=slashdefence,15` to 20 retains the other parameters. Last occurrence wins. Compare occurrences with `itemChanges` on flattened groups.
+- Base levels, `respawnrate` and `attackrange` are direct fields. Range defaults to 0 and accepts 0–32767. Read parameter defaults from `catalog.param`, including explicit `null`. Absent defaults stay absent. Resolve constants through `itemIndex` without rewriting expressions. Sequence and sound types are `seq` and `synth`. Other supported parameters use signed 32-bit integers. `combatIssues(fields, index, baseline)` blocks new errors and counts all parameter rows toward 255.
+- `combatLinks(handlers, symbol, category, op2)` selects each trigger independently with the action lookup precedence above. Include player operation and approach only when slot 2 is present. The standard queue roles 1–3 are retaliation, damage and death. A matching declaration can still have conditions that prevent an attack. The read-only viewer checks the indexed header against `window.studio.source(file)`.
+- Use [explicit playback links](assets.md) for effective sequences. The standard melee and ranged attacks read `attack_anim`. Magic can fall back to spell data. The default spawn handler computes combat XP unless `combat_xp_multiplier` overrides it.
+
 ## Visual item editor (289)
 
 `packages/editors/item.tsx` · `packages/formats/item.ts`

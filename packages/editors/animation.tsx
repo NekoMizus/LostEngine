@@ -3,22 +3,34 @@ import { Play, Pause } from 'lucide-react'
 import { AssetContext, Preview, IconButton } from '../ui/widgets.tsx'
 import type { Definition } from '../formats/definitions.ts'
 
-export function AnimationPreview({ def, transient = false }: { def: Definition; transient?: boolean }) {
+export function AnimationPreview({
+  def,
+  transient = false,
+  sequences,
+}: {
+  def: Definition
+  transient?: boolean
+  sequences?: string[]
+}) {
   const assets = useContext(AssetContext)
   const { catalog } = assets.project
   const { anim, readyanim, walkanim } = def.fields
   const links = useMemo(() => {
-    const symbols = new Set([readyanim, ...(walkanim ?? '').split(','), anim])
+    const symbols = new Set(sequences ?? [readyanim, ...(walkanim ?? '').split(','), anim])
     return [...symbols].flatMap((symbol) => {
       const seq = catalog.seq?.find((d) => d.symbol === symbol)
       if (!seq) return []
       const frames = assets.sequence(seq)
       return frames.length ? [{ symbol, frames }] : []
     })
-  }, [anim, readyanim, walkanim, assets])
+  }, [anim, readyanim, walkanim, assets, sequences])
   const [choice, setSeq] = useState(''),
     [index, seek] = useState(0),
     [playing, play] = useState(false)
+  // Follow the focused combat parameter when its draft value changes.
+  useEffect(() => {
+    if (sequences) setSeq(sequences[0] ?? '')
+  }, [sequences?.[0]])
   const seq = links.find((s) => s.symbol === choice) ?? links[0]
   const frames = seq?.frames ?? []
   const frame = frames[index] ?? frames[0]

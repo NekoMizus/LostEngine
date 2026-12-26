@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, FileCode2, List } from 'lucide-react'
+import { Copy, FileCode2, List, Swords } from 'lucide-react'
 import { ItemEditor } from './item.tsx'
 import { itemIssues } from '../formats/item.ts'
+import { CombatEditor } from './combat.tsx'
+import { baseDefaults, combatIssues } from '../formats/combat.ts'
 import { NpcEditor } from './npc.tsx'
 import { npcNumberError } from '../formats/npc.ts'
 import { sourceDefinitions } from '../formats/definitions.ts'
@@ -179,7 +181,8 @@ export function SourceEditor() {
     [text, change] = useState(initial ?? '')
   const [symbol, rename] = useState(''),
     [copy, duplicate] = useState(false),
-    [raw, rawMode] = useState(false)
+    [raw, rawMode] = useState(false),
+    [combat, showCombat] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const kind = file.split('.').at(-1)!
   const visual = useMemo(() => {
@@ -198,8 +201,9 @@ export function SourceEditor() {
   )
   const showSource = raw || !form
   const bodyStart = isolated ? text.indexOf('\n') + 1 : 0
-  const baseline = useMemo(() => (item ? record(original!, line)!.fields : []), [item, original, line])
-  const issues = item && form ? itemIssues(form.fields, project!.itemIndex!, baseline) : []
+  const baseline = useMemo(() => (visual ? record(original!, line)!.fields : []), [visual, original, line])
+  const issues =
+    visual && form ? (item ? itemIssues : combatIssues)(form.fields, project!.itemIndex!, baseline) : []
   let warning = ''
   if (isolated) {
     if (!/^\w+$/.test(symbol)) warning = 'Use letters, digits and underscores for the new symbol.'
@@ -218,6 +222,7 @@ export function SourceEditor() {
   }
   if (npc && form && !warning) {
     for (const field of form.fields) {
+      if (baseDefaults.has(field.name)) continue
       warning = npcNumberError(field.name, field.value) ?? ''
       if (warning) break
     }
@@ -330,10 +335,29 @@ export function SourceEditor() {
       </div>
       {form && (
         <div className="formatBar">
-          <button disabled={copy && !visual} className={!raw ? 'active' : ''} onClick={() => rawMode(false)}>
+          <button
+            disabled={copy && !visual}
+            className={!raw && !combat ? 'active' : ''}
+            onClick={() => {
+              rawMode(false)
+              showCombat(false)
+            }}
+          >
             <List />
             Fields
           </button>
+          {npc && (
+            <button
+              className={combat && !raw ? 'active' : ''}
+              onClick={() => {
+                rawMode(false)
+                showCombat(true)
+              }}
+            >
+              <Swords />
+              Combat
+            </button>
+          )}
           <button disabled={copy && !visual} className={raw ? 'active' : ''} onClick={() => rawMode(true)}>
             <FileCode2 />
             Source
@@ -385,6 +409,17 @@ export function SourceEditor() {
       ) : item ? (
         <ItemEditor
           original={item}
+          symbol={copy ? symbol : form.symbol}
+          text={text}
+          line={currentLine}
+          fields={form.fields}
+          baseline={baseline}
+          issues={issues}
+          change={change}
+        />
+      ) : npc && combat ? (
+        <CombatEditor
+          original={npc}
           symbol={copy ? symbol : form.symbol}
           text={text}
           line={currentLine}

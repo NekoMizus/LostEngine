@@ -1981,3 +1981,43 @@ kbd {
     margin-top: 5px;
   }
 }
+
+.combatEditor .npcValue span {
+  width: 120px;
+  text-transform: capitalize;
+}
+.combatEditor summary {
+  color: var(--accent);
+  cursor: pointer;
+}
+.combatLink {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+}
+.combatLink small {
+  display: block;
+  margin-top: 4px;
+}
+.combatSource {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
+.combatSource textarea.code {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  line-height: 20px;
+}
+.combatEditor .preview.large {
+  height: clamp(108px, calc(57vh - 275px), 300px);
+  flex: none;
+}

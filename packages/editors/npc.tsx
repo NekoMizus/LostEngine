@@ -3,6 +3,8 @@ import { Plus, X } from 'lucide-react'
 import type { Definition } from '../formats/definitions.ts'
 import { FieldInput } from './field.tsx'
 import { setField, removeFields, type Field } from '../formats/records.ts'
+import { resolved } from '../formats/item.ts'
+import { baseDefaults } from '../formats/combat.ts'
 import { actionLinks, npcNumberError, stats } from '../formats/npc.ts'
 import { hsl, hsl15 } from '../renderer/assets.ts'
 import { AssetContext, IconButton, Section } from '../ui/widgets.tsx'
@@ -83,7 +85,8 @@ export function NpcEditor({ original, symbol, text, line, fields, change }: Prop
     const seq = key === 'readyanim' || key === 'walkanim'
     const warning =
       reference(key, value) ||
-      (value && npcNumberError(key, value)) ||
+      (value &&
+        npcNumberError(key, baseDefaults.has(key) ? resolved(value, assets.project.itemIndex!) : value)) ||
       (!value && (model || seq) && !placeholder && 'Choose a symbol or remove the row.')
     return (
       <div className="npcValue">
@@ -112,10 +115,11 @@ export function NpcEditor({ original, symbol, text, line, fields, change }: Prop
   function row(key: string, field?: Field, removable = true, index = 0) {
     const value = field?.value ?? ''
     const set = (v: string) => edit(setField(text, line, key, v, field))
-    const fallback =
-      stats.includes(key) || key === 'size' ? 'Default 1' : key === 'respawnrate' ? 'Default 100' : 'Not set'
+    const missing = key === 'size' ? '1' : baseDefaults.get(key)
+    const fallback = missing === undefined ? 'Not set' : 'Default ' + missing
     const links =
       actions.includes(key) && value ? actionLinks(npcHandlers, key, symbol, draft.fields.category) : []
+    const ticks = key === 'respawnrate' ? resolved(value || missing!, assets.project.itemIndex!) : undefined
     const walk = key === 'walkanim' ? value.split(',') : []
     return (
       <div className="npcRow" key={key + index}>
@@ -169,9 +173,7 @@ export function NpcEditor({ original, symbol, text, line, fields, change }: Prop
             ) : (
               <small className="npcWarning">No matching script</small>
             ))}
-          {key === 'respawnrate' && !npcNumberError(key, value || '100') && (
-            <small>{(Number(value || '100') * 6) / 10} seconds</small>
-          )}
+          {ticks && !npcNumberError(key, ticks) && <small>{(Number(ticks) * 6) / 10} seconds</small>}
         </div>
         {field && removable && remove([field])}
       </div>

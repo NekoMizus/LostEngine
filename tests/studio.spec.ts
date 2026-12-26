@@ -1,3 +1,5 @@
+import { fork } from 'node:child_process'
+import { once } from 'node:events'
 import { baseHeight } from '../packages/core/height.ts'
 import { test, expect, _electron as electron } from '@playwright/test'
 import { diff, Jimp } from 'jimp'
@@ -2061,6 +2063,222 @@ buildappearance(worn);`,
     await client.waitForTimeout(1500)
     await client.screenshot({ path: info.outputPath('equipment.png') })
     await client.close()
+  } finally {
+    await close()
+  }
+})
+
+test('Combat edits one shared warrior and plays the replacement attack in a local fight', async ({}, info) => {
+  test.setTimeout(180000)
+  const { app, root, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const file = path.join(root, 'scripts/areas/area_alkharid/configs/alkharid.npc')
+    const read = () => fs.readFileSync(file, 'utf8')
+    const before = read()
+    const modal = page.getByRole('dialog')
+    const button = (name: string) => modal.getByRole('button', { name, exact: true })
+    const field = (name: string) => modal.getByLabel(name, { exact: true })
+    async function open(symbol: string) {
+      await expect(page.locator('.busy')).toHaveCount(0)
+      await page.getByLabel('Asset category').selectOption('npc')
+      await page.getByPlaceholder('Search npcs').fill(symbol)
+      await page
+        .locator('[title^="' + symbol + ' •"]')
+        .first()
+        .click()
+      await page.getByText('Edit definition').click()
+      await button('Combat').click()
+    }
+    await open('zeke')
+    await expect(modal).toContainText('No op2 action')
+    await expect(field('attack_anim')).toHaveAttribute('placeholder', 'Default human_unarmedpunch')
+    await button('Duplicate').click()
+    await field('attack_anim').pressSequentially('human_sword_stab')
+    await expect(field('Animation sequence')).toHaveValue('human_sword_stab')
+    await button('Cancel copy').click()
+    await expect(button('Review changes')).toBeDisabled()
+    await button('Close').click()
+    await open('al_kharid_warrior')
+    await expect(modal).toContainText('Resolves to 1')
+    await expect(field('Animation sequence')).toHaveValue('human_sword_slash')
+    await modal.screenshot({ path: info.outputPath('combat.png') })
+    await field('slashdefence').fill('20')
+    await field('attack_anim').fill('missing_sequence')
+    await expect(button('Review changes')).toBeDisabled()
+    await field('attack_anim').fill('human_sword_stab')
+    await expect(field('Animation sequence')).toHaveValue('human_sword_stab')
+    await modal.getByTitle('Play animation').click()
+    await expect(field('Frame')).not.toHaveValue('0')
+    await button('Original').click()
+    await expect(field('Animation sequence')).toHaveValue('human_sword_slash')
+    await button('Draft').click()
+    await expect(modal.locator('.itemChanges')).toContainText('slashdefence 15 → 20')
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await field('attack_anim').scrollIntoViewIfNeeded()
+    await modal.screenshot({ path: info.outputPath('combat-compact.png') })
+    await modal.locator('summary').click()
+    await expect(modal).toContainText('Attack · Global · [ai_opplayer2,_]')
+    await modal.getByText('Retaliation · NPC · [ai_queue1,al_kharid_warrior]').click()
+    await expect(field('Handler source')).toHaveValue(/npc_default_retaliate/)
+    await modal.screenshot({ path: info.outputPath('handler.png') })
+    await button('Back to combat').click()
+    await button('Source').click()
+    const after = before
+      .replace('param=attack_anim,human_sword_slash', 'param=attack_anim,human_sword_stab')
+      .replace('param=slashdefence,15', 'param=slashdefence,20')
+    await expect(field('Source')).toHaveValue(after)
+    await field('Source').fill(after.replace('slashdefence,20', 'slashdefence,^bad'))
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Source').fill(after)
+    await button('Combat').click()
+    await button('Review changes').click()
+    await button('Cancel').click()
+    expect(read()).toBe(before)
+    await expect(field('attack_anim')).toHaveValue('human_sword_stab')
+    await button('Review changes').click()
+    fs.writeFileSync(file, before + '\n// concurrent edit\n')
+    await button('Save file').click()
+    await expect(page.locator('.toast.error')).toContainText('changed outside')
+    expect(read()).toBe(before + '\n// concurrent edit\n')
+    fs.writeFileSync(file, before)
+    await button('Save file').click()
+    await expect(modal).toHaveCount(0)
+    expect(read()).toBe(after)
+    await open('al_kharid_warrior')
+    await expect(field('slashdefence')).toHaveValue('20')
+    await button('Close').click()
+
+    if (!fs.existsSync('dist/engine289.mjs')) return
+    // Start a normal op2 interaction next to the player after login in this disposable copy.
+    const login = path.join(root, 'scripts/login_logout/login.rs2')
+    fs.writeFileSync(
+      login,
+      fs
+        .readFileSync(login, 'utf8')
+        .replace('last_login_info;', 'mes("Combat test ready.");')
+        .replace(
+          '[login,_]',
+          `[login,_]
+%tutorial = ^tutorial_complete;
+queue(test_warrior, 0, 5);`,
+        ) +
+        `
+[queue,test_warrior]
+npc_add(movecoord(coord, 0, 0, 1), al_kharid_warrior, 60);
+p_opnpc(2);
+`,
+    )
+    await page.getByText('Build', { exact: true }).click()
+    await page.getByText('Compile project · 289').click()
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 60000 })
+    if (await page.locator('.toast.error').count())
+      throw Error(await page.locator('.toast.error').innerText())
+    await expect(modal).toContainText('Verified 2136')
+    if (await page.locator('button.play').isDisabled()) return
+    const stage = await modal.locator('code.filepath').innerText()
+    const world = fork(path.resolve('tests/combat-world.mjs'), [], { cwd: stage })
+    try {
+      const events: { npc: number; seq: number }[] = []
+      world.on('message', (m) => {
+        if (typeof m === 'object' && m && 'seq' in m) events.push(m as (typeof events)[number])
+      })
+      const [address] = await once(world, 'message', { signal: AbortSignal.timeout(45000) })
+      expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+      const popup = app.waitForEvent('window')
+      await app.evaluate(async ({ BrowserWindow }, url) => {
+        const win = new BrowserWindow({
+          width: 980,
+          height: 720,
+          webPreferences: { sandbox: true, partition: 'combat-test' },
+        })
+        await win.loadURL(url)
+      }, address + '/rs2.cgi')
+      const client = await popup
+      const canvas = client.locator('canvas#canvas')
+      await expect(canvas).toBeVisible()
+      await client.waitForTimeout(4000)
+      await canvas.click({ position: { x: 462, y: 291 } })
+      await client.waitForTimeout(250)
+      await client.keyboard.type('fighttester', { delay: 30 })
+      await client.keyboard.press('Tab')
+      await client.keyboard.type('local', { delay: 30 })
+      await canvas.click({ position: { x: 302, y: 321 } })
+      const seqs = fs.readFileSync(path.join(root, 'pack/seq.pack'), 'utf8').split(/\r?\n/)
+      const id = (name: string) => Number(seqs.find((row) => row.endsWith('=' + name))!.split('=')[0])
+      const defend = id('human_sword_def'),
+        attack = id('human_sword_stab')
+      await expect
+        .poll(
+          () =>
+            events.some(
+              (e, i) =>
+                e.seq === attack && events.slice(0, i).some((d) => d.npc === e.npc && d.seq === defend),
+            ),
+          { timeout: 20000 },
+        )
+        .toBe(true)
+      await client.screenshot({ path: info.outputPath('fight.png') })
+      await client.close()
+    } finally {
+      if (world.exitCode === null && !world.signalCode) {
+        const exited = once(world, 'exit')
+        world.kill('SIGKILL')
+        await exited
+      }
+    }
+  } finally {
+    await close()
+  }
+})
+
+test('Combat keeps individual overrides editable without a matching attack handler', async () => {
+  const { app, close } = await launchStudio((map) => {
+    const scripts = path.resolve(path.dirname(map), '../scripts')
+    fs.writeFileSync(path.join(scripts, 'test.constant'), '^test_hp = 12\n')
+    const combat = path.join(scripts, 'skill_combat/scripts/npc/npc_combat.rs2')
+    fs.writeFileSync(
+      combat,
+      fs.readFileSync(combat, 'utf8').replace('[ai_opplayer2,_]', '[ai_opplayer2,al_kharid_warrior]'),
+    )
+    const file = path.join(scripts, 'areas/area_alkharid/configs/alkharid.npc')
+    fs.writeFileSync(
+      file,
+      fs.readFileSync(file, 'utf8').replace(
+        '[zeke]',
+        `[zeke]
+param=attack_anim,human_sword_slash
+param=damagetype,^unknown_style
+param=attack_anim,human_sword_stab // keep`,
+      ),
+    )
+  })
+  try {
+    const page = await app.firstWindow()
+    const modal = page.getByRole('dialog')
+    const button = (name: string) => modal.getByRole('button', { name, exact: true })
+    const field = (name: string) => modal.getByLabel(name, { exact: true })
+    await page.getByLabel('Asset category').selectOption('npc')
+    await page.getByPlaceholder('Search npcs').fill('zeke')
+    await page.locator('[title^="zeke •"]').first().click()
+    await page.getByText('Edit definition').click()
+    await button('Combat').click()
+    await expect(modal).toContainText('No matching combat attack handler')
+    await expect(modal).toContainText('Existing · Unresolved constant')
+    await expect(field('Animation sequence')).toHaveValue('human_sword_stab')
+    await field('attack_anim #2').fill('human_unarmedkick')
+    await expect(field('Animation sequence')).toHaveValue('human_unarmedkick')
+    await expect(button('Review changes')).toBeEnabled()
+    await button('Remove attack_anim #2').click()
+    await expect(field('Animation sequence')).toHaveValue('human_sword_slash')
+    await field('hitpoints').fill('^test_hp')
+    await expect(modal).toContainText('Resolves to 12')
+    await button('Fields').click()
+    await expect(modal).not.toContainText('hitpoints must be')
+    await button('Source').click()
+    await expect(field('Source')).toHaveValue(
+      /param=attack_anim,human_sword_slash\nparam=damagetype,\^unknown_style\n\/\/ keep/,
+    )
   } finally {
     await close()
   }

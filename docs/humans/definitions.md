@@ -45,6 +45,23 @@ Action text sets a menu label. To make **Greet** do something, [write a RuneScri
 - **Base stats** accept 0–5000. **Respawn** accepts 0–12000 ticks. Each tick is 0.6 seconds. Omitted stats default to 1 and the respawn rate defaults to 100 ticks. Defaults remain absent until entered. Use the remove button to restore a default.
 - **Additional fields** keeps repeated parameters separate. **Source** edits the shared file or, while copying, just the new section's body. Set the copy's header through **New symbol**. Save changes outside the selected NPC before duplicating it. Other revisions use the general fields editor.
 
+## Configure monster combat
+
+In revision 289, **Fields**, **Combat** and **Source** share one draft. Editing a shared NPC changes every spawn of that definition. Use a practice copy of Content for this example.
+
+1. In **Assets → NPCs**, search for `al_kharid_warrior` and choose **Edit definition → Combat**.
+2. Expand **RuneScript handlers**. Open the NPC's retaliation handler to see how it calls other warriors for help. Choose **Back to combat**. The global attack handler calls `npc_default_attack`, which reads `attack_anim`.
+3. Under **Animations**, change **Attack** from `human_sword_slash` to `human_sword_stab`. Play the sequence or drag the frame slider. Switch between **Original** and **Draft** to compare the sword movements.
+4. Under **Defense**, change **Slash defense** from 15 to 20. The comparison should list two changes. Leave **Damage style** at `^slash_style`. This changes the animation while retaining slash damage.
+5. Choose **Review changes**. Check that only the two intended parameter values changed. Choose **Save file**, then [compile and play](building-and-playing.md). Attack a warrior in Al-Kharid and watch for the stabbing motion when it retaliates.
+
+### Read a combat definition
+
+- **Base levels**, **Offense** and **Timing and behavior** show levels, bonuses, attack range in tiles and delays in ticks. One tick is 0.6 seconds. A default appears as a hint until you enter an override. Remove the override with **×**. If a key repeats, the last row takes effect. Removing it exposes the previous value.
+- Type a sequence or sound symbol for suggestions. The preview plays available animation frames. Sound fields check synth references without playing audio. Constants such as `^slash_style` keep their spelling. Fix new errors before review. **Existing** warnings can remain while you change other values.
+- A matching script can select a different attack or control the timing. For example, magic can use a spell's animation. Global handlers also appear for characters such as Zeke who have no player action in slot 2. Editing stats alone won't give Zeke an Attack action.
+- The handler viewer is read-only. For custom behavior or boss phases, finish the NPC draft and [open the RuneScript file](scripts-and-spells.md#find-a-script). A duplicate can inherit category and global handlers. NPC-specific handlers stay with the original symbol.
+
 ## Design an item
 
 In revision 289, open **Assets → Items**, select an item and choose **Edit definition**. **Editing shared item** affects every use of that item. To change just one stack on the map, [edit the ground item](objects-and-spawns.md#edit-one-spawn).

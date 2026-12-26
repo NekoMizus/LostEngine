@@ -78,7 +78,7 @@ const playerStats = new Set([
   'farming',
   'runecraft',
 ])
-function paramError(value: string, index: ItemIndex) {
+export function paramError(value: string, index: ItemIndex) {
   if (!value.includes(',')) return 'Use parameter,value.'
   const [name, v] = splitPair(value)
   const type = index.params.get(name)

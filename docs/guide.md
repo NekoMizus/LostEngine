@@ -12,6 +12,8 @@
 
 [Make a revision 289 item](humans/definitions.md#design-an-item), compare bonuses with the original and test a two-handed weapon in Play.
 
+[Configure monster combat](humans/definitions.md#configure-monster-combat), inspect AI handlers and preview an attack before saving.
+
 [Design a revision 289 NPC](humans/definitions.md#design-an-npc), preview a new outfit and check which actions have scripts before placing a spawn.
 
 [Create a RuneScript file](humans/scripts-and-spells.md#create-a-runescript-file) from a blank draft or a named procedure. Review it alone or with pending map edits.
