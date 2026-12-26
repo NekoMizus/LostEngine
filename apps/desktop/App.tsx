@@ -1,3 +1,4 @@
+import type { Patch } from '../../packages/core/api.ts'
 import { IslandEditor } from '../../packages/editors/island.tsx'
 import { SourceEditor } from '../../packages/editors/source.tsx'
 import { CacheBrowser } from '../../packages/editors/cache.tsx'
@@ -73,8 +74,19 @@ function Logo() {
     </div>
   )
 }
+// The worker needs each allocation in order. Review the final text once per file.
+function reviewFiles(patches: Patch[]) {
+  const files = new Map<string, Patch & { allocations: NonNullable<Patch['allocate']>[] }>()
+  for (const patch of patches) {
+    const file = files.get(patch.file) ?? { ...patch, allocations: [] }
+    file.after = patch.after
+    if (patch.allocate) file.allocations.push(patch.allocate)
+    files.set(patch.file, file)
+  }
+  return [...files.values()]
+}
 function Modal() {
-  const { panel, patch, result, project, related } = useStudio()
+  const { panel, review, result, project } = useStudio()
   if (!panel) return null
   const title = {
     review: 'Review changes',
@@ -86,9 +98,9 @@ function Modal() {
     open: 'Open project',
     cache: 'Cache browser',
   }[panel]
-  const editingSource = panel === 'source' || (panel === 'review' && patch?.file.startsWith('scripts/'))
+  const editingSource = panel === 'source' || (panel === 'review' && review?.kind === 'source')
   function close() {
-    set({ panel: editingSource ? 'source' : null })
+    set({ panel: editingSource ? 'source' : null, review: undefined })
   }
   return (
     <div className="scrim">
@@ -102,21 +114,21 @@ function Modal() {
           )}
         </header>
         {panel === 'island' && <IslandEditor />}
-        {panel === 'review' && patch && (
+        {panel === 'review' && review && (
           <>
             <div className="diff">
-              {[...related, patch].map((patch, index) => (
-                <div key={index}>
+              {reviewFiles(review.patches).map((patch) => (
+                <div key={patch.file}>
                   <code>{patch.file}</code>
-                  {patch.allocate && (
-                    <p>
+                  {patch.allocations.map(({ id, symbol }) => (
+                    <p key={id}>
                       Also append{' '}
                       <code>
-                        {patch.allocate.id}={patch.allocate.symbol}
+                        {id}={symbol}
                       </code>{' '}
                       to pack/{patch.file.split('.').at(-1)}.pack
                     </p>
-                  )}
+                  ))}
                   {structuredPatch('', '', patch.before, patch.after, '', '', { context: 2 }).hunks.map(
                     (h, i) => (
                       <div key={i}>
@@ -141,7 +153,7 @@ function Modal() {
               </button>
               <button className="primary" onClick={save}>
                 <Save />
-                {related.length ? 'Save all changes' : 'Save file'}
+                {review.patches.length > 1 ? 'Save all changes' : 'Save file'}
               </button>
             </footer>
           </>
@@ -471,7 +483,7 @@ function keys(e: KeyboardEvent) {
   if (s.busy) return
   if (s.panel) {
     if (e.key === 'Escape' && s.panel !== 'source')
-      set({ panel: s.panel === 'review' && s.patch?.file.startsWith('scripts/') ? 'source' : null })
+      set({ panel: s.panel === 'review' && s.review?.kind === 'source' ? 'source' : null, review: undefined })
     return
   }
   if (

@@ -23,6 +23,6 @@ The last object you added is the pivot. It lands on the tile you click when you 
 2. Check the **Paste** count. Point to an empty spot, rotate with **[** or **]**, then click to place a copy.
 3. Click another tile to repeat. Press **Esc** to stop. The originals stay where they were.
 
-Copies keep their spacing, shapes and turns. You can paste into another active square after saving or discarding pending edits. Reloading or opening a project clears the editor's clipboard.
+Copies keep their spacing, shapes and turns. Select a tile in another square, then press **Ctrl+V** to paste there. Both squares can have unsaved changes. Each placement group must fit inside one square. Reloading or opening a project clears the editor's clipboard.
 
 A red preview means a placement would start outside the active square or beyond planes 0–3. Move the group farther from the edge. Check large objects for overlaps even when their starting tiles fit.

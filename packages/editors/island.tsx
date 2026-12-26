@@ -9,7 +9,7 @@ import {
   type Island,
   type IslandOptions,
 } from '../core/island.ts'
-import { applyIsland, dirty, set, useStudio } from '../core/store.ts'
+import { applyIsland, islandConflict, set, useStudio } from '../core/store.ts'
 import { symbols } from '../core/island-content.ts'
 
 function Preview({ island, clearing }: { island: Island; clearing: number }) {
@@ -97,7 +97,8 @@ export function IslandEditor() {
   )
   let warning = ''
   try {
-    if (dirty(s)) throw Error('Save or discard your current draft before generating an island.')
+    const conflict = islandConflict(s, island.ferry)
+    if (conflict) throw Error(conflict)
     checkOcean(s.region[s.map], floors(s.project!.catalog).water)
   } catch (e) {
     warning = (e as Error).message

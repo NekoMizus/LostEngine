@@ -23,11 +23,11 @@ If the view stays blank, [review and save](saving.md) any edits you want to keep
 
 ## A preview turns red or a brush stops
 
-Select a tile inside the square you want to change. A move or paste must fit all placement starting points inside that square and on valid levels. Brushes stop at the edge. Finish your edits in one square before working in the next.
+Select a tile inside the square you want to change. A move or paste must fit all placement starting points inside that square and on valid levels. Brushes stop at the edge. To continue across the edge, select the neighboring square and start another stroke.
 
-## I can't switch areas or save
+## I can't open a source file, build or save
 
-If a review opens, finish [saving or discarding](saving.md) and repeat the action. If a file changed outside LostEngine, preserve your work separately before discarding the old draft and reloading. For a duplicate name or unavailable ID, reload the project and pick an unused symbol.
+You can switch areas with unsaved edits. If another action opens a review, finish [saving or discarding](saving.md) and repeat the action. If a file changed outside LostEngine, preserve your work separately before discarding the old draft and reloading. For a duplicate name or unavailable ID, reload the project and pick an unused symbol.
 
 ## Compile or Play is dimmed
 

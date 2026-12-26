@@ -31,7 +31,10 @@ import { shapes } from '../formats/definitions.ts'
 
 export function nearest(p: Point) {
   const draftLabel = get().related.find((p) => p.file === 'maps/labels.txt')
-  if (draftLabel) return draftLabel.after.slice(draftLabel.before.length).trim().slice(1).split(',')[0]
+  if (draftLabel) {
+    const [name, x, z] = draftLabel.after.slice(draftLabel.before.length).trim().slice(1).split(',')
+    if (squareName(+x, +z) === squareName(p.x, p.z)) return name
+  }
   const labels = get().project?.labels ?? []
   let dist = Infinity,
     name = squareName(p.x, p.z)

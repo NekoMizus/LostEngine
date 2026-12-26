@@ -20,12 +20,12 @@ save(): Promise<void>
 discard(): void
 ```
 
-- One `mapStream()` per viewport. Request missing squares in priority order, four per batch. Pin the active square, prune distant entries and ignore obsolete responses. Call `stop()` on unmount. Camera motion never calls `go`. Explicit navigation reuses cached squares and keeps the dirty check.
+- One `mapStream()` per viewport. Request missing squares in priority order, four per batch. Pin the active square and all keys of `drafts`, prune distant clean entries and merge reads only into missing entries. Call `stop()` on unmount. Camera motion never calls `go`. Explicit navigation reuses cached squares and keeps drafts and history without a prompt.
 - `selection` world X/Z. `local(p)` masks X/Z with 63. `world(placement,map)` adds square origin. `selection.line` = 1-based scenery row. `selected(state)` returns placement unless asset `state.selected` active.
-- `edit` → [modify](maps.md) → readMap → replace active square. One batch = one undo frame (text + selection + related patches). 100-frame edit history. New edit clears redo. Undo restores in memory.
-- `dirty()` checks related patches and compares `saved` to active source. `ready()` opens review and blocks square changes, source opening, builds, play, project reload. Retry action after resolution.
+- `edit` → [modify](maps.md) → readMap → replace active square. A frame records the map, affected texts before and after, jump points, both selections and related patches. One chronological 100-frame history. A new edit clears redo. Undo and redo restore the selection and jump to the affected square, even after a clean square was evicted.
+- `drafts[name]` holds baseline text in `before` and a jump `point`. Current text lives in `region[name].source`. Matching the baseline removes the draft. `dirty()` checks all drafts and related patches. `ready()` opens review and blocks source opening, builds, Play and project changes. Retry action after resolution.
 - [Island generation](islands.md) stages linked changes with the map and reloads after save.
-- Map save advances `saved`. Discard restores baseline, clears stacks. Square switch clears stacks. Project open/reload also clears clipboard and brush. `task(label, fn)` skips while busy, reports errors, clears busy.
+- Review stores `{kind, patches}`. Group by file for display only. Send the ordered patches in one save call. Failure keeps review, drafts and history. Ordinary map save clears drafts and retains both stacks. Discard restores every baseline and clears stacks. Project open/reload also clears clipboard and brush. `task(label, fn)` skips while busy, reports errors, clears busy.
 
 ## Selection and paint
 

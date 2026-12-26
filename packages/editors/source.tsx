@@ -165,7 +165,7 @@ export function SourceEditor() {
       <footer>
         <button
           onClick={() => {
-            if (!changed || confirm('Discard source edits?')) set({ panel: null, patch: undefined })
+            if (!changed || confirm('Discard source edits?')) set({ panel: null, review: undefined })
           }}
         >
           Close

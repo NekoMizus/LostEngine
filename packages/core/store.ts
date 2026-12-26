@@ -1,4 +1,4 @@
-import { prepareIsland, symbols } from './island-content.ts'
+import { port, prepareIsland, seaman, symbols } from './island-content.ts'
 import type { Island } from './island.ts'
 import { sculpt, type SculptMode } from './sculpt.ts'
 import { arrange } from './tools.ts'
@@ -35,7 +35,11 @@ export type Layer = (typeof layers)[number]
 export type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
 const layerKinds = { Terrain: 'flo', Scenery: 'loc', 'NPC spawns': 'npc', 'Ground items': 'obj' }
 type PlaceLayer = Exclude<EditableLayer, 'Collision' | 'Terrain'>
-type Frame = { text: string; selection: Selection; related: Patch[] }
+type Snapshot = { selection: Selection; related: Patch[] }
+type MapEdit = { name: string; before: string; after: string; point: Point }
+type Frame = { map: string; edits: MapEdit[]; before: Snapshot; after: Snapshot }
+type Draft = { before: string; point: Point }
+type Review = { kind: 'maps' | 'source'; patches: Patch[] }
 type State = {
   project?: Project
   region: Region
@@ -57,12 +61,12 @@ type State = {
   clipboard: Placement[]
   brush?: Definition
   selected?: Definition
-  saved: string
+  drafts: Record<string, Draft>
   undoStack: Frame[]
   redoStack: Frame[]
   panel: Panel
   modalSource?: { file: string; line: number }
-  patch?: Patch
+  review?: Review
   result?: BuildResult
   busy: string
   error: string
@@ -86,7 +90,7 @@ export const useStudio = create<State>(() => ({
   collisionMode: 'Block',
   assetCategory: 'loc',
   browserTab: 'Assets',
-  saved: '',
+  drafts: {},
   undoStack: [],
   redoStack: [],
   panel: null,
@@ -97,7 +101,7 @@ export const useStudio = create<State>(() => ({
 export const get = useStudio.getState,
   set = useStudio.setState
 export function dirty(s = get()) {
-  return !!s.map && (!!s.related.length || s.saved !== s.region[s.map]?.source)
+  return !!s.related.length || !!Object.keys(s.drafts).length
 }
 export function selected(s: State) {
   if (s.selected) return
@@ -211,7 +215,8 @@ export async function open(mode: 'default' | 'choose' | 'reload' | number) {
       panel: null,
       result: undefined,
       related: [],
-      saved: '',
+      drafts: {},
+      review: undefined,
       undoStack: [],
       redoStack: [],
       tool: 'Select',
@@ -230,7 +235,6 @@ export async function open(mode: 'default' | 'choose' | 'reload' | number) {
     set({
       region,
       map,
-      saved: region[map].source,
       selection: loc ? world(loc, map) : focus,
       focus: { ...focus, reset: true },
     })
@@ -270,8 +274,8 @@ export function mapStream() {
   return {
     request(names: string[], keep: Set<string>) {
       wanted = names
-      const { region, map } = get()
-      const remove = Object.keys(region).filter((n) => n !== map && !keep.has(n))
+      const { region, map, drafts } = get()
+      const remove = Object.keys(region).filter((n) => n !== map && !drafts[n] && !keep.has(n))
       if (remove.length) {
         const next = { ...region }
         for (const n of remove) delete next[n]
@@ -296,16 +300,14 @@ export async function go(p: Selection, focus = true) {
     tool: 'Select' as Tool,
     ...(focus ? { focus: { ...p } } : {}),
   }
-  if (name === get().map) {
-    set(update)
+  if (get().busy || get().panel) return
+  if (get().region[name]) {
+    set({ ...update, map: name })
     return
   }
-  if (!ready()) return
   await task('Loading ' + name, async () => {
-    const region = get().region[name]
-      ? get().region
-      : { ...(await window.studio.region(name)), ...get().region }
-    set({ ...update, map: name, region, saved: region[name].source, undoStack: [], redoStack: [] })
+    const loaded = await window.studio.region(name)
+    set({ ...update, map: name, region: { ...loaded, ...get().region } })
   })
 }
 export function group(s = get()) {
@@ -345,40 +347,74 @@ export function pasteTool() {
       message: '',
     })
 }
-function snapshot(s: State): Frame {
-  return { text: s.region[s.map].source, selection: s.selection, related: s.related }
-}
-function restore(frame: Frame, undoStack: Frame[], redoStack: Frame[]) {
-  const s = get()
-  set({
-    region: { ...s.region, [s.map]: readMap(frame.text) },
-    selection: frame.selection,
-    related: frame.related,
-    undoStack,
-    redoStack,
+// Only dirty maps need a separate baseline. A clean, evicted map can be
+// reconstructed from the side of the history step we are leaving.
+function applyFrame(s: State, frame: Frame, forward: boolean, parsed: Region = {}) {
+  const { map } = frame
+  const to = forward ? frame.after : frame.before
+  const region = { ...s.region }
+  const drafts = { ...s.drafts }
+  for (const edit of frame.edits) {
+    const { name, point } = edit
+    const previous = forward ? edit.before : edit.after
+    const text = forward ? edit.after : edit.before
+    if (region[name] && region[name].source !== previous)
+      throw Error(name + ' changed outside LostEngine. Reload the project before continuing.')
+    region[name] = parsed[name] ?? readMap(text)
+    const before = drafts[name]?.before ?? previous
+    if (text === before) delete drafts[name]
+    else drafts[name] = { before, point }
+  }
+  return {
+    map,
+    region,
+    drafts,
+    selection: to.selection,
+    related: to.related,
     selected: undefined,
     error: '',
-  })
+    ...(map !== s.map ? { focus: { ...to.selection }, tool: 'Select' as Tool } : {}),
+  }
 }
 export function undo(redo = false) {
   const s = get()
-  if (!s.map || s.busy) return
+  if (!s.map || s.busy || s.panel) return
   const stack = redo ? s.redoStack : s.undoStack
-  const prev = stack.at(-1)
-  if (!prev) return
+  const frame = stack.at(-1)
+  if (!frame) return
   const rest = stack.slice(0, -1),
-    other = [...(redo ? s.undoStack : s.redoStack), snapshot(s)]
-  restore(prev, redo ? other : rest, redo ? rest : other)
+    other = [...(redo ? s.undoStack : s.redoStack), frame]
+  try {
+    set({
+      ...applyFrame(s, frame, redo),
+      undoStack: redo ? other : rest,
+      redoStack: redo ? rest : other,
+    })
+  } catch (e) {
+    report(e)
+  }
 }
-function pushEdit(s: State, square: Square, selection: Selection, prev: Frame, related: Patch[]) {
+function pushEdit(
+  s: State,
+  square: Square,
+  selection: Selection,
+  related = s.related,
+  linked: MapEdit[] = [],
+) {
+  const { x, z, level } = selection
+  const frame: Frame = {
+    map: s.map,
+    edits: [
+      { name: s.map, before: s.region[s.map].source, after: square.source, point: { x, z, level } },
+      ...linked,
+    ],
+    before: { selection: s.selection, related: s.related },
+    after: { selection, related },
+  }
   set({
-    region: { ...s.region, [s.map]: square },
-    selection,
-    related,
-    undoStack: [...s.undoStack.slice(-99), prev],
+    ...applyFrame(s, frame, true, { [s.map]: square }),
+    undoStack: [...s.undoStack.slice(-99), frame],
     redoStack: [],
-    selected: undefined,
-    error: '',
   })
 }
 export function pendingName(id: number) {
@@ -435,9 +471,14 @@ export function sculptStroke(cells: Point[], start: Point) {
     report(e)
   }
 }
+export function islandConflict(s: State, ferry: boolean) {
+  if (s.related.length) return 'Save or discard the pending island before generating another.'
+  if (ferry && s.drafts[port]) return 'Save or discard your Port Sarim edits first, or turn off the ferry.'
+}
 export async function applyIsland(island: Island, name: string) {
   const s = get()
-  if (!ready()) return
+  const conflict = islandConflict(s, island.ferry)
+  if (conflict) return report(conflict)
   await task('Preparing ' + name, async () => {
     const { text, related } = await prepareIsland(
       window.studio,
@@ -452,7 +493,20 @@ export async function applyIsland(island: Island, name: string) {
     const layers = showLayer('Terrain')
     const visible = new Set(layers).add('Scenery')
     if (island.spots.length || island.ferry) visible.add('NPC spawns')
-    pushEdit(s, readMap(text), selection, snapshot(s), related)
+    const linked: MapEdit[] = []
+    const supporting: Patch[] = []
+    for (const patch of related) {
+      if (patch.file === 'maps/' + port + '.jm2') {
+        const o = origin(port)
+        linked.push({
+          name: port,
+          before: patch.before,
+          after: patch.after,
+          point: { x: o.x + seaman.x, z: o.z + seaman.z, level: 0 },
+        })
+      } else supporting.push(patch)
+    }
+    pushEdit(get(), readMap(text), selection, supporting, linked)
     set({
       tool: 'Select',
       panel: null,
@@ -464,13 +518,13 @@ export async function applyIsland(island: Island, name: string) {
 }
 export function edit(input: MapChange | MapChange[], point?: Point) {
   const s = get()
-  if (s.busy || !s.map || (Array.isArray(input) && !input.length)) return
+  if (s.busy || s.panel || !s.map || (Array.isArray(input) && !input.length)) return
   try {
-    const prev = snapshot(s)
+    const prev = s.region[s.map].source
     const changes = Array.isArray(input) ? input : [input]
     const change = changes[0]
-    const text = modify(prev.text, changes)
-    if (text === prev.text) return
+    const text = modify(prev, changes)
+    if (text === prev) return
     const square = readMap(text)
     guardFishing(s, square, changes)
     let selection: Selection = point ?? s.selection
@@ -482,7 +536,7 @@ export function edit(input: MapChange | MapChange[], point?: Point) {
         ? selectionOf(placed, s.map)
         : (point ?? { x: s.selection.x, z: s.selection.z, level: s.selection.level })
     }
-    pushEdit(s, square, selection, prev, s.related)
+    pushEdit(s, square, selection)
   } catch (e) {
     report(e)
   }
@@ -519,40 +573,57 @@ export function remove() {
 }
 export function review(patch?: Patch) {
   const s = get()
-  if (!patch && !dirty()) return
+  if (!patch && !dirty(s)) return
+  const maps = Object.entries(s.drafts).map(([name, { before }]) => ({
+    file: 'maps/' + name + '.jm2',
+    before,
+    after: s.region[name].source,
+  }))
   set({
     panel: 'review',
-    patch: patch ?? { file: 'maps/' + s.map + '.jm2', before: s.saved, after: s.region[s.map].source },
+    review: patch ? { kind: 'source', patches: [patch] } : { kind: 'maps', patches: [...s.related, ...maps] },
   })
 }
 export async function save() {
-  const patch = get().patch!
-  const map = patch.file.startsWith('maps/')
+  const { review, related } = get()
+  if (!review) return
+  const { patches } = review
   let reload = false
   await task('Saving changes', async () => {
-    const related = map ? get().related : []
-    await window.studio.save(related.length ? [...related, patch] : patch)
-    if (related.length) reload = true
-    if (map) set({ saved: patch.after, related: [] })
-    else reload = true
-    set({ panel: null, patch: undefined })
-    notice(related.length ? 'Saved island and supporting files' : 'Saved ' + patch.file)
+    await window.studio.save(patches)
+    reload = review.kind === 'source' || !!related.length
+    set({ drafts: {}, related: [], panel: null, review: undefined })
+    notice(
+      related.length
+        ? 'Saved island and supporting files'
+        : patches.length === 1
+          ? 'Saved ' + patches[0].file
+          : 'Saved ' + patches.length + ' squares',
+    )
   })
   if (reload) await open('reload')
 }
 export function discard() {
   const s = get()
-  if (s.patch?.file.startsWith('maps/'))
-    restore(
-      { text: s.saved, related: [], selection: { ...s.selection, line: undefined, extras: undefined } },
-      [],
-      [],
-    )
-  set({ panel: null, patch: undefined, error: '' })
+  if (s.review?.kind === 'maps') {
+    const region = { ...s.region }
+    for (const [name, draft] of Object.entries(s.drafts)) region[name] = readMap(draft.before)
+    const { x, z, level } = s.selection
+    set({
+      region,
+      drafts: {},
+      related: [],
+      selection: { x, z, level },
+      undoStack: [],
+      redoStack: [],
+      selected: undefined,
+    })
+  }
+  set({ panel: null, review: undefined, error: '' })
 }
 export function source(file: string, line = 1) {
   if (!ready()) return
-  set({ modalSource: { file, line }, panel: 'source', patch: undefined })
+  set({ modalSource: { file, line }, panel: 'source', review: undefined })
 }
 export function build(all: boolean | 'full' | 'clean' = false) {
   if (!ready()) return

@@ -379,6 +379,12 @@ aside,
 .layerList {
   flex: none;
 }
+.drafts {
+  flex: none;
+  max-height: 100px;
+  overflow: auto;
+  padding: 0 9px 6px;
+}
 .places {
   min-height: 96px;
 }

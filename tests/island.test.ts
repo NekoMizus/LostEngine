@@ -1,5 +1,17 @@
-import { get, set, edit, useStudio } from '../packages/core/store.ts'
-import { expect, it } from 'vitest'
+import type { Project } from '../packages/core/api.ts'
+import {
+  get,
+  set,
+  edit,
+  useStudio,
+  applyIsland,
+  go,
+  paintCollision,
+  undo,
+  review,
+  discard,
+} from '../packages/core/store.ts'
+import { expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -199,6 +211,23 @@ it('preflights linked saves, including stale files, chained ID allocations and b
   }
 })
 
+function islandProject(maps: string[]): Project {
+  return {
+    root: '',
+    revision: 289,
+    catalog,
+    maps,
+    labels: [],
+    files: [],
+    models: {},
+    textures: {},
+    animations: {},
+    animationIds: new Map(),
+    diagnostics: [],
+    nextIds: { npc: 1 },
+  }
+}
+
 it('rejects a whole stroke if it fills a pool spawn or takes the last dry bank', () => {
   const map = 'm48_46'
   const at = point(18, 38)
@@ -207,20 +236,7 @@ it('rejects a whole stroke if it fills a pool spawn or takes the last dry bank',
   set({
     ...useStudio.getInitialState(),
     map,
-    project: {
-      root: '',
-      revision: 289,
-      catalog,
-      maps: [map],
-      labels: [],
-      files: [],
-      models: {},
-      textures: {},
-      animations: {},
-      animationIds: new Map(),
-      diagnostics: [],
-      nextIds: {},
-    },
+    project: islandProject([map]),
     region: { [map]: square },
     related: [{ file: 'spots.npc', before: '', after: '', allocate: { symbol: 'island_saltfish', id: 19 } }],
   })
@@ -231,4 +247,46 @@ it('rejects a whole stroke if it fills a pool spawn or takes the last dry bank',
   expect(get().error).toContain('walkable bank')
   expect(get().undoStack).toHaveLength(0)
   expect(get().region[map]).toBe(square)
+})
+
+it('blocks a ferry on a dirty port but retains unrelated edits across island undo and discard', async () => {
+  const port = 'm47_50',
+    map = 'm48_46'
+  const square = readMap('==== MAP ====\n==== LOC ====\n')
+  const region = { [map]: ocean, [port]: square }
+  const project = islandProject(Object.keys(region))
+  const dock = point(3027, 3210)
+  const source = vi.fn(async () => '')
+  vi.stubGlobal('window', { studio: { source } })
+  set({ ...useStudio.getInitialState(), project, map: port, region, selection: dock })
+  try {
+    paintCollision([dock], true)
+    const edited = get().region[port]
+    await go(point(3104, 2976))
+    await applyIsland(generateIsland(defaults), 'Codexia')
+    expect(get().error).toContain('Port Sarim')
+    expect(source).not.toHaveBeenCalled()
+    expect(get().undoStack).toHaveLength(1)
+    await applyIsland(generateIsland({ ...defaults, ferry: false, fishing: false }), 'Codexia')
+    expect(get().related[0].file).toBe('maps/labels.txt')
+    expect(get().region[port]).toBe(edited)
+    await go(dock)
+    undo()
+    expect(get().map).toBe(map)
+    expect(get().related).toEqual([])
+    expect(Object.keys(get().drafts)).toEqual([port])
+    undo(true)
+    review()
+    expect(get().review?.patches.map((p) => p.file)).toEqual([
+      'maps/labels.txt',
+      'maps/m47_50.jm2',
+      'maps/m48_46.jm2',
+    ])
+    discard()
+    expect(get().region).toEqual(region)
+    expect(get().related).toEqual([])
+  } finally {
+    vi.unstubAllGlobals()
+    set(useStudio.getInitialState(), true)
+  }
 })

@@ -4,7 +4,7 @@ Codexia is a robot-shaped island with two square eye pools, a long mouth pool an
 
 ## Generate the island
 
-1. Open a [practice copy](installation.md) of revision 289 Content. Save or discard any current draft.
+1. Open a [practice copy](installation.md) of revision 289 Content. Finish any pending island first. To add the ferry, save or discard edits to Port Sarim (`m47_50`) before generating. Other squares can stay unsaved.
 2. In **Map browser**, enter `m48_46` and press Enter. The original square contains only ocean. Generation needs a whole 64×64 square of flat, blocked water with no upper floors, scenery or spawns.
 3. Choose **Edit → Generate Island**. Keep **Codexia**, **Robot head**, **Six fishing spots** and **Port Sarim ferry** for this example.
 4. Adjust the beach, hills and clearing. **Randomize** changes the seed. Reusing the same seed and settings reproduces the terrain. The dashed outline marks the flat building site. The **Organic** shape varies the coastline and has no fishing pools.
@@ -12,7 +12,7 @@ Codexia is a robot-shaped island with two square eye pools, a long mouth pool an
 
 ![Generate Island preview with a robot head, three pools, six fishing spots and a central building site](../_static/images/codexia.png)
 
-Use **Ctrl+S** to review the island, its map label and any supporting files. **Save all changes** writes them together and reloads the project, clearing undo history. Keep a backup of the entire Content folder. Restoring only one map can leave the ferry pointing into the ocean.
+Use **Ctrl+S** to review the island, its map label and any supporting files. The island and Port Sarim appear under **Unsaved squares** when the ferry is enabled. **Save all changes** writes the entire review, including any other map edits, and reloads the project, clearing undo history. Keep a backup of the entire Content folder. Restoring only one map can leave the ferry pointing into the ocean.
 
 With the defaults, search for `Codexia` after saving. The map should center on `3104, 2976`. Choose **Overhead view** and zoom out to see the whole face.
 

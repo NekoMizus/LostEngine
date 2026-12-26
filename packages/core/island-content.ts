@@ -3,8 +3,8 @@ import { record } from '../formats/records.ts'
 import type { Desktop, Patch, Project } from './api.ts'
 import { assetId, boat, islandTerrain, landing, pilot, point, type Island } from './island.ts'
 
-const port = 'm47_50'
-const seaman = point(19, 10)
+export const port = 'm47_50'
+export const seaman = point(19, 10)
 const arrival = point(19, 11)
 const routeFile = 'scripts/areas/area_port_sarim/scripts/sailors.rs2'
 const templates = {

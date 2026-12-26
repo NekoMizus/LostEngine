@@ -107,6 +107,7 @@ export function Outliner() {
   const [tab, tabSet] = useState(0)
   const [limit, more] = useState(80)
   const near = nearest(selection)
+  const drafts = Object.entries(state.drafts)
   return (
     <aside className="outliner">
       <div className="panelTitle">
@@ -197,6 +198,30 @@ export function Outliner() {
                 </button>
               ))}
               {!positions.length && <p>No matching scenery</p>}
+            </div>
+          </>
+        )}
+        {!!drafts.length && (
+          <>
+            <div className="dividerTitle">
+              <MapPin />
+              Unsaved squares<small className="right">{drafts.length}</small>
+            </div>
+            <div className="drafts" aria-label="Unsaved squares" role="group">
+              {drafts.map(([name, { point }]) => (
+                <button
+                  key={name}
+                  className={'listRow ' + (map === name ? 'current' : '')}
+                  aria-label={'Jump to ' + name}
+                  onClick={() => go(point)}
+                >
+                  <ArrowUpRight />
+                  {name}
+                  <small className="right">
+                    {point.x}, {point.z}
+                  </small>
+                </button>
+              ))}
             </div>
           </>
         )}

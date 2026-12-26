@@ -24,7 +24,6 @@ function start() {
   set({
     ...useStudio.getInitialState(),
     map,
-    saved: source,
     region: { [map]: square },
     selection: world(square.locs[0], map),
   })
