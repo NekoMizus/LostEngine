@@ -23,7 +23,7 @@ Map edits stay in memory until you save. Saving writes directly to your open Con
 | **Save file** | Write the change. A successful map save shows **Saved**. Saving a definition or script reloads the project. |
 | **Save all changes** | Write all reviewed files together. If a file changed on disk, the review stays open and your edits remain in memory. |
 
-If the review appeared while opening a source file, switching projects or revisions, reloading, building or starting Play, choose what to do with the draft and then repeat your original action.
+If the review appeared while creating a square, opening a source file, switching projects or revisions, reloading, building or starting Play, choose what to do with the draft and then repeat your original action.
 
 For a [generated island](islands.md), **Save all changes** includes the map label and any NPC, script and Port Sarim changes in the review. Saving this batch reloads the project. Undo the draft before saving if you want to remove the island.
 

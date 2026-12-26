@@ -41,6 +41,12 @@ parentPort!.on('message', ({ id, op, arg }) => {
       case 'region':
         value = ws.region(arg)
         break
+      case 'previewSquare':
+        value = ws.previewSquare(arg)
+        break
+      case 'createSquare':
+        value = ws.createSquare(arg)
+        break
       case 'save':
         ws.save(arg)
         break

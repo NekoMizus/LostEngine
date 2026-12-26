@@ -25,9 +25,12 @@ function record(key: string, value: Uint8Array) {
   return Buffer.concat([header, Buffer.from(key), value])
 }
 export function idMap(root: string, kind: string) {
+  return parseIds(readText(root, 'pack/' + kind + '.pack'), kind)
+}
+export function parseIds(text: string, kind: string) {
   const names = new Map<string, number>()
   const ids = new Set<number>()
-  for (const line of readText(root, 'pack/' + kind + '.pack').split(/\r?\n/)) {
+  for (const line of text.split(/\r?\n/)) {
     if (!line) continue
     const m = /^(\d+)=(.+)$/.exec(line)
     if (!m || ids.has(+m[1]) || names.has(m[2])) throw Error('Invalid ' + kind + ' ID record ' + line)

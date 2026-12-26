@@ -1332,3 +1332,90 @@ kbd {
   font-weight: 600;
   margin-bottom: 8px;
 }
+
+.mapBrowserTitle {
+  gap: 5px;
+  padding-inline: 9px 5px;
+  white-space: nowrap;
+}
+.mapBrowserTitle .icon {
+  padding: 3px;
+}
+.modal.square {
+  width: min(700px, 94vw);
+}
+.squareBody {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  overflow: auto;
+}
+.squareFields,
+.squareFields label,
+.squarePreview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.squareFields {
+  gap: 13px;
+}
+.squareCoords {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.squareBounds,
+.squareChoice,
+.squarePreview {
+  border-radius: 6px;
+  background: var(--input);
+  padding: 12px;
+  line-height: 1.6;
+}
+.squareFields label.squareChoice {
+  flex-direction: row;
+  align-items: center;
+  cursor: pointer;
+  border: 1px solid var(--border);
+}
+.squareChoice:has(:checked) {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.squareChoice input {
+  accent-color: var(--accent);
+}
+.squareChoice small {
+  display: block;
+}
+.squarePreview {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.squarePreview svg {
+  width: min(100%, 240px);
+  height: auto;
+  stroke-width: 0;
+}
+.squarePreview table {
+  font-size: 12px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.squarePreview th {
+  color: var(--muted);
+}
+.square [role='alert'] {
+  color: var(--accent);
+}
+.square summary {
+  cursor: pointer;
+  margin-bottom: 6px;
+}
+@media (max-width: 620px) {
+  .squareBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

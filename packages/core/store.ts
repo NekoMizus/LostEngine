@@ -21,7 +21,8 @@ import type { BuildResult } from '../packer/build.ts'
 export type Selection = Point & { line?: number; extras?: { map: string; line: number }[] }
 export type Tool =
   'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision' | 'Sculpt'
-export type Panel = 'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | 'island' | null
+export type Panel =
+  'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | 'island' | 'square' | null
 export const layers = [
   'Terrain',
   'Scenery',
@@ -192,53 +193,74 @@ function ready() {
 }
 export async function open(mode: 'default' | 'choose' | 'reload' | number) {
   if (!ready()) return
-  await task('Indexing project', async () => {
-    const project = await window.studio.open(mode)
-    if (!project) return
-    const keepView = mode === 'reload' || typeof mode === 'number'
-    const current = keepView ? get().map : 'm50_50'
-    const previous = get().selection
-    const map = project.maps.includes(current) ? current : project.maps[0]
-    set({
-      project,
-      region: {},
-      map: '',
-      brush: undefined,
-      placeLayer: 'Scenery',
-      collisionMode: 'Block',
-      assetCategory: 'loc',
-      browserTab: 'Assets',
-      clipboard: [],
-      angle: 0,
-      size: 1,
-      sampledShape: undefined,
-      selected: undefined,
-      panel: null,
-      result: undefined,
-      related: [],
-      drafts: {},
-      review: undefined,
-      undoStack: [],
-      redoStack: [],
-      tool: 'Select',
-    })
-    const region = await window.studio.region(map)
-    const o = origin(map)
-    const sameSquare = keepView && map === current
-    const focus = sameSquare
-      ? { x: previous.x, z: previous.z, level: previous.level }
-      : map === 'm50_50'
-        ? initial
-        : { x: o.x + 32, z: o.z + 32, level: 0 }
-    const loc = region[map].locs.find(
-      (p) => (sameSquare ? p.line === previous.line : p.id === 1278) && key(p) === key(local(focus)),
-    )
-    set({
-      region,
-      map,
-      selection: loc ? world(loc, map) : focus,
-      focus: { ...focus, reset: true },
-    })
+  await task('Indexing project', () => loadProject(mode))
+}
+export function newSquare() {
+  if (ready()) set({ panel: 'square', error: '' })
+}
+export async function createSquare(reviewId: string) {
+  await task('Creating square', async () => {
+    const name = await window.studio.createSquare(reviewId)
+    set({ panel: null })
+    try {
+      await loadProject('reload', name)
+      notice('Created ' + name)
+    } catch (e) {
+      report(e)
+      set({ error: 'Created ' + name + ', but reload failed. Reload the project. ' + get().error })
+    }
+  })
+}
+async function loadProject(mode: 'default' | 'choose' | 'reload' | number, target?: string) {
+  const project = await window.studio.open(mode)
+  if (!project) {
+    if (target) throw Error('Project unavailable.')
+    return
+  }
+  if (target && !project.maps.includes(target)) throw Error('Missing ' + target)
+  const keepView = mode === 'reload' || typeof mode === 'number'
+  const current = keepView ? get().map : 'm50_50'
+  const previous = get().selection
+  const map = target ?? (project.maps.includes(current) ? current : project.maps[0])
+  set({
+    project,
+    region: {},
+    map: '',
+    brush: undefined,
+    placeLayer: 'Scenery',
+    collisionMode: 'Block',
+    assetCategory: 'loc',
+    browserTab: 'Assets',
+    clipboard: [],
+    angle: 0,
+    size: 1,
+    sampledShape: undefined,
+    selected: undefined,
+    panel: null,
+    result: undefined,
+    related: [],
+    drafts: {},
+    review: undefined,
+    undoStack: [],
+    redoStack: [],
+    tool: 'Select',
+  })
+  const region = await window.studio.region(map)
+  const o = origin(map)
+  const sameSquare = !target && keepView && map === current
+  const focus = sameSquare
+    ? { x: previous.x, z: previous.z, level: previous.level }
+    : !target && map === 'm50_50'
+      ? initial
+      : { x: o.x + 32, z: o.z + 32, level: 0 }
+  const loc = region[map].locs.find(
+    (p) => (sameSquare ? p.line === previous.line : p.id === 1278) && key(p) === key(local(focus)),
+  )
+  set({
+    region,
+    map,
+    selection: loc ? world(loc, map) : focus,
+    focus: { ...focus, reset: true },
   })
 }
 function owner(p: Point) {

@@ -10,6 +10,8 @@
 
 [Make a first edit](humans/getting-started.md), [find a tile](humans/navigation.md) or [edit a definition](humans/definitions.md). Paint floors, collision and scenery across existing map squares in one stroke. Move or paste a group across a boundary and undo the whole change in one step. **Save file** or **Save all changes** writes directly to the open project. [Review changes and recover from conflicts](humans/saving.md) before switching projects.
 
+[Create a map square](humans/navigation.md#create-a-map-square) with flat grass or blocked ocean. Review the new file, any archive IDs and an optional label before writing.
+
 [Generate Codexia](humans/islands.md), sculpt beaches and hills, or take the island ferry from Port Sarim.
 
 ### Edit groups and paint with brushes

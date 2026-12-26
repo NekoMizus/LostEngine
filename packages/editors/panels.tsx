@@ -1,8 +1,9 @@
 import { AnimationPreview } from './animation.tsx'
 import { sourceProfiles } from '../revisions/index.ts'
-import { open } from '../core/store.ts'
+import { open, newSquare } from '../core/store.ts'
 import { useState, useContext, useMemo, useEffect, useRef } from 'react'
 import {
+  Plus,
   Boxes,
   MapPin,
   Eye,
@@ -228,9 +229,14 @@ export function Outliner() {
             </div>
           </>
         )}
-        <div className="dividerTitle">
+        <div className="dividerTitle mapBrowserTitle">
           <MapIcon />
-          Map browser<small className="right">{project?.maps.length}</small>
+          Map browser<small>{project?.maps.length}</small>
+          <span className="right">
+            <IconButton title="Create square" click={newSquare}>
+              <Plus />
+            </IconButton>
+          </span>
         </div>
         <div
           onKeyDown={(e) => {

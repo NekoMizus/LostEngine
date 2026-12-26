@@ -24,6 +24,8 @@ Paths relative to Content root. UTF-8, LF/CRLF. [Workspace](workspace.md) owns I
 | NPC | `id` (0–65535). Up to 255 per tile. |
 | OBJ | `id count` (0–65535, 0–255). Up to 255 entries per tile. |
 
+New squares have 4,096 plane-0 rows at explicit `h1`, a `grassland` underlay and empty LOC, NPC and OBJ sections. Blocked ocean adds the full `water` overlay and `f1`. [Creation](workspace.md#create-a-square) appends terrain and scenery IDs above the highest used ID, using gaps if needed below 65535. Revision 225 skips map IDs. Optional labels use `=name,x,z,1` at local 32,32.
+
 ## IDs and sources
 
 - `pack/<kind>.pack` → `decimalID=symbol`, unique IDs + names per file. `map.pack` uses terrain/scenery names e.g. `m50_50`, `l50_50`.

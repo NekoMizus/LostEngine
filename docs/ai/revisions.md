@@ -28,4 +28,6 @@ mapCodec(revision: number): MapCodec
 
 Numeric `open` sets session override. Reload retains revision. New folder selection detects again. [Cache](cache.md) profile chosen independently by data filename.
 
+For new squares, `mapCodec(rev).maxSquare` is 255 on both axes. Revision 289 client indexing covers X 0–99 and Z 0–254.
+
 `mapCodec(rev).parse(source,ids?)` → [Square](maps.md). `encode(square)` → [streams](packing.md). Reject unsupported revisions. 225 omits client gzip maps and preload archive. 244+ requires terrain/scenery IDs in `map.pack`.

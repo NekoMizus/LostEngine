@@ -27,6 +27,19 @@ type Patch = { file: string; before: string; after: string; allocate?: { symbol:
 - `project()` populates in-memory SQLite sources. Close `ws.index` when replacing workspace or ending tests.
 - `find` case-sensitive substring, ≤128 input chars, ≤200 results ordered by file then line (1-based), trimmed preview ≤180 chars. Empty/overlong query → [].
 
+## Create a square
+
+```ts
+type SquareOptions = { x: number; z: number; preset: 'grass' | 'ocean'; label?: string }
+type SquareReview = { reviewId: string; name: string; patches: Patch[] }
+previewSquare(options: SquareOptions): SquareReview
+createSquare(reviewId: string): string
+```
+
+- Preview validates square indices against `mapCodec(revision).maxSquare` (255), checks the index and disk, resolves current floors, parses and encodes the [JM2](content-formats.md). No writes. The first patch describes the new file with empty `before`. Remaining patches describe appends.
+- Only the latest review in this workspace is valid. Commit consumes its ID, regenerates and compares the batch, stages the JM2, saves supporting files and publishes the map by exclusive hard link. On failure restore matching writes in reverse order. Never pass creation patches to `save`.
+- For an unused location, call `const review = ws.previewSquare({ x: 36, z: 47, preset: 'ocean' })` and display `review.patches`. After confirmation, `ws.createSquare(review.reviewId)` returns `m36_47`. The editor reloads and focuses the plane-0 center.
+
 ## Writes
 
 1. Read `before` via `source(file)` or `region(name)[name].source`. Preserve exact text.

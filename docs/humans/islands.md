@@ -5,7 +5,7 @@ Codexia is a robot-shaped island with two square eye pools, a long mouth pool an
 ## Generate the island
 
 1. Open a [practice copy](installation.md) of revision 289 Content. Finish any pending island first. To add the ferry, save or discard edits to Port Sarim (`m47_50`) before generating. Other squares can stay unsaved.
-2. In **Map browser**, enter `m48_46` and press Enter. The original square contains only ocean. Generation needs a whole 64×64 square of flat, blocked water with no upper floors, scenery or spawns.
+2. In **Map browser**, enter `m48_46` and press Enter. The original square contains only ocean. You can also [create a blocked ocean square](navigation.md#create-a-map-square) and leave its label blank. Generation needs a whole 64×64 square of flat, blocked water with no upper floors, scenery or spawns.
 3. Choose **Edit → Generate Island**. Keep **Codexia**, **Robot head**, **Six fishing spots** and **Port Sarim ferry** for this example.
 4. Adjust the beach, hills and clearing. **Randomize** changes the seed. Reusing the same seed and settings reproduces the terrain. The dashed outline marks the flat building site. The **Organic** shape varies the coastline and has no fishing pools.
 5. Choose **Apply** for a 3D draft. The island faces north with a wooden pier and a boat at the south end. The six markers in the pools and the one on the dock are NPCs. **Ctrl+Z** removes the whole draft in one step. **Ctrl+Shift+Z** restores it.

@@ -18,6 +18,8 @@ edit(input: MapChange | MapChange[], point?: Point): void
 transform(p: Partial<Placement>, turns = 0): void
 rotate(delta = 1): void
 undo(redo = false): void
+newSquare(): void
+createSquare(reviewId: string): Promise<void>
 review(patch?: Patch): void
 save(): Promise<void>
 discard(): void
@@ -29,6 +31,7 @@ discard(): void
 - `editBatch` runs [modify](maps.md), readMap and fishing guards against each draft before publishing one update. Skip unchanged files. A frame records affected texts before and after, jump points, both selections and related patches. One chronological 100-frame history. A new edit clears redo. Undo and redo restore the selection and jump to the affected square, even after a clean square was evicted.
 - `drafts[name]` holds baseline text in `before` and a jump `point`. Current text lives in `region[name].source`. Matching the baseline removes the draft. `dirty()` checks all drafts and related patches. `ready()` opens review and blocks source opening, builds, Play and project changes. Retry action after resolution.
 - [Island generation](islands.md) stages linked changes with the map and reloads after save.
+- `newSquare()` uses the same draft gate. The square dialog owns a separate [creation review](workspace.md#create-a-square). Success reloads and centers the new map. A reload error after creation leaves the committed files in place.
 - Review stores `{kind, patches}`. Group by file for display only. Send the ordered patches in one save call. Failure keeps review, drafts and history. Ordinary map save clears drafts and retains both stacks. Discard restores every baseline and clears stacks. Project open/reload also clears clipboard and brush. `task(label, fn)` skips while busy, reports errors, clears busy.
 
 ## Selection and paint

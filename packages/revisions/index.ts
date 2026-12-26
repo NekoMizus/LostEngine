@@ -1,6 +1,7 @@
 import { readMap, type Square, type Ids } from '../formats/map.ts'
 import { packMap } from '../packer/maps.ts'
 export interface MapCodec {
+  maxSquare: number
   parse(source: string, ids?: Ids): Square
   encode(data: Square): ReturnType<typeof packMap>
 }
@@ -14,7 +15,7 @@ export const legacy: RevisionProfile = {
   revision: 289,
   cache: 'legacy',
   source: 'JM2',
-  maps: { parse: readMap, encode: packMap },
+  maps: { maxSquare: 255, parse: readMap, encode: packMap },
 }
 export const js5: RevisionProfile = { revision: 500, cache: 'JS5' }
 

@@ -1,4 +1,5 @@
 import type { Patch } from '../../packages/core/api.ts'
+import { SquareEditor } from '../../packages/editors/square.tsx'
 import { IslandEditor } from '../../packages/editors/island.tsx'
 import { SourceEditor } from '../../packages/editors/source.tsx'
 import { CacheBrowser } from '../../packages/editors/cache.tsx'
@@ -91,6 +92,7 @@ function Modal() {
   if (!panel) return null
   const title = {
     review: 'Review changes',
+    square: 'Create square',
     island: 'Generate Island',
     source: 'Source editor',
     help: 'Viewport controls',
@@ -114,6 +116,7 @@ function Modal() {
             </IconButton>
           )}
         </header>
+        {panel === 'square' && project && <SquareEditor project={project} close={close} />}
         {panel === 'island' && <IslandEditor />}
         {panel === 'review' && review && (
           <>

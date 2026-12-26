@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
+import { prepareSquare, writeSquare } from './create-square.ts'
 import { detect } from '../revisions/detect.ts'
 import path from 'node:path'
 import fs from 'node:fs'
@@ -6,8 +9,8 @@ import { origin, squareName } from '../formats/map.ts'
 import { mapCodec } from '../revisions/index.ts'
 import { sourceDefinitions, type Catalog } from '../formats/definitions.ts'
 import { idMap, mapIds, mapNames, MapBuild } from '../packer/build.ts'
-import { filePath, walk, readText, saveFile } from './files.ts'
-import type { Project, Patch, Region, Match } from './api.ts'
+import { filePath, walk, readText, saveBatch } from './files.ts'
+import type { Project, Patch, Region, Match, SquareOptions, SquareReview } from './api.ts'
 
 export class Workspace {
   root: string
@@ -140,6 +143,24 @@ export class Workspace {
     if (file !== 'maps/labels.txt' && !this.files.includes(file)) throw Error('Unknown project source')
     return readText(this.root, file)
   }
+  private creation?: { options: SquareOptions; review: SquareReview }
+  previewSquare(options: SquareOptions): SquareReview {
+    this.creation = undefined
+    const review = { reviewId: randomUUID(), ...prepareSquare(this, options) }
+    this.creation = { options: { ...options }, review }
+    return structuredClone(review)
+  }
+  createSquare(reviewId: string) {
+    const pending = this.creation
+    if (!pending || reviewId !== pending.review.reviewId) throw Error('Review this square again.')
+    this.creation = undefined
+    const current = prepareSquare(this, pending.options)
+    if (!isDeepStrictEqual(current.patches, pending.review.patches))
+      throw Error('Project files changed outside LostEngine. Review this square again.')
+    writeSquare(this.root, current)
+    this.maps.push(current.name)
+    return current.name
+  }
   // Stage related definitions, ID allocations and maps in memory before writing any file.
   save(input: Patch | Patch[]) {
     const patches = Array.isArray(input) ? input : [input]
@@ -188,24 +209,7 @@ export class Workspace {
     for (const { file, after } of staged.values()) {
       if (file.endsWith('.jm2') && file.startsWith('maps/')) mapCodec(this.revision).parse(after, ids)
     }
-    const written: Patch[] = []
-    try {
-      for (const p of staged.values()) {
-        saveFile(this.root, p.file, p.before, p.after)
-        written.push(p)
-      }
-    } catch (e) {
-      const failed: string[] = []
-      for (const p of written.reverse()) {
-        try {
-          saveFile(this.root, p.file, p.after, p.before)
-        } catch {
-          failed.push(p.file)
-        }
-      }
-      if (failed.length) throw Error('Save failed. Check these files before reloading: ' + failed.join(', '))
-      throw e
-    }
+    saveBatch(this.root, staged.values())
     this.ids = ids
     for (const { file, after } of staged.values())
       if (this.files.includes(file))

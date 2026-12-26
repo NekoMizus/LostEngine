@@ -9,7 +9,7 @@
 | Top row | Open a folder, find menus and review changes. Hover over the folder name to check its location. |
 | Toolbar | Choose how clicks behave. **Select** lets you look around safely. Check the plane here before placing anything. |
 | **World** on the left | Check the revision. [Choose a layer tool](layers.md) by name, toggle its eye for visibility or use **Objects** to find scenery. **Unsaved squares** lists your edited maps. Click a row to jump to that edit. |
-| **Map browser** below World | Jump to a named area, map square or pair of coordinates. |
+| **Map browser** below World | Jump to a named area, map square or pair of coordinates. Click **+** to [create a square](navigation.md#create-a-map-square). |
 | Middle | Explore the 3D map. The highlighted tile and outline mark your selection. |
 | **Inspector** on the right | Check the selected object, its position and what else shares its tile. Scroll for more properties. |
 | **Assets** at the bottom | Search for things you can place or inspect. **References** shows where the current asset is used. |

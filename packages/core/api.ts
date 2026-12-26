@@ -22,7 +22,11 @@ export type Project = {
 export type Region = Record<string, Square>
 export type Match = { file: string; line: number; preview: string }
 export type Patch = { file: string; before: string; after: string; allocate?: { symbol: string; id: number } }
+export type SquareOptions = { x: number; z: number; preset: 'grass' | 'ocean'; label?: string }
+export type SquareReview = { reviewId: string; name: string; patches: Patch[] }
 export interface ContentProvider {
+  previewSquare(options: SquareOptions): Promise<SquareReview>
+  createSquare(reviewId: string): Promise<string>
   open(mode: 'default' | 'choose' | 'reload' | number): Promise<Project | null>
   region(name: string): Promise<Region>
   squares(names: string[]): Promise<Region>

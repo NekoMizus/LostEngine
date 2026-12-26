@@ -20,6 +20,21 @@ Each map square contains 64 by 64 tiles per level. The editor loads neighboring 
 
 Try zooming out over Lumbridge and holding **Shift+D**. The view travels east when north is up. The filename in the status bar stays on your active square, and your edits and undo history stay intact. Press **F** to return to your selection. You can paint floors, collision or scenery directly on neighboring squares. After a stroke the Inspector follows the final brush center for terrain and collision, or the first placement for scenery. Select a tile or use the Map browser to switch squares manually. Your changes stay in memory. Click an entry under **Unsaved squares** to return to an edit. [Review and save](saving.md) the squares together.
 
+## Create a map square
+
+Use **+** beside **Map browser** to extend an open Content project. Save or discard any map drafts first. Try this on a [practice copy](installation.md) of revision 289.
+
+1. Click **Create square** and enter **Square X** `36` and **Square Z** `47`. These are square numbers. The new file `maps/m36_47.jm2` covers world X 2304–2367 and Z 3008–3071. Choose another unused pair if it already exists.
+2. Choose **Flat grass** for walkable ground or **Blocked ocean** for [island generation](islands.md). Both start at sea level on plane 0 with no scenery or spawns. Both need the grassland floor. Ocean also needs water.
+3. Check the north-up preview. Each strip shows 64 neighboring tiles. Orange marks higher ground. The table counts higher tiles and transitions between land and water. Empty edges have no neighbor. Creation leaves existing squares alone, so the border may slope.
+4. Optionally enter a unique label such as `West Bay`. Start with a letter and use up to 24 letters, digits, spaces or hyphens. Leave the label blank if you want to name the island later.
+5. Choose **Review changes**. Expand the new file to read its terrain. Check the archive IDs for revision 244 and later and the label if supplied. **Back** keeps your inputs. **Cancel** or **Esc** exits without writing.
+6. Click **Create square** to write the files and reload. Expect `m36_47` at X 2336, Z 3040 on plane 0. Search for your label or choose **Pack map** to export four streams.
+
+Reload clears undo history. Keep a backup before creating a square. If a file changes during review, check the conflicting file and review again. If rollback reports any paths, inspect them before reloading. Creation requires a filesystem that supports hard links in the maps folder.
+
+The editor accepts whole square coordinates from 0 to 255. For revision 289 playtests, stay within X 0–99 and Z 0–254. The bundled compiler omits squares outside those bounds from the client index.
+
 ## Look under scenery or roofs
 
 Press **G** to show tile edges. Hold **Alt** and click the ground beneath an object to inspect that tile. Use **Tile contents** to pick a particular object when several overlap.

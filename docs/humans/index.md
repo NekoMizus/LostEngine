@@ -10,6 +10,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 
 **Change the world**
 
+- [Create a grass or ocean square](navigation.md#create-a-map-square)
 - [Choose a layer, right-click targets and edit collision](layers.md)
 - [Move, rotate and copy scenery](map-editing.md)
 - [Build Codexia, sculpt terrain and take the ferry](islands.md)
