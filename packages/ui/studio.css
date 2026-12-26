@@ -451,6 +451,7 @@ aside,
 }
 .viewport canvas.Move,
 .viewport canvas.Place,
+.viewport canvas.Collision,
 .viewport canvas.Paint {
   cursor: crosshair;
 }
@@ -1110,6 +1111,8 @@ kbd {
 }
 .toolOptions {
   top: 55px;
+  max-width: calc(100% - 100px);
+  flex-wrap: wrap;
   left: 15px;
   padding: 4px 7px;
   gap: 4px;
@@ -1131,4 +1134,89 @@ kbd {
   .toolbar i {
     margin: 0 2px;
   }
+}
+.layerRow {
+  display: flex;
+  align-items: center;
+  border-radius: 5px;
+}
+.layerRow .listRow {
+  display: flex;
+  flex: 1;
+  align-items: center;
+}
+.layerRow .icon {
+  color: var(--muted);
+}
+.layerRow .icon[aria-pressed='false'] {
+  color: #818796;
+}
+.collisionLegend {
+  bottom: 49px;
+  left: 15px;
+  gap: 14px;
+  padding: 7px 10px;
+  font-size: 11px;
+  pointer-events: none;
+}
+.collisionLegend span::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 6px;
+  background: #ff5058;
+}
+.collisionLegend span + span::before {
+  background: #ff9d26;
+}
+.menuBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+.mapMenu {
+  position: absolute;
+  width: min(256px, 100% - 8px);
+  max-height: calc(100% - 8px);
+  overflow-y: auto;
+  background: var(--panel);
+  padding: 5px;
+  border: 1px solid #51565f;
+  box-shadow: 0 8px 25px #0008;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.mapMenuTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 4px 4px;
+  padding: 5px 5px 9px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+.mapMenuTitle span,
+.mapMenu .menuBack {
+  color: var(--accent);
+  font-weight: 600;
+}
+.mapMenu button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  min-height: 30px;
+  gap: 10px;
+}
+.mapMenu button:focus-visible {
+  background: var(--hover);
+}
+.mapMenu small {
+  display: block;
+  margin-top: 3px;
+}
+.mapMenu .destructive {
+  color: #ff958a;
 }

@@ -10,7 +10,7 @@ Choose **File → Open Content folder** and select the folder that contains `map
 
 ## I can't find or select something
 
-- Choose **Select**, then **View → Reset camera**. Turn on **Terrain** and **Scenery** under **Layers**. Check the active plane.
+- Choose **Select**, then **View → Reset camera**. Use the eyes beside **Terrain** and **Scenery** under **Layers** to show both. Check the active plane.
 - Use **World → Objects** for existing scenery on the active plane. Use **Assets** to find designs you can place.
 - Alt-click the ground, then look in **Tile contents**. Several objects can share one tile.
 - Choose **View → Diagnostics** for missing files. The example 289 checkout lists 14 model IDs with no matching `.ob2` file. Other projects may show a different count.

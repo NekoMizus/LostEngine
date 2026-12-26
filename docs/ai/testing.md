@@ -13,9 +13,10 @@ npm run test:desktop -- --output="$TMPDIR/results"
 | File | Coverage |
 | --- | --- |
 | `tests/maps.test.ts` | JM2 roundtrip, streams, spawns, field editing, stale/linked writes, profiles, optional checkout comparison |
+| `tests/layers.test.ts` | Layer activation, collision bits and packing, menu targets and isolated placement edits |
 | `tests/tools.test.ts` | Groups, pivot rotation, invalid paste, stroke clipping/deduplication |
 | `tests/cache.test.ts` | Generated JS5 index + groups, opcode/protocol errors |
-| `tests/studio.spec.ts` | Electron edit, undo/redo, save, export, animation, spell, duplicate, optional compile/play/cache |
+| `tests/studio.spec.ts` | Electron layer tools, right-click menu, collision save and pack, undo/redo, save, export, animation, spell, duplicate, optional compile/play/cache |
 
 - Run a subset with `npm test -- tests/tools.test.ts`. Checkout tests read fixed `.ai/LostCity/Content` and `.ai/LostCity/Engine/data/raw/maps.crc` when available and detected 289. Original 534 squares → 2,136 streams, 1,068 historical CRCs. Edited fixtures can fail CRC test. [Validate edits](commands.md) without CRC.
 - Desktop suite builds then runs Playwright. Needs display and 289 Content. `LOSTENGINE_CONTENT` overrides input. Missing input skips. Disposable Content copy + isolated Electron profile. With Engine, expect 2,136 verified streams, local login and cache inspection. Without Engine, assert Play/Compile disabled.

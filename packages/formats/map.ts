@@ -2,6 +2,7 @@
 export type Point = { level: number; x: number; z: number }
 export type Placement = Point & { id: number; shape: number; angle: number; line: number }
 export type Tile = { h: number; u: number; o: number; shape: number; rotation: number; flags: number }
+export const emptyTile: Tile = { u: 0, h: 0, o: 0, rotation: 0, shape: 0, flags: 0 }
 export type Square = {
   source: string
   land: Map<number, Tile>
@@ -44,7 +45,7 @@ function add<T>(map: Map<number, T[]>, k: number, value: T) {
   } else map.set(k, [value])
 }
 function tile(data: string) {
-  const result: Tile = { h: 0, u: 0, o: 0, rotation: 0, shape: 0, flags: 0 }
+  const result = { ...emptyTile }
   const seen = new Set()
   for (const token of data.split(' ')) {
     const m = /^([huof])(\d+)(?:;(\d+)(?:;(\d+))?)?$/.exec(token)

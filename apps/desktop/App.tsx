@@ -32,6 +32,7 @@ import { Assets } from '../../packages/renderer/assets.ts'
 import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
 import {
   useStudio,
+  activateLayer,
   copyGroup,
   pasteTool,
   set,
@@ -178,6 +179,9 @@ function Modal() {
               ['Ctrl C / Ctrl V', 'Copy / Paste scenery · Click to stamp'],
               ['I', 'Sample scenery or Alt+click a floor'],
               ['Right drag', 'Orbit'],
+              ['Right click', 'Actions on the active plane'],
+              ['Layer name / eye', 'Choose tool / toggle visibility'],
+              ['Collision', 'Block or clear terrain by dragging'],
               ['Scroll', 'Zoom'],
               ['W A S D', 'Pan · Shift for larger steps'],
               ['Alt + click', 'Select terrain beneath scenery'],
@@ -291,10 +295,13 @@ function selectTool(name: Tool) {
     notice('Select scenery first, then choose Move.')
     return
   }
-  if (name === 'Paint' && s.brush?.kind !== 'flo') notice('Choose a floor from Assets, then click terrain.')
-  if (name === 'Place' && (!s.brush || s.brush.kind === 'flo'))
-    notice('Choose scenery, an NPC or an item in Assets to place it.')
-  set({ angle: 0, tool: name, selected: name === 'Place' || name === 'Paint' ? s.selected : undefined })
+  if (name === 'Paint' || name === 'Place') {
+    activateLayer(name === 'Paint' ? 'Terrain' : s.placeLayer)
+    if (!get().brush) notice('Choose an asset to use with this tool.')
+    return
+  }
+  if ((name === 'Move' || name === 'Rotate') && !s.layers.has('Scenery')) toggle('Scenery')
+  set({ angle: 0, tool: name, selected: undefined })
 }
 function Toolbar() {
   const s = useStudio()
@@ -457,7 +464,7 @@ function keys(e: KeyboardEvent) {
     return
   }
   if (
-    e.target instanceof HTMLInputElement ||
+    (e.target instanceof HTMLInputElement && e.target.type !== 'checkbox') ||
     e.target instanceof HTMLTextAreaElement ||
     e.target instanceof HTMLSelectElement
   )

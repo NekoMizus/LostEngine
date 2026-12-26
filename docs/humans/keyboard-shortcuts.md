@@ -8,6 +8,8 @@ Choose **Help → Viewport controls** in the editor for a reminder. Finish typin
 | --- | --- |
 | Pan | Left-drag in Select, or middle-drag with any brush |
 | Orbit and zoom | Right-drag and scroll |
+| Open actions on the active plane | Right-click the map |
+| Navigate actions | Up/down to move, right/left to open or go back, Enter to choose, Esc to dismiss |
 | Move in steps | W A S D, hold Shift for larger steps |
 | Center selection | F |
 | Toggle tile grid | G |
@@ -19,6 +21,7 @@ Choose **Help → Viewport controls** in the editor for a reminder. Finish typin
 | Action | Control |
 | --- | --- |
 | Select or leave a tool | V or Esc |
+| Choose a [layer tool](layers.md) | Click a layer name in World → Layers |
 | Add or remove scenery from a group | Shift+click in Select |
 | Move selection | M, then click the destination |
 | Nudge one tile | Arrow keys |

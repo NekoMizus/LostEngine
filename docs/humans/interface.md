@@ -8,7 +8,7 @@
 | --- | --- |
 | Top row | Open a folder, find menus and review changes. Hover over the folder name to check its location. |
 | Toolbar | Choose how clicks behave. **Select** lets you look around safely. Check the plane here before placing anything. |
-| **World** on the left | Check the revision. Use **Layers** to show or hide things and **Objects** to find existing scenery. |
+| **World** on the left | Check the revision. [Choose a layer tool](layers.md) by name, toggle its eye for visibility or use **Objects** to find scenery. |
 | **Map browser** below World | Jump to a named area, map square or pair of coordinates. |
 | Middle | Explore the 3D map. The highlighted tile and outline mark your selection. |
 | **Inspector** on the right | Check the selected object, its position and what else shares its tile. Scroll for more properties. |

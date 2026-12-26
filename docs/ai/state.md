@@ -4,7 +4,11 @@
 
 ```ts
 type Selection = Point & { line?: number; extras?: number[] }
-type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste'
+type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision'
+type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
+activeLayer(s = get()): EditableLayer | undefined
+activateLayer(layer: EditableLayer, asset?: Definition, sample?: Placement): void
+paintCollision(points: Point[], block: boolean): void
 go(p: Selection, focus = true): Promise<void>
 edit(input: MapChange | MapChange[], point?: Point): void
 transform(p: Partial<Placement>, turns = 0): void
@@ -24,6 +28,9 @@ discard(): void
 
 `packages/core/tools.ts` + `packages/editors/world.tsx`
 
+- `activateLayer` reveals the layer, selects Paint/Place/Collision and synchronizes compatible assets. `placeLayer` distinguishes Scenery, NPC spawns and Ground items. Hiding the active layer returns to Select. Move/Rotate/Paste target Scenery.
+- `paintCollision` takes deduplicated world points on the active square and plane. Set/clear only `flags & 1`. Skip unchanged cells and reject the batch if any result exceeds 32. For example, blocking `f6` yields `f7`. One stroke = one edit.
+- `packages/editors/context.tsx` builds actions for individual visible targets from [context hits](rendering.md). Use the target row directly for scenery edits. Paste here accepts a single placement.
 - `togglePlacement(loc)` toggles membership. `group()[0]` pivot. `arrange(items, target, turns)` local offsets, clockwise `[x,z] → [z,-x]`, preserve level deltas. Invalid origin rejects batch.
 - `copyGroup()` → `pasteTool()` → repeated click. Move/Paste/Place scenery rotate preview via `angle`.
 - `stroke(points,from,to,size)` mutates Map keyed by tile. Interpolate, clip, dedupe. Sizes 1/3/5. Commit on release. Floor writes `id+1` to `o` when `overlay=yes` else `u`. Sample prefers `o || u`. NPC/OBJ single click.

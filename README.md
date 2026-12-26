@@ -20,6 +20,8 @@ On first launch the editor looks for `.ai/LostCity/Content`. Choose **File → O
 3. Press **Ctrl+S** to inspect the diff for `maps/m50_50.jm2`. Choose **Save file** to apply it.
 4. Choose **Pack map → Show files** to inspect the four map streams and their manifest.
 
+Right-click the map for actions on the selected plane. In **World → Layers**, click a name to [choose a tool or paint collision](docs/humans/layers.md) and use the eye to toggle visibility.
+
 ## Documentation
 
 - [For humans](docs/humans/index.md) — Follow the illustrated first edit, explore the controls and troubleshoot a project.

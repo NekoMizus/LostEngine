@@ -10,6 +10,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 
 **Change the world**
 
+- [Choose a layer, right-click targets and edit collision](layers.md)
 - [Move, rotate and copy scenery](map-editing.md)
 - [Paint floors and use brushes](terrain-and-brushes.md)
 - [Place a tree, character or item](objects-and-spawns.md)
@@ -37,6 +38,7 @@ installation
 getting-started
 interface
 navigation
+layers
 map-editing
 terrain-and-brushes
 objects-and-spawns

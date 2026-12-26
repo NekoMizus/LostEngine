@@ -2,6 +2,7 @@ import { arrange } from './tools.ts'
 import { create } from 'zustand'
 import type { Project, Region, Patch } from './api.ts'
 import {
+  emptyTile,
   modify,
   origin,
   readMap,
@@ -14,7 +15,7 @@ import {
 import type { Definition } from '../formats/definitions.ts'
 import type { BuildResult } from '../packer/build.ts'
 export type Selection = Point & { line?: number; extras?: number[] }
-export type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste'
+export type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste' | 'Collision'
 export type Panel = 'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | null
 export const layers = [
   'Terrain',
@@ -26,6 +27,9 @@ export const layers = [
   'Collision',
 ] as const
 export type Layer = (typeof layers)[number]
+export type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
+const layerKinds = { Terrain: 'flo', Scenery: 'loc', 'NPC spawns': 'npc', 'Ground items': 'obj' }
+type PlaceLayer = Exclude<EditableLayer, 'Collision' | 'Terrain'>
 type Frame = { text: string; selection: Selection }
 type State = {
   project?: Project
@@ -35,6 +39,10 @@ type State = {
   focus: Point & { reset?: boolean }
   layers: Set<Layer>
   tool: Tool
+  placeLayer: PlaceLayer
+  collisionMode: 'Block' | 'Clear'
+  assetCategory: string
+  browserTab: 'Assets' | 'References'
   angle: number
   size: number
   sampledShape?: number
@@ -63,6 +71,10 @@ export const useStudio = create<State>(() => ({
   focus: initial,
   layers: new Set<Layer>(['Terrain', 'Scenery', 'Upper levels']),
   tool: 'Select',
+  placeLayer: 'Scenery',
+  collisionMode: 'Block',
+  assetCategory: 'loc',
+  browserTab: 'Assets',
   saved: '',
   undoStack: [],
   redoStack: [],
@@ -87,10 +99,57 @@ export function world(p: Placement, map: string) {
 export function local(p: Point) {
   return { x: p.x & 63, z: p.z & 63, level: p.level }
 }
+export function activeLayer(s = get()): EditableLayer | undefined {
+  if (s.tool === 'Paint') return 'Terrain'
+  if (s.tool === 'Place') return s.placeLayer
+  if (s.tool === 'Collision') return 'Collision'
+  if (s.tool === 'Move' || s.tool === 'Rotate' || s.tool === 'Paste') return 'Scenery'
+}
+function showLayer(layer: Layer) {
+  const { layers } = get()
+  return layers.has(layer) ? layers : new Set(layers).add(layer)
+}
+export function activateLayer(layer: EditableLayer, asset?: Definition, sample?: Placement) {
+  const s = get()
+  const layers = showLayer(layer)
+  if (layer === 'Collision') {
+    const { x, z, level } = s.selection
+    set({
+      layers,
+      tool: 'Collision',
+      selected: undefined,
+      selection: { x, z, level },
+      size: 1,
+      collisionMode: 'Block',
+    })
+    return
+  }
+  const assetCategory = layerKinds[layer]
+  const brush = asset ?? s.brush
+  const compatible = brush?.kind === assetCategory ? brush : undefined
+  set({
+    layers,
+    assetCategory,
+    browserTab: 'Assets',
+    tool: layer === 'Terrain' ? 'Paint' : 'Place',
+    placeLayer: layer === 'Terrain' ? s.placeLayer : layer,
+    brush: compatible,
+    selected: compatible,
+    sampledShape: sample?.shape,
+    angle: sample?.angle ?? 0,
+    size: activeLayer(s) === layer ? s.size : 1,
+  })
+}
+export function choose(d: Definition, sample?: Placement) {
+  const layer = (Object.keys(layerKinds) as (keyof typeof layerKinds)[]).find((l) => layerKinds[l] === d.kind)
+  if (layer && d.id >= 0) activateLayer(layer, d, sample)
+  else set({ selected: d, brush: undefined, tool: 'Select', angle: 0, sampledShape: undefined })
+}
 export function toggle(layer: Layer) {
   const layers = new Set(get().layers)
   if (!layers.delete(layer)) layers.add(layer)
-  set({ layers })
+  if (!layers.has(layer) && activeLayer() === layer) set({ layers, tool: 'Select', selected: undefined })
+  else set({ layers })
 }
 export function notice(message: string) {
   set({ message, error: '' })
@@ -129,6 +188,10 @@ export async function open(mode: 'default' | 'choose' | 'reload' | number) {
       region: {},
       map: '',
       brush: undefined,
+      placeLayer: 'Scenery',
+      collisionMode: 'Block',
+      assetCategory: 'loc',
+      browserTab: 'Assets',
       clipboard: [],
       angle: 0,
       size: 1,
@@ -211,7 +274,14 @@ export function copyGroup() {
   }
 }
 export function pasteTool() {
-  if (get().clipboard.length) set({ tool: 'Paste', angle: 0, selected: undefined, message: '' })
+  if (get().clipboard.length)
+    set({
+      tool: 'Paste',
+      layers: showLayer('Scenery'),
+      angle: 0,
+      selected: undefined,
+      message: '',
+    })
 }
 function snapshot(s: State): Frame {
   return { text: s.region[s.map].source, selection: s.selection }
@@ -254,7 +324,7 @@ export function edit(input: MapChange | MapChange[], point?: Point) {
         : square.locs.slice(-changes.length)
       selection = placed.length
         ? selectionOf(placed, s.map)
-        : { x: s.selection.x, z: s.selection.z, level: s.selection.level }
+        : (point ?? { x: s.selection.x, z: s.selection.z, level: s.selection.level })
     }
     set({
       region: { ...s.region, [s.map]: square },
@@ -267,6 +337,20 @@ export function edit(input: MapChange | MapChange[], point?: Point) {
   } catch (e) {
     report(e)
   }
+}
+export function paintCollision(points: Point[], block: boolean) {
+  const s = get()
+  const changes: MapChange[] = []
+  for (const p of points) {
+    if (squareName(p.x, p.z) !== s.map || p.level !== s.selection.level)
+      return report('Edit collision on the active square and plane.')
+    const at = local(p)
+    const tile = s.region[s.map].land.get(key(at)) ?? emptyTile
+    const flags = block ? tile.flags | 1 : tile.flags & ~1
+    if (flags > 32) return report('Cannot add a movement block to flags 32. No tiles changed.')
+    if (flags !== tile.flags) changes.push({ kind: 'tile', at, tile: { ...tile, flags } })
+  }
+  edit(changes, points.at(-1))
 }
 export function transform(p: Partial<Placement>, turns = 0) {
   const items = group()

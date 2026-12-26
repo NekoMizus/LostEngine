@@ -1,0 +1,40 @@
+# Choose a layer and edit collision
+
+Choose **Plane 0** on the toolbar to work on the ground or **Plane 1–3** for an upper floor. Layer tools target that plane, even through a roof or where you haven't painted a floor yet.
+
+## Choose what a left-click does
+
+In **World → Layers**, click a layer **name** to activate its tool and show the layer. The highlighted row tells you which layer you're editing. Click the **eye** to change visibility. Hiding the active layer or pressing **Esc** returns to **Select**.
+
+| Layer | What to do next |
+| --- | --- |
+| Terrain | Pick a floor in Assets and [paint tiles](terrain-and-brushes.md). |
+| Scenery | Pick scenery, press **R** to turn the preview and click or drag to place it. |
+| NPC spawns | Choose a character and click once per [starting point](objects-and-spawns.md). |
+| Ground items | Choose an item and click once per spawn. Each starts with a quantity of one. |
+| Collision | Choose **Block** or **Clear** and click or drag across terrain. |
+
+Choosing a placeable asset directly also activates its layer. **Grid** and **Upper levels** only change the view. General **Select** and **Sample** still pick visible scenery first. Hold **Alt** while clicking to reach the floor beneath it.
+
+## Right-click to pick one target
+
+Right-click without dragging. The menu shows the coordinates and plane, then lists visible content on that plane with the active layer first. A right-drag still turns the camera.
+
+1. On revision 289, visit `3225, 3232` in Lumbridge. Choose **Overhead view** and right-click the center of the tile.
+2. Choose **Tree** (ID 1278), then **Rotate right**. Only the tree turns. The grass and any other selected objects stay put. Press **Ctrl+Z** to undo.
+3. Try **Terrain** to inspect the tile or sample its underlay or overlay. For scenery, **Copy** copies one placement. Right-click a destination and choose **Paste here**. Use [group controls](map-editing.md) for multiple placements.
+
+The row number distinguishes identical scenery. For a visible spawn, choose **Inspect definition**, sample it for placement or use **Remove spawn** to remove one entry from the draft. Select a neighboring square before editing it.
+
+Use **↑** and **↓** to move, **→** to open actions, **←** to go back and **Enter** to choose. Press **Esc** or click outside to dismiss the menu without changing tools.
+
+## Block a path
+
+1. Click **Collision**. Start with **Block** and **1×1**. Click an open path. A red square appears and **Inspector → Terrain → Block movement** is checked.
+2. Choose **3×3** or **5×5** and drag to cover a wider area. Release to apply. **Ctrl+Z** undoes the whole stroke.
+3. Choose **Clear** and paint over the block. The red mark disappears. You can also change one tile with the checkbox or **right-click → Collision**.
+4. [Review and save](saving.md) the map. [Playtest](building-and-playing.md) to check the route.
+
+Red marks a terrain block. Orange shows where scenery may block movement. Clearing terrain leaves walls and scenery in place. The preview estimates their footprints. Directional walls and bridges can affect movement differently in game.
+
+The brush preserves height, floor settings and other flags. If a tile already has **Flags 32**, adding a block would exceed the map format's limit. The editor reports the problem and skips the whole stroke.

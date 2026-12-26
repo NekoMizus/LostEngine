@@ -27,6 +27,7 @@ function drop(group: T.Group) {
 }
 
 type Pick = { map: string; loc: Placement; matrix: T.Matrix4; geo: Geometry }
+export type ContextHit = { point: Point; scenery: { map: string; loc: Placement }[] }
 type Batch = { geo: Geometry; hits: Pick[] }
 const v = new T.Vector3()
 function matrix(
@@ -66,6 +67,7 @@ export class Viewport {
   observer: ResizeObserver
   sun: T.DirectionalLight
   ground = new T.Group()
+  surface!: T.Mesh
   objects = new T.Group()
   markers = new T.Group()
   highlight = new T.Group()
@@ -171,18 +173,34 @@ export class Viewport {
     this.sun.position.set(x - 23, 45, -z + 19)
     this.sun.target.position.set(x, this.land.center(point), -z)
     const plane = layers.has('Upper levels') ? 3 : selection.level
-    if (layers.has('Terrain'))
-      this.ground.add(this.land.mesh(this.bounds, plane, layers.has('Grid'), layers.has('Collision')))
+    this.surface = this.land.editSurface(this.bounds, selection.level)
+    this.ground.add(this.surface)
+    if (layers.has('Terrain')) this.ground.add(this.land.mesh(this.bounds, plane, layers.has('Grid')))
     const batches = new Map<Geometry, Batch>()
-    const dots = new Map<number, T.Matrix4[]>()
-    const dot = (x: number, h: number, z: number, color: number, width = 1, length = 1) => {
+    const dots = new Map<number, { matrix: T.Matrix4; spawn?: Point }[]>()
+    const dot = (
+      x: number,
+      h: number,
+      z: number,
+      color: number,
+      width: number,
+      length: number,
+      spawn?: Point,
+    ) => {
       const list = dots.get(color) ?? []
-      list.push(new T.Matrix4().makeScale(width, 0.06, length).setPosition(x, h, z))
+      list.push({ matrix: new T.Matrix4().makeScale(width, 0.06, length).setPosition(x, h, z), spawn })
       dots.set(color, list)
+    }
+    if (layers.has('Collision')) {
+      const level = selection.level
+      for (let wx = x - radius; wx < x + radius; wx++)
+        for (let wz = z - radius; wz < z + radius; wz++)
+          if (this.land.tile(wx, wz, level).flags & 1)
+            dot(wx + 0.5, this.land.center({ x: wx, z: wz, level }) + 0.04, -wz - 0.5, 0xff343e, 0.96, 0.96)
     }
     for (const [name, square] of Object.entries(region)) {
       const o = origin(name)
-      if (layers.has('Scenery'))
+      if (layers.has('Scenery') || layers.has('Collision'))
         for (const p of square.locs) {
           const wx = o.x + p.x,
             wz = o.z + p.z
@@ -194,11 +212,12 @@ export class Viewport {
             layers.has('Collision') &&
             p.level === selection.level &&
             def.fields.blockwalk !== 'no' &&
-            p.shape !== 22
+            (p.shape < 4 || (p.shape >= 9 && p.shape < 22) || (p.shape === 22 && def.fields.active === 'yes'))
           ) {
             const { width, length } = footprint(def, p)
-            dot(wx + width / 2, h + 0.05, -wz - length / 2, 0xfd6659, width, length)
+            dot(wx + width / 2, h + 0.08, -wz - length / 2, 0xff9d26, width - 0.25, length - 0.25)
           }
+          if (!layers.has('Scenery')) continue
           const geo = this.assets.geometry(def, p.shape)
           if (!geo) continue
           const place = (angle: number, mirror = false) => {
@@ -224,7 +243,8 @@ export class Viewport {
             wx = o.x + ((k >> 6) & 63),
             wz = o.z + (k & 63)
           if (level !== selection.level || Math.abs(wx - x) > radius || Math.abs(wz - z) > radius) continue
-          dot(wx + 0.5, this.land.center({ x: wx, z: wz, level }) + 0.15, -wz - 0.5, color, 0.57, 0.57)
+          const spawn = { x: wx, z: wz, level }
+          dot(wx + 0.5, this.land.center(spawn) + 0.15, -wz - 0.5, color, 0.57, 0.57, spawn)
         }
       }
     }
@@ -238,11 +258,18 @@ export class Viewport {
     for (const [color, list] of dots) {
       const mesh = new T.InstancedMesh(
         new T.BoxGeometry(),
-        new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.72, depthTest: false }),
+        new T.MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: list[0].spawn ? 0.72 : 0.56,
+          depthTest: false,
+          depthWrite: false,
+        }),
         list.length,
       )
-      list.forEach((m, i) => mesh.setMatrixAt(i, m))
-      mesh.renderOrder = 2
+      list.forEach((m, i) => mesh.setMatrixAt(i, m.matrix))
+      if (list[0].spawn) mesh.userData.spawns = list.map((m) => m.spawn)
+      mesh.renderOrder = list[0].spawn ? 3 : color === 0xff343e ? 1 : 2
       this.markers.add(mesh)
     }
     this.select(selection)
@@ -317,7 +344,7 @@ export class Viewport {
       }
     this.draw()
   }
-  pick(clientX: number, clientY: number, onlyTile = false) {
+  private ray(clientX: number, clientY: number) {
     const rect = this.canvas.getBoundingClientRect()
     const ray = new T.Raycaster()
     ray.setFromCamera(
@@ -327,18 +354,48 @@ export class Viewport {
       ),
       this.camera,
     )
-    if (!onlyTile) {
-      const hit = ray.intersectObjects(this.objects.children, false)[0]
-      if (hit && hit.instanceId !== undefined) return hit.object.userData.hits[hit.instanceId] as Pick
-    }
-    const ground = this.ground.getObjectByName('terrain')
+    return ray
+  }
+  private tileHit(ray: T.Raycaster, ground?: T.Object3D) {
     const point = ground && ray.intersectObject(ground)[0]?.point
     if (!point) return null
     return { x: Math.floor(point.x), z: Math.floor(-point.z), level: this.selection.level }
   }
-  hover(points: Point[], placements: Placement[] = [], invalid = false, spawn?: Definition) {
+  pickPlane(x: number, y: number) {
+    return this.tileHit(this.ray(x, y), this.surface)
+  }
+  pickContext(x: number, y: number): ContextHit | null {
+    const ray = this.ray(x, y)
+    const markers = this.markers.children.filter((m) => m.userData.spawns)
+    const marker = ray.intersectObjects(markers, false)[0]
+    const spawn: Point | undefined =
+      marker?.instanceId !== undefined ? marker.object.userData.spawns[marker.instanceId] : undefined
+    const scenery = new Map<string, Pick>()
+    for (const hit of ray.intersectObjects(this.objects.children, false)) {
+      if (hit.instanceId === undefined) continue
+      const p: Pick = hit.object.userData.hits[hit.instanceId]
+      if (p.loc.level === this.selection.level) scenery.set(p.map + ':' + p.loc.line, p)
+    }
+    let point = spawn ?? this.tileHit(ray, this.surface)
+    if (!point || !this.region[squareName(point.x, point.z)]) {
+      const first = scenery.values().next().value
+      if (!first) return null
+      const o = origin(first.map)
+      point = { x: o.x + first.loc.x, z: o.z + first.loc.z, level: first.loc.level }
+    }
+    return { point, scenery: Array.from(scenery.values(), ({ map, loc }) => ({ map, loc })) }
+  }
+  pick(clientX: number, clientY: number, onlyTile = false) {
+    const ray = this.ray(clientX, clientY)
+    if (!onlyTile) {
+      const hit = ray.intersectObjects(this.objects.children, false)[0]
+      if (hit && hit.instanceId !== undefined) return hit.object.userData.hits[hit.instanceId] as Pick
+    }
+    return this.tileHit(ray, this.ground.getObjectByName('terrain'))
+  }
+  hover(points: Point[], placements: Placement[] = [], invalid = false, spawn?: Definition, tint = 0xffd781) {
     drop(this.cursor)
-    const color = invalid ? 0xff4433 : 0xffd781
+    const color = invalid ? 0xff4433 : tint
     const tiles = [...points, ...placements]
     if (tiles.length) {
       const base = new T.InstancedMesh(

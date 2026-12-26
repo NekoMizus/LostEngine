@@ -12,6 +12,8 @@
 
 ### Edit groups and paint with brushes
 
+[Choose a layer, right-click a target or paint collision](humans/layers.md).
+
 [Select and copy groups](humans/map-editing.md), [sample and paint tiles](humans/terrain-and-brushes.md) or [place scenery and spawns](humans/objects-and-spawns.md).
 
 ## Build and play

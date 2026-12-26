@@ -32,6 +32,10 @@ import {
 import { AssetContext, IconButton, SearchBar, Preview, Section, Numeric } from '../ui/widgets.tsx'
 import {
   useStudio,
+  activateLayer,
+  activeLayer,
+  choose,
+  paintCollision,
   set,
   get,
   local,
@@ -48,15 +52,16 @@ import {
   report,
   source,
 } from '../core/store.ts'
-import { key, origin, squareName } from '../formats/map.ts'
+import { emptyTile, key, origin, squareName } from '../formats/map.ts'
 import { label, shapes, type Definition } from '../formats/definitions.ts'
-import { emptyTile } from '../renderer/terrain.ts'
 import { nearest } from './world.tsx'
 import type { Match } from '../core/api.ts'
 
 const layerIcons = [Mountain, TreePine, Users, Package, Layers, Grid2x2, Shield]
 export function Outliner() {
-  const { project, map, selection, layers: visible, region } = useStudio()
+  const state = useStudio()
+  const { project, map, selection, layers: visible, region } = state
+  const active = activeLayer(state)
   const [filter, change] = useState(''),
     [query, search] = useState('')
   const list = useMemo(() => {
@@ -131,16 +136,36 @@ export function Outliner() {
               const Icon = layerIcons[i],
                 show = visible.has(l)
               return (
-                <button
+                <div
                   key={l}
-                  aria-pressed={show}
-                  className={'listRow ' + (!show ? 'muted' : '')}
-                  onClick={() => toggle(l)}
+                  className={'layerRow' + (active === l ? ' current' : '') + (!show ? ' muted' : '')}
                 >
-                  <Icon />
-                  {l}
-                  {show ? <Eye className="right" /> : <EyeOff className="right" />}
-                </button>
+                  {l === 'Grid' || l === 'Upper levels' ? (
+                    <span className="listRow">
+                      <Icon />
+                      {l}
+                    </span>
+                  ) : (
+                    <button
+                      className="listRow"
+                      aria-pressed={active === l}
+                      title={'Edit ' + l}
+                      onClick={() => activateLayer(l)}
+                    >
+                      <Icon />
+                      {l}
+                    </button>
+                  )}
+                  <button
+                    className="icon"
+                    title={(show ? 'Hide ' : 'Show ') + l}
+                    aria-label={l + ' visibility'}
+                    aria-pressed={show}
+                    onClick={() => toggle(l)}
+                  >
+                    {show ? <Eye /> : <EyeOff />}
+                  </button>
+                </div>
               )
             })}
           </div>
@@ -227,22 +252,9 @@ const featured = [
   1278, 1281, 1308, 450, 362, 366, 1106, 879, 1033, 1126, 884, 375, 1188, 1276, 1282, 1911, 1938, 611, 1190,
   200,
 ]
-export function choose(d: Definition) {
-  const paint = d.kind === 'flo'
-  const place = ['npc', 'loc', 'obj'].includes(d.kind) && d.id >= 0
-  set({
-    angle: 0,
-    sampledShape: undefined,
-    brush: place || paint ? d : undefined,
-    selected: d,
-    tool: place ? 'Place' : paint ? 'Paint' : 'Select',
-  })
-}
 export function Browser() {
-  const { project, selected: active, tool, region, map } = useStudio()
-  const [kind, setKind] = useState('loc'),
-    [q, search] = useState(''),
-    [tab, selectTab] = useState('Assets')
+  const { project, selected: active, assetCategory: kind, browserTab: tab, region, map } = useStudio()
+  const [q, search] = useState('')
   const [offset, move] = useState(0)
   const scroll = useRef<HTMLDivElement>(null)
   const current = selected(get())
@@ -275,14 +287,8 @@ export function Browser() {
     scroll.current?.scrollTo(0, 0)
   }, [q, kind])
   useEffect(() => {
-    if (tool === 'Paint') {
-      setKind('flo')
-      selectTab('Assets')
-    } else if (tool === 'Place' && !['obj', 'npc', 'loc'].includes(kind)) {
-      setKind('loc')
-      selectTab('Assets')
-    }
-  }, [tool])
+    search('')
+  }, [kind])
   const [refs, setRefs] = useState<Match[]>([])
   const focus = active ?? catalog.loc.find((d) => d.id === current?.id)
   useEffect(() => {
@@ -308,11 +314,14 @@ export function Browser() {
   return (
     <div className="browser">
       <div className="browserBar">
-        <button className={tab === 'Assets' ? 'tabOn' : ''} onClick={() => selectTab('Assets')}>
+        <button className={tab === 'Assets' ? 'tabOn' : ''} onClick={() => set({ browserTab: 'Assets' })}>
           <Boxes />
           Assets
         </button>
-        <button className={tab === 'References' ? 'tabOn' : ''} onClick={() => selectTab('References')}>
+        <button
+          className={tab === 'References' ? 'tabOn' : ''}
+          onClick={() => set({ browserTab: 'References' })}
+        >
           <Link />
           References
         </button>
@@ -321,10 +330,7 @@ export function Browser() {
             <select
               aria-label="Asset category"
               value={kind}
-              onChange={(e) => {
-                setKind(e.target.value)
-                search('')
-              }}
+              onChange={(e) => set({ assetCategory: e.target.value })}
             >
               {Object.entries(kinds).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -612,6 +618,14 @@ export function Inspector() {
         )}
         {!active && !before && (
           <Section name="Terrain">
+            <label className="field">
+              Block movement
+              <input
+                type="checkbox"
+                checked={!!(tile.flags & 1)}
+                onChange={(e) => paintCollision([p], e.target.checked)}
+              />
+            </label>
             {(['h', 'u', 'o', 'rotation', 'shape', 'flags'] as const).map((k, i) => (
               <Numeric
                 key={k}

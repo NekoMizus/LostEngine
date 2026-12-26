@@ -34,7 +34,7 @@ const defShapeF: Int8Array[] = [
 ] // shape faces
 
 import * as T from 'three'
-import { key, squareName, type Point, type Tile } from '../formats/map.ts'
+import { emptyTile, key, squareName, type Point } from '../formats/map.ts'
 import type { Region } from '../core/api.ts'
 import type { Assets } from './assets.ts'
 function noise(x: number, y: number) {
@@ -84,7 +84,7 @@ const coords = [
   [0.75, 0.75],
   [0.25, 0.75],
 ]
-export const emptyTile: Tile = { u: 0, h: 0, o: 0, rotation: 0, shape: 0, flags: 0 }
+type Bounds = { x: number; z: number; radius: number }
 export class Landscape {
   region: Region
   heights = new Map<number, number>()
@@ -141,7 +141,21 @@ export class Landscape {
       }
     return count ? c.multiplyScalar(1 / count).lerp(base, 0.16) : base
   }
-  mesh(bounds: { x: number; z: number; radius: number }, plane: number, grid: boolean, collision: boolean) {
+  // A separate picking surface follows just the working plane, including tiles with no floor yet.
+  editSurface(bounds: Bounds, level: number) {
+    const size = bounds.radius * 2
+    const geometry = new T.PlaneGeometry(size, size, size, size)
+    const positions = geometry.getAttribute('position')
+    for (let i = 0; i < positions.count; i++) {
+      const x = bounds.x + positions.getX(i),
+        z = bounds.z + positions.getY(i)
+      positions.setXYZ(i, x, this.height(x, z, level), -z)
+    }
+    const surface = new T.Mesh(geometry, new T.MeshBasicMaterial({ side: T.DoubleSide }))
+    surface.visible = false
+    return surface
+  }
+  mesh(bounds: Bounds, plane: number, grid: boolean) {
     const group = new T.Group()
     const positions: number[] = [],
       cols: number[] = [],
@@ -197,8 +211,7 @@ export class Landscape {
                 c = corners.get(id) ?? this.blend(Math.round(x + a), Math.round(z + b), l, base)
                 corners.set(id, c)
               }
-              if (collision && t.flags & 1) cols.push(0.95, 0.055, 0.03)
-              else if (tex >= 0) cols.push(1, 1, 1)
+              if (tex >= 0) cols.push(1, 1, 1)
               else cols.push(c.r, c.g, c.b)
               uv.push(a, 1 - b)
             }

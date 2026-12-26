@@ -2,8 +2,10 @@ import { test, expect, _electron as electron } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { readMap } from '../packages/formats/map.ts'
+import { packMap } from '../packages/packer/maps.ts'
 const content = path.resolve(process.env.LOSTENGINE_CONTENT || '.ai/LostCity/Content')
-test('Lumbridge → rotate → undo/redo → save → pack', async ({}, info) => {
+async function launchStudio() {
   test.skip(!fs.existsSync(content), 'Requires local revision 289 Content')
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lostengine-'))
   const root = path.join(tmp, 'LostCity/Content')
@@ -19,6 +21,15 @@ test('Lumbridge → rotate → undo/redo → save → pack', async ({}, info) =>
       XDG_CACHE_HOME: tmp + '/cache',
     },
   })
+  async function close() {
+    await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
+    await app.close().catch(() => {})
+    fs.rmSync(tmp, { recursive: true, force: true })
+  }
+  return { app, close, map, root, before }
+}
+test('Lumbridge → rotate → undo/redo → save → pack', async ({}, info) => {
+  const { app, close, map, root, before } = await launchStudio()
   try {
     const page = await app.firstWindow()
     const errors: string[] = []
@@ -204,8 +215,166 @@ test('Lumbridge → rotate → undo/redo → save → pack', async ({}, info) =>
     }
     expect(errors).toEqual([])
   } finally {
-    await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
-    await app.close().catch(() => {})
-    fs.rmSync(tmp, { recursive: true, force: true })
+    await close()
+  }
+})
+
+test('Layer tools, right-click actions and saved terrain collision', async ({}, info) => {
+  const { app, close, map, before } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect(page.locator('.identity')).toContainText('1278', { timeout: 15000 })
+    const view = page.getByLabel('3D world')
+    const layers = page.locator('.layerList')
+    const button = (name: string) => layers.getByRole('button', { name, exact: true })
+    const menu = page.getByRole('menu', { name: 'Map actions' })
+    const item = (name: string) => menu.getByRole('menuitem', { name, exact: true })
+    const rightClick = () => view.click({ button: 'right' })
+    const escape = () => page.keyboard.press('Escape')
+    const undo = () => page.keyboard.press('Control+z')
+    const save = page.locator('button.save')
+    const options = page.locator('.toolOptions')
+    const plane = page.getByLabel('Active plane')
+    await page.getByTitle('Overhead view').click()
+    await page
+      .locator('.inspector .listRow')
+      .filter({ hasText: '1257' })
+      .click({ modifiers: ['Shift'] })
+    await rightClick()
+    await expect(menu).toContainText('3225, 3232')
+    await expect(menu).toContainText('1257')
+    await expect(menu).toContainText('1278')
+    await page.screenshot({ path: info.outputPath('context.png') })
+    await page.keyboard.press('Delete')
+    await escape()
+    await expect(save).toBeDisabled()
+    await expect(options).toContainText('2 selected')
+    await rightClick()
+    await menu.getByText(/ID 1278/).click()
+    await item('Rotate right').click()
+    await save.click()
+    await expect(page.locator('.add')).toHaveCount(1)
+    await expect(page.locator('.add')).toContainText('0 25 32: 1278')
+    await escape()
+    await undo()
+    await button('Scenery visibility').click()
+    await rightClick()
+    await expect(menu).toBeVisible()
+    await expect(menu).not.toContainText('1278')
+    await escape()
+    for (const [layer, kind] of [
+      ['Scenery', 'loc'],
+      ['Terrain', 'flo'],
+      ['Ground items', 'obj'],
+      ['NPC spawns', 'npc'],
+    ]) {
+      await button(layer).click()
+      await expect(button(layer)).toHaveAttribute('aria-pressed', 'true')
+      await expect(button(layer + ' visibility')).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByLabel('Asset category')).toHaveValue(kind)
+    }
+    await page.getByPlaceholder('Search npcs').fill('hans')
+    await page.locator('.asset').first().click()
+    await view.click()
+    await rightClick()
+    await expect(menu.getByRole('menuitem').first()).toContainText('Hans')
+    await page.keyboard.press('ArrowRight')
+    await item('Remove spawn').click()
+    await expect(save).toBeDisabled()
+    // Stack an upper-plane barrel above the tree and leave both levels visible.
+    await plane.selectOption('1')
+    await button('Scenery').click()
+    await page.locator('.asset').filter({ hasText: 'Barrel' }).click()
+    await view.click()
+    await rightClick()
+    await expect(menu).toContainText('Barrel')
+    await escape()
+    await plane.selectOption('0')
+    await button('Upper levels visibility').click()
+    await rightClick()
+    await expect(menu).toContainText('1278')
+    await expect(menu).not.toContainText('Barrel')
+    await escape()
+    await undo()
+    await expect(save).toBeDisabled()
+    await plane.selectOption('1')
+    await button('Collision').click()
+    await view.click()
+    await rightClick()
+    await expect(menu).toContainText('Plane 1')
+    await expect(menu).not.toContainText('1278')
+    await expect(menu.getByRole('menuitem').first()).toContainText('Terrain blocked')
+    await escape()
+    await expect(view).toHaveClass('Collision')
+    await save.click()
+    await expect(page.locator('.add')).toContainText('1 25 32: f1')
+    await escape()
+    await undo()
+    await plane.selectOption('0')
+    await options.getByText('3×3').click()
+    const box = (await view.boundingBox())!
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 95, y, { steps: 5 })
+    await page.mouse.up()
+    await page.screenshot({ path: info.outputPath('collision.png') })
+    await save.click()
+    expect(await page.locator('.add').count()).toBeGreaterThan(9)
+    await escape()
+    await undo()
+    await expect(save).toBeDisabled()
+    await options.getByText('1×1').click()
+    await view.click()
+    await expect(page.getByLabel('Block movement')).toBeChecked()
+    await options.getByText('Clear').click()
+    await view.click()
+    await expect(save).toBeDisabled()
+    await rightClick()
+    await menu.getByRole('menuitem', { name: /Collision/ }).click()
+    await item('Block movement').click()
+    await save.click()
+    await page.getByText('Save file', { exact: true }).click()
+    await expect(page.locator('.review')).toHaveCount(0)
+    const changed = fs.readFileSync(map, 'utf8')
+    expect(changed).toBe(before.replace('0 25 32: h30 u50', '0 25 32: h30 f1 u50'))
+    await page.getByText('File', { exact: true }).click()
+    await page.getByText('Reload project').click()
+    await expect(page.locator('.busy')).toHaveCount(0)
+    await expect(page.getByLabel('Block movement')).toBeChecked()
+    await page.getByLabel('Block movement').uncheck()
+    await expect(save).toBeEnabled()
+    await undo()
+    await expect(save).toBeDisabled()
+    await page.getByText('Pack map', { exact: true }).click()
+    const output = await page.locator('.modal .filepath').innerText()
+    expect(fs.readFileSync(path.join(output, 'm50_50')).equals(packMap(readMap(changed)).m)).toBe(true)
+    await escape()
+    await button('Collision').click()
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await view.click({ position: { x: 395, y: 285 }, button: 'right' })
+    await expect(menu).toBeVisible()
+    const bounds = (await view.boundingBox())!,
+      popup = (await menu.boundingBox())!
+    expect(popup.x + popup.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+    expect(popup.y + popup.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+    await page.screenshot({ path: info.outputPath('layers-compact.png') })
+    await page.mouse.click(bounds.x + 50, bounds.y + 150)
+    await expect(menu).toHaveCount(0)
+    await button('Collision visibility').click()
+    await expect(view).toHaveClass('Select')
+    await page.mouse.move(bounds.x + 200, bounds.y + 165)
+    await page.mouse.down({ button: 'right' })
+    await page.mouse.move(bounds.x + 280, bounds.y + 165, { steps: 4 })
+    await page.mouse.move(bounds.x + 200, bounds.y + 165)
+    await page.mouse.up({ button: 'right' })
+    await expect(menu).toHaveCount(0)
+    expect(errors).toEqual([])
+  } finally {
+    await close()
   }
 })
