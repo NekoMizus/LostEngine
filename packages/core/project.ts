@@ -1,0 +1,195 @@
+import { detect } from '../revisions/detect.ts'
+import path from 'node:path'
+import fs from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { origin, squareName } from '../formats/map.ts'
+import { mapCodec } from '../revisions/index.ts'
+import { sourceDefinitions, type Catalog } from '../formats/definitions.ts'
+import { idMap, mapIds, mapNames, MapBuild } from '../packer/build.ts'
+import { filePath, walk, readText, saveFile } from './files.ts'
+import type { Project, Patch, Region, Match } from './api.ts'
+
+export class Workspace {
+  root: string
+  maps: string[]
+  files: string[]
+  ids: ReturnType<typeof mapIds>
+  index = new DatabaseSync(':memory:')
+  revision: number
+  constructor(root: string, revision?: number) {
+    this.root = fs.realpathSync(root)
+    this.revision = detect(this.root, revision)
+    this.maps = mapNames(this.root)
+    if (!this.maps.length) throw Error('Choose the Content folder with maps, pack, scripts and models.')
+    this.ids = mapIds(this.root)
+    this.files = walk(this.root, 'scripts')
+      .filter((p) => /\.\w+$/.test(p) && !/\.(jpg|png|gitkeep)$/i.test(p))
+      .sort()
+    this.index.exec('CREATE TABLE sources (file TEXT PRIMARY KEY, body TEXT NOT NULL)')
+  }
+  project(): Project {
+    const root = this.root
+    const catalog: Catalog = {},
+      diagnostics: string[] = []
+    const kinds = [
+      'loc',
+      'obj',
+      'npc',
+      'flo',
+      'seq',
+      'spotanim',
+      'dbrow',
+      'if',
+      'inv',
+      'dbtable',
+      'param',
+      'enum',
+      'varp',
+    ]
+    const packs = new Map(
+      kinds.map((k) => [
+        k,
+        fs.existsSync(path.join(root, 'pack', k + '.pack')) ? idMap(root, k) : new Map<string, number>(),
+      ]),
+    )
+    const insert = this.index.prepare('INSERT OR REPLACE INTO sources VALUES (?,?)')
+    for (const file of this.files) {
+      const text = readText(root, file)
+      insert.run(file, text)
+      const kind = file.split('.').at(-1)!
+      if (!packs.has(kind)) continue
+      for (const d of sourceDefinitions.read(text, file, packs.get(kind)!)) {
+        if (d.kind === 'dbrow' && d.fields.table === 'magic_spell_table') d.kind = 'spell'
+        ;(catalog[d.kind] ??= []).push(d)
+      }
+    }
+    const binaries = (kind: string, dir: string, ext: string) => {
+      const data: Record<string, Uint8Array> = Object.create(null)
+      const names = idMap(root, kind)
+      catalog[kind] = []
+      for (const file of walk(root, dir).filter((f) => f.endsWith(ext))) {
+        const symbol = path.basename(file, ext)
+        if (!names.has(symbol)) continue
+        const p = filePath(root, file)
+        if (fs.statSync(p).size > 2 ** 20) throw Error('Asset too large ' + file)
+        data[symbol] = new Uint8Array(fs.readFileSync(p))
+        catalog[kind].push({ id: names.get(symbol)!, symbol, name: '', file, kind, line: 1, fields: {} })
+      }
+      for (const symbol of names.keys()) if (!data[symbol]) diagnostics.push('Missing ' + kind + ' ' + symbol)
+      return data
+    }
+    const models = binaries('model', 'models', '.ob2')
+    const animations = fs.existsSync(path.join(root, 'pack/animset.pack'))
+      ? binaries('animset', 'models', '.anim')
+      : {}
+    const animationIds = idMap(root, 'anim')
+    const textures = binaries('texture', 'textures', '.png')
+    for (const list of Object.values(catalog)) list.sort((a, b) => a.id - b.id)
+    const labels = readText(root, 'maps/labels.txt')
+      .split(/\r?\n/)
+      .filter((row) => row.startsWith('='))
+      .map((row) => {
+        const [name, x, z] = row.slice(1).split(',')
+        return { name: name.replaceAll('/', ' '), x: Number(x), z: Number(z) }
+      })
+      .filter((p) => this.maps.includes(squareName(p.x, p.z)))
+    const nextIds = Object.fromEntries(
+      Object.entries(this.ids).map(([kind, ids]) => [kind, Math.max(...ids) + 1]),
+    )
+    nextIds.flo = Math.max(...packs.get('flo')!.values()) + 1
+    return {
+      root,
+      revision: this.revision,
+      maps: this.maps,
+      labels,
+      catalog,
+      files: this.files,
+      animations,
+      animationIds,
+      models,
+      textures,
+      diagnostics,
+      nextIds,
+    }
+  }
+  region(name: string) {
+    if (!this.maps.includes(name)) throw Error('Map square not found')
+    const center = origin(name),
+      region: Region = {}
+    const codec = mapCodec(this.revision)
+    for (let dx = -64; dx <= 64; dx += 64)
+      for (let dz = -64; dz <= 64; dz += 64) {
+        const neighbor = squareName(center.x + dx, center.z + dz)
+        if (!this.maps.includes(neighbor)) continue
+        try {
+          region[neighbor] = codec.parse(readText(this.root, 'maps/' + neighbor + '.jm2'), this.ids)
+        } catch (e) {
+          throw Error(neighbor + ' — ' + (e as Error).message)
+        }
+      }
+    return region
+  }
+  source(file: string) {
+    if (!this.files.includes(file)) throw Error('Unknown project source')
+    return readText(this.root, file)
+  }
+  save({ file, before, after, allocate }: Patch) {
+    if (
+      typeof before !== 'string' ||
+      typeof after !== 'string' ||
+      after.length > 16 * 1024 * 1024 ||
+      after.includes('\0')
+    )
+      throw Error('Invalid source text')
+    if (this.files.includes(file)) {
+      if (allocate) {
+        const kind = file.split('.').at(-1)!
+        const { symbol, id } = allocate
+        if (
+          !['loc', 'obj', 'npc'].includes(kind) ||
+          !/^\w+$/.test(symbol) ||
+          !after.includes('[' + symbol + ']')
+        )
+          throw Error('Invalid definition')
+        const pack = 'pack/' + kind + '.pack'
+        const text = readText(this.root, pack)
+        const names = idMap(this.root, kind)
+        if (names.has(symbol) || Math.max(...names.values()) + 1 !== id || id > 32766)
+          throw Error('Symbol or ID unavailable. Reload the project and choose a new symbol.')
+        const nl = text.includes('\r\n') ? '\r\n' : '\n'
+        const updated = text + (text.endsWith('\n') ? '' : nl) + id + '=' + symbol + nl
+        saveFile(this.root, pack, text, updated)
+        try {
+          saveFile(this.root, file, before, after)
+        } catch (e) {
+          saveFile(this.root, pack, updated, text)
+          throw e
+        }
+        this.ids = mapIds(this.root)
+      } else saveFile(this.root, file, before, after)
+      this.index.prepare('UPDATE sources SET body=? WHERE file=?').run(after, file)
+    } else {
+      if (!this.maps.some((m) => file === 'maps/' + m + '.jm2')) throw Error('Unknown map')
+      mapCodec(this.revision).parse(after, mapIds(this.root))
+      saveFile(this.root, file, before, after)
+    }
+  }
+  find(symbol: string) {
+    if (!symbol || symbol.length > 128) return []
+    const hits: Match[] = []
+    const rows = this.index.prepare('SELECT file,body FROM sources WHERE instr(body,?)>0 ORDER BY file')
+    for (const row of rows.iterate(symbol)) {
+      const lines = String(row.body).split('\n')
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].includes(symbol))
+          hits.push({ file: String(row.file), line: i + 1, preview: lines[i].trim().slice(0, 180) })
+        if (hits.length >= 200) return hits
+      }
+    }
+    return hits
+  }
+  build(name: string, output: string) {
+    if (name && !this.maps.includes(name)) throw Error('Unknown map square')
+    return new MapBuild(this.root, this.revision).run(name ? [name] : this.maps, output)
+  }
+}

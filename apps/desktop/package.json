@@ -1,0 +1,5 @@
+{
+  "name": "@lostengine/desktop",
+  "private": true,
+  "type": "module"
+}

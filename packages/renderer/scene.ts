@@ -1,0 +1,342 @@
+import * as T from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import type { Point, Placement } from '../formats/map.ts'
+import { origin, squareName } from '../formats/map.ts'
+import { type Region } from '../core/api.ts'
+import type { Selection, Layer } from '../core/store.ts'
+import { Landscape } from './terrain.ts'
+import { Assets, footprint, type Geometry } from './assets.ts'
+import { type Definition } from '../formats/definitions.ts'
+
+export function lighting(scene: T.Scene) {
+  scene.add(new T.HemisphereLight(0xfff7e8, 0xc1c5d5, 1.75))
+  const sun = new T.DirectionalLight(0xffeed1, 2.25)
+  sun.position.set(-14, 25, 11)
+  scene.add(sun, sun.target)
+  return sun
+}
+function drop(group: T.Group) {
+  group.traverse((obj) => {
+    if (obj instanceof T.InstancedMesh) obj.dispose()
+    if (obj instanceof T.Mesh || obj instanceof T.Line) {
+      if (!obj.userData.shared) obj.geometry.dispose()
+      if (!Array.isArray(obj.material)) obj.material.dispose()
+    }
+  })
+  group.clear()
+}
+
+type Pick = { map: string; loc: Placement; matrix: T.Matrix4; geo: Geometry }
+type Batch = { geo: Geometry; hits: Pick[] }
+const v = new T.Vector3()
+function matrix(
+  d: Definition,
+  p: Placement,
+  x: number,
+  z: number,
+  h: number,
+  angle: number,
+  mirror: boolean,
+) {
+  const size = footprint(d, p)
+  const { fields: f } = d
+  const yaw = (-(angle + (p.shape === 11 ? 0.5 : 0)) * Math.PI) / 2
+  const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), yaw)
+  const scale = new T.Vector3(+(f.resizex ?? 128) / 128, +(f.resizey ?? 128) / 128, +(f.resizez ?? 128) / 128)
+  const shift = p.shape === 5 ? 1 / 8 : 0
+  v.set(
+    x + size.width / 2 + Number(f.offsetx ?? 0) / 128 - Math.cos(yaw) * shift,
+    h - Number(f.offsety ?? 0) / 128,
+    -z - size.length / 2 - Number(f.offsetz ?? 0) / 128 + Math.sin(yaw) * shift,
+  )
+  const m = new T.Matrix4()
+    .makeScale(scale.x, scale.y, scale.z)
+    .multiply(new T.Matrix4().makeRotationFromQuaternion(q))
+  if (mirror !== (f.mirror === 'yes')) m.scale(new T.Vector3(1, 1, -1))
+  return m.setPosition(v)
+}
+
+export class Viewport {
+  canvas: HTMLCanvasElement
+  gl: T.WebGLRenderer
+  assets: Assets
+  scene = new T.Scene()
+  camera = new T.OrthographicCamera(-15, 15, 12, -12, 0.1, 240)
+  controls: OrbitControls
+  observer: ResizeObserver
+  sun: T.DirectionalLight
+  ground = new T.Group()
+  objects = new T.Group()
+  markers = new T.Group()
+  highlight = new T.Group()
+  cursor = new T.Group()
+  hits = new Map<string, Pick[]>()
+  selection: Selection = { x: 0, z: 0, level: 0 }
+  region: Region = {}
+  land!: Landscape
+  layers = new Set<Layer>()
+  bounds = { x: 0, z: 0, radius: 40 }
+  frame = 0
+  disposed = false
+  onBearing: (angle: number) => void
+  onCenter: (p: Point) => void
+  constructor(
+    canvas: HTMLCanvasElement,
+    assets: Assets,
+    onBearing: (angle: number) => void,
+    onCenter: (p: Point) => void,
+  ) {
+    this.canvas = canvas
+    this.assets = assets
+    this.onBearing = onBearing
+    this.onCenter = onCenter
+    this.gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    this.gl.setPixelRatio(Math.min(2, devicePixelRatio))
+    this.gl.shadowMap.enabled = true
+    this.gl.shadowMap.type = T.PCFSoftShadowMap
+    this.scene.background = new T.Color(0x202932)
+    this.sun = lighting(this.scene)
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(2048, 2048)
+    Object.assign(this.sun.shadow.camera, { left: -27, right: 27, bottom: -27, top: 27, near: 0.1, far: 110 })
+    this.sun.shadow.normalBias = 0.025
+    this.sun.shadow.bias = -0.00015
+    this.sun.shadow.intensity = 0.7
+    this.scene.add(this.ground, this.objects, this.markers, this.highlight, this.cursor)
+    this.camera.position.set(23, 34, 38)
+    this.controls = new OrbitControls(this.camera, canvas)
+    this.controls.minZoom = 0.48
+    this.controls.maxZoom = 9
+    this.controls.maxPolarAngle = Math.PI * 0.46
+    this.controls.screenSpacePanning = false
+    this.controls.mouseButtons = { LEFT: T.MOUSE.PAN, MIDDLE: T.MOUSE.PAN, RIGHT: T.MOUSE.ROTATE }
+    this.controls.addEventListener('change', this.draw)
+    this.controls.addEventListener('end', this.panEnd)
+    this.observer = new ResizeObserver(this.resize)
+    this.observer.observe(canvas)
+    this.resize()
+    assets.ready.then(this.draw)
+  }
+  panEnd = () => {
+    const t = this.controls.target
+    if (Math.hypot(t.x - this.bounds.x, t.z + this.bounds.z) > 10)
+      this.onCenter({ x: Math.floor(t.x), z: Math.floor(-t.z), level: this.selection.level })
+  }
+  resize = () => {
+    const { clientWidth: w, clientHeight: h } = this.canvas
+    if (!h || !w) return
+    this.gl.setSize(w, h, false)
+    const half = Math.max(10, (13 * h) / w)
+    Object.assign(this.camera, { left: (-half * w) / h, right: (half * w) / h, top: half, bottom: -half })
+    this.camera.updateProjectionMatrix()
+    this.draw()
+  }
+  draw = () => {
+    if (this.frame || this.disposed) return
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0
+      this.onBearing(this.controls.getAzimuthalAngle())
+      this.gl.render(this.scene, this.camera)
+    })
+  }
+  focus(p: Point, reset = false, overhead = false) {
+    const shift = this.camera.position.clone().sub(this.controls.target)
+    this.controls.target.set(p.x + 0.5, this.land.center(p), -p.z - 0.5)
+    if (reset) {
+      shift.set(23, 34, 38)
+      this.camera.zoom = 1
+      this.camera.updateProjectionMatrix()
+    }
+    if (overhead) shift.set(0, 58, 0.01)
+    this.camera.position.copy(this.controls.target).add(shift)
+    this.controls.update()
+    this.draw()
+  }
+  zoom(factor: number) {
+    this.camera.zoom = T.MathUtils.clamp(this.camera.zoom * factor, 0.48, 9)
+    this.camera.updateProjectionMatrix()
+    this.draw()
+  }
+  update(region: Region, layers: Set<Layer>, point: Point, selection: Selection) {
+    this.region = region
+    this.layers = layers
+    this.selection = selection
+    this.land = new Landscape(this.assets, region)
+    this.bounds = { x: point.x, z: point.z, radius: 40 }
+    const { x, z, radius } = this.bounds
+    drop(this.ground)
+    drop(this.objects)
+    drop(this.markers)
+    this.hits.clear()
+    this.sun.position.set(x - 23, 45, -z + 19)
+    this.sun.target.position.set(x, this.land.center(point), -z)
+    const plane = layers.has('Upper levels') ? 3 : selection.level
+    if (layers.has('Terrain'))
+      this.ground.add(this.land.mesh(this.bounds, plane, layers.has('Grid'), layers.has('Collision')))
+    const batches = new Map<Geometry, Batch>()
+    const dots = new Map<number, T.Matrix4[]>()
+    const dot = (x: number, h: number, z: number, color: number, width = 1, length = 1) => {
+      const list = dots.get(color) ?? []
+      list.push(new T.Matrix4().makeScale(width, 0.06, length).setPosition(x, h, z))
+      dots.set(color, list)
+    }
+    for (const [name, square] of Object.entries(region)) {
+      const o = origin(name)
+      if (layers.has('Scenery'))
+        for (const p of square.locs) {
+          const wx = o.x + p.x,
+            wz = o.z + p.z
+          if (p.level > plane || Math.abs(wx - x) > radius || Math.abs(wz - z) > radius) continue
+          const def = this.assets.definitions.get(p.id)
+          if (!def) continue
+          const h = this.land.center({ x: wx, z: wz, level: p.level })
+          if (
+            layers.has('Collision') &&
+            p.level === selection.level &&
+            def.fields.blockwalk !== 'no' &&
+            p.shape !== 22
+          ) {
+            const { width, length } = footprint(def, p)
+            dot(wx + width / 2, h + 0.05, -wz - length / 2, 0xfd6659, width, length)
+          }
+          const geo = this.assets.geometry(def, p.shape)
+          if (!geo) continue
+          const place = (angle: number, mirror = false) => {
+            const hit = { map: name, loc: p, matrix: matrix(def, p, wx, wz, h, angle, mirror), geo }
+            const batch = batches.get(geo) ?? { geo, hits: [] }
+            batch.hits.push(hit)
+            batches.set(geo, batch)
+            const id = name + ':' + p.line
+            const list = this.hits.get(id) ?? []
+            list.push(hit)
+            this.hits.set(id, list)
+          }
+          place(p.angle, p.shape === 2)
+          if (p.shape === 2) place((p.angle + 1) % 4)
+        }
+      for (const [type, records, color] of [
+        ['NPC spawns', square.npcs, 0x6effcf],
+        ['Ground items', square.objects, 0xeab2ff],
+      ] as const) {
+        if (!layers.has(type)) continue
+        for (const k of records.keys()) {
+          const level = k >> 12,
+            wx = o.x + ((k >> 6) & 63),
+            wz = o.z + (k & 63)
+          if (level !== selection.level || Math.abs(wx - x) > radius || Math.abs(wz - z) > radius) continue
+          dot(wx + 0.5, this.land.center({ x: wx, z: wz, level }) + 0.15, -wz - 0.5, color, 0.57, 0.57)
+        }
+      }
+    }
+    for (const { geo, hits } of batches.values()) {
+      const mesh = new T.InstancedMesh(geo.geometry, geo.materials, hits.length)
+      hits.forEach((h, i) => mesh.setMatrixAt(i, h.matrix))
+      mesh.userData = { hits, shared: true }
+      mesh.castShadow = mesh.receiveShadow = true
+      this.objects.add(mesh)
+    }
+    for (const [color, list] of dots) {
+      const mesh = new T.InstancedMesh(
+        new T.BoxGeometry(),
+        new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.72, depthTest: false }),
+        list.length,
+      )
+      list.forEach((m, i) => mesh.setMatrixAt(i, m))
+      mesh.renderOrder = 2
+      this.markers.add(mesh)
+    }
+    this.select(selection)
+  }
+  select(p: Selection) {
+    drop(this.highlight)
+    this.selection = p
+    const hits = this.hits.get(squareName(p.x, p.z) + ':' + p.line)
+    const size = hits
+      ? footprint(this.assets.definitions.get(hits[0].loc.id), hits[0].loc)
+      : { width: 1, length: 1 }
+    const pos = new T.Vector3(p.x + size.width / 2, this.land.center(p) + 0.035, -p.z - size.length / 2)
+    const outline = new T.LineBasicMaterial({ color: 0xffb743, depthTest: false, transparent: true })
+    const box = new T.LineSegments(
+      new T.EdgesGeometry(new T.BoxGeometry(size.width, 0.035, size.length)),
+      outline,
+    )
+    box.position.copy(pos)
+    box.renderOrder = 6
+    this.highlight.add(box)
+    const base = new T.Mesh(
+      new T.PlaneGeometry(size.width, size.length),
+      new T.MeshBasicMaterial({ color: 0xffb033, transparent: true, opacity: 0.3, depthTest: false }),
+    )
+    base.rotation.x = -Math.PI / 2
+    base.position.copy(pos)
+    base.renderOrder = 4
+    this.highlight.add(base)
+    for (const hit of hits ?? []) {
+      const line = new T.LineSegments(
+        new T.EdgesGeometry(hit.geo.geometry, 42),
+        new T.LineBasicMaterial({ color: 0xffc050, depthTest: false, transparent: true, opacity: 0.62 }),
+      )
+      line.matrixAutoUpdate = false
+      line.matrix.copy(hit.matrix)
+      line.renderOrder = 5
+      this.highlight.add(line)
+    }
+    if (hits)
+      for (const [axis, color] of [
+        [new T.Vector3(1, 0, 0), 0xff6758],
+        [new T.Vector3(0, 1, 0), 0x62e59d],
+        [new T.Vector3(0, 0, -1), 0x57a7ff],
+      ] as const) {
+        const arrow = new T.ArrowHelper(axis, pos, 2.2, color, 0.36, 0.22)
+        for (const child of [arrow.line, arrow.cone]) {
+          child.renderOrder = 7
+          const material = child.material as T.Material
+          material.transparent = true
+          material.depthTest = false
+        }
+        this.highlight.add(arrow)
+      }
+    this.draw()
+  }
+  pick(clientX: number, clientY: number, onlyTile = false) {
+    const rect = this.canvas.getBoundingClientRect()
+    const ray = new T.Raycaster()
+    ray.setFromCamera(
+      new T.Vector2(
+        (2 * (clientX - rect.left)) / rect.width - 1,
+        1 - (2 * (clientY - rect.top)) / rect.height,
+      ),
+      this.camera,
+    )
+    if (!onlyTile) {
+      const hit = ray.intersectObjects(this.objects.children, false)[0]
+      if (hit && hit.instanceId !== undefined) return hit.object.userData.hits[hit.instanceId] as Pick
+    }
+    const ground = this.ground.getObjectByName('terrain')
+    const point = ground && ray.intersectObject(ground)[0]?.point
+    if (!point) return null
+    return { x: Math.floor(point.x), z: Math.floor(-point.z), level: this.selection.level }
+  }
+  hover(p: Point | null) {
+    drop(this.cursor)
+    if (p) {
+      const mesh = new T.Mesh(
+        new T.PlaneGeometry(0.98, 0.98),
+        new T.MeshBasicMaterial({ color: 0xffd781, opacity: 0.25, transparent: true, depthTest: false }),
+      )
+      mesh.rotation.x = -Math.PI / 2
+      mesh.position.set(p.x + 0.5, this.land.center(p) + 0.03, -p.z - 0.5)
+      this.cursor.add(mesh)
+    }
+    this.draw()
+  }
+  dispose() {
+    this.disposed = true
+    cancelAnimationFrame(this.frame)
+    this.observer.disconnect()
+    this.controls.dispose()
+    for (const g of [this.objects, this.ground, this.highlight, this.markers, this.cursor]) drop(g)
+    this.sun.shadow.dispose()
+    this.gl.dispose()
+  }
+}

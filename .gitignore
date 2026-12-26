@@ -1,0 +1,31 @@
+# Local LostCity checkouts, build snapshots and editor data
+/.ai/
+/.lostengine/
+
+# Dependencies and generated output
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+*.log
+
+# Tests
+coverage/
+test-results/
+playwright-report/
+blob-report/
+
+# Local configuration and keys
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Desktop and IDE metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

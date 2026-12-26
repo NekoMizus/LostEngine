@@ -1,0 +1,549 @@
+import { SourceEditor } from '../../packages/editors/source.tsx'
+import { CacheBrowser } from '../../packages/editors/cache.tsx'
+import { createRoot } from 'react-dom/client'
+import { useState, useEffect, useMemo } from 'react'
+import { structuredPatch } from 'diff'
+import {
+  Play,
+  FolderOpen,
+  Undo2,
+  Redo2,
+  Save,
+  Package,
+  Move,
+  MousePointer2,
+  RotateCw,
+  PlusSquare,
+  Grid2x2,
+  Layers,
+  Brush,
+  ChevronDown,
+  TriangleAlert,
+  X,
+  Folder,
+  Info,
+  LoaderCircle,
+  HelpCircle,
+} from 'lucide-react'
+import '@fontsource-variable/inter'
+import '../../packages/ui/studio.css'
+import { Assets } from '../../packages/renderer/assets.ts'
+import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
+import {
+  useStudio,
+  set,
+  get,
+  open,
+  play,
+  save,
+  review,
+  discard,
+  dirty,
+  rotate,
+  undo,
+  remove,
+  build,
+  report,
+  notice,
+  toggle,
+  selected,
+  transform,
+  type Tool,
+} from '../../packages/core/store.ts'
+import { World } from '../../packages/editors/world.tsx'
+import { Outliner, Inspector, Browser } from '../../packages/editors/panels.tsx'
+import { label } from '../../packages/formats/definitions.ts'
+
+function Logo() {
+  return (
+    <div className="logo">
+      <svg width="27" height="28" viewBox="0 0 30 30" fill="none" aria-hidden="true">
+        <path fill="#ffc478" d="M2 8.5 15 1l12.9 7.5-6 3.5L15 8l-7 4z" />
+        <path fill="#ff9244" d="M2 10.8 8 14.3v4.3l7 4 7-4v-4.3l6-3.5v11L15 29 2 21.8z" />
+        <path fill="#ffae5a" d="m10 13.3 5-2.9 5 2.9-5 3z" />
+        <path fill="#d96726" d="m10 15.2 5 3 5-3v2.7l-5 2.8-5-2.8z" />
+      </svg>
+      LostEngine
+    </div>
+  )
+}
+function Modal() {
+  const { panel, patch, result, project } = useStudio()
+  if (!panel) return null
+  const title = {
+    review: 'Review changes',
+    source: 'Source editor',
+    help: 'Viewport controls',
+    build: result?.full ? 'Project build complete' : 'Map build complete',
+    problems: 'Project diagnostics',
+    open: 'Open project',
+    cache: 'Cache browser',
+  }[panel]
+  const editingSource = panel === 'source' || (panel === 'review' && patch?.file.startsWith('scripts/'))
+  function close() {
+    set({ panel: editingSource ? 'source' : null })
+  }
+  return (
+    <div className="scrim">
+      <div className={'modal ' + panel} role="dialog" aria-label={title} aria-modal="true">
+        <header>
+          {title}
+          {panel !== 'source' && (
+            <IconButton title="Close" click={close}>
+              <X />
+            </IconButton>
+          )}
+        </header>
+        {panel === 'review' && patch && (
+          <>
+            <code>{patch.file}</code>
+            {patch.allocate && (
+              <p>
+                Also append{' '}
+                <code>
+                  {patch.allocate.id}={patch.allocate.symbol}
+                </code>{' '}
+                to pack/{patch.file.split('.').at(-1)}.pack
+              </p>
+            )}
+            <div className="diff">
+              {structuredPatch('', '', patch.before, patch.after, '', '', { context: 2 }).hunks.map(
+                (h, i) => (
+                  <div key={i}>
+                    <code>@@ line {h.oldStart}</code>
+                    {h.lines.map((l, j) => (
+                      <pre key={j} className={l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}>
+                        {l}
+                      </pre>
+                    ))}
+                  </div>
+                ),
+              )}
+            </div>
+            <footer>
+              <button className="danger" onClick={discard}>
+                Discard changes
+              </button>
+              <button className="right" onClick={close}>
+                Cancel
+              </button>
+              <button className="primary" onClick={save}>
+                <Save />
+                Save file
+              </button>
+            </footer>
+          </>
+        )}
+        {editingSource && (
+          <div className={panel === 'source' ? 'sourceBody' : 'hidden'}>
+            <SourceEditor />
+          </div>
+        )}
+        {panel === 'cache' && <CacheBrowser />}
+        {panel === 'build' && result && (
+          <>
+            <p>
+              {result.squares} squares · {result.streams.toLocaleString()} streams ·{' '}
+              {result.bytes.toLocaleString()} bytes
+            </p>
+            {result.full ? (
+              <p>
+                Built client cache and server data in data/pack. Verified {result.verified} map streams
+                against LostEngine. See build.log for compiler output.
+              </p>
+            ) : (
+              <p>
+                Exported the server map store, individual streams and a CRC manifest. Profiles from 244 onward
+                include compressed client maps.
+              </p>
+            )}
+            <code className="filepath">{result.output}</code>
+            <footer>
+              <button onClick={close}>Close</button>
+              <button className="primary" onClick={() => window.studio.reveal()}>
+                <Folder />
+                Show files
+              </button>
+            </footer>
+          </>
+        )}
+        {panel === 'help' && (
+          <div className="helpList">
+            {[
+              ['Left drag', 'Pan'],
+              ['Right drag', 'Orbit'],
+              ['Scroll', 'Zoom'],
+              ['W A S D', 'Pan · Shift for larger steps'],
+              ['Alt + click', 'Select terrain beneath scenery'],
+              ['F', 'Frame selection'],
+              ['V / M / R', 'Select / Move to tile / Rotate 90°'],
+              ['[ / ]', 'Rotate counterclockwise / clockwise'],
+              ['Arrow keys', 'Nudge placement'],
+              ['Delete', 'Remove placement'],
+              ['G', 'Toggle grid'],
+              ['Escape', 'Return to selection'],
+              ['Ctrl Z / Ctrl Shift Z', 'Undo / Redo'],
+              ['Ctrl S', 'Review and save'],
+              ['Ctrl O', 'Open Content folder'],
+            ].map(([k, v]) => (
+              <div key={k}>
+                <kbd>{k}</kbd>
+                {v}
+              </div>
+            ))}
+          </div>
+        )}
+        {panel === 'problems' && (
+          <div className="problemsList">
+            {project?.diagnostics.length ? (
+              project.diagnostics.map((s, i) => <p key={i}>{s}</p>)
+            ) : (
+              <p>No problems found</p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Menu() {
+  const [menu, show] = useState('')
+  const s = useStudio()
+  const maps = !!s.map
+  const groups: Record<string, [string, () => unknown, boolean?][]> = {
+    File: [
+      ['Browse cache', () => set({ panel: 'cache' })],
+      ['Open Content folder', () => open('choose')],
+      ['Reload project', () => open('reload'), maps],
+      ['Review & save', () => review(), dirty(s)],
+    ],
+    Edit: [
+      ['Undo', () => undo(), !!s.undoStack.length],
+      ['Redo', () => undo(true), !!s.redoStack.length],
+      ['Rotate selection', () => rotate(), !!selected(s)],
+      ['Delete placement', remove, !!selected(s)],
+    ],
+    View: [
+      ['Frame selection', () => set({ focus: { ...s.selection } }), maps],
+      ['Reset camera', () => set({ focus: { ...s.selection, reset: true } }), maps],
+      ['Toggle grid', () => toggle('Grid'), maps],
+      ['Diagnostics', () => set({ panel: 'problems' }), maps],
+    ],
+    Build: [
+      ['Pack current square', () => build(false), maps],
+      ['Pack all maps', () => build(true), maps],
+      ['Compile project · 289', () => build('full'), !!s.project?.canCompile],
+      ['Clean compile', () => build('clean'), !!s.project?.canCompile],
+      ['Playtest', play, !!s.project?.canPlay],
+    ],
+    Help: [['Viewport controls', () => set({ panel: 'help' })]],
+  }
+  return (
+    <nav
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) show('')
+      }}
+    >
+      {Object.entries(groups).map(([name, options]) => (
+        <div className="menu" key={name}>
+          <button onClick={() => show(menu === name ? '' : name)}>{name}</button>
+          {menu === name && (
+            <div className="dropdown">
+              {options.map(([title, action, on]) => (
+                <button
+                  key={title}
+                  disabled={on === false}
+                  onClick={() => {
+                    show('')
+                    action()
+                  }}
+                >
+                  {title}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </nav>
+  )
+}
+const tools = [
+  ['Select', MousePointer2],
+  ['Move', Move],
+  ['Rotate', RotateCw],
+  ['Place', PlusSquare],
+  ['Paint', Brush],
+] as const
+function selectTool(name: Tool) {
+  const s = get()
+  if (name === 'Move' && !selected(s)) {
+    notice('Select scenery first, then choose Move.')
+    return
+  }
+  if (name === 'Paint' && s.brush?.kind !== 'flo') notice('Choose a floor from Assets, then click terrain.')
+  if (name === 'Place' && (!s.brush || s.brush.kind === 'flo'))
+    notice('Choose scenery, an NPC or an item in Assets to place it.')
+  set({ tool: name, selected: name === 'Place' || name === 'Paint' ? s.selected : undefined })
+}
+function Toolbar() {
+  const s = useStudio()
+  return (
+    <div className="toolbar">
+      <IconButton title="Undo (Ctrl Z)" disabled={!s.undoStack.length} click={() => undo()}>
+        <Undo2 />
+      </IconButton>
+      <IconButton title="Redo (Ctrl Shift Z)" disabled={!s.redoStack.length} click={() => undo(true)}>
+        <Redo2 />
+      </IconButton>
+      <i />
+      {tools.map(([name, Icon]) => (
+        <button key={name} className={s.tool === name ? 'active' : ''} onClick={() => selectTool(name)}>
+          <Icon />
+          {name}
+        </button>
+      ))}
+      <i />
+      <IconButton title="Grid (G)" active={s.layers.has('Grid')} click={() => toggle('Grid')}>
+        <Grid2x2 />
+      </IconButton>
+      <IconButton
+        title="Show upper levels"
+        active={s.layers.has('Upper levels')}
+        click={() => toggle('Upper levels')}
+      >
+        <Layers />
+      </IconButton>
+      <div className="right" />
+      <label className="plane">
+        <Layers />
+        <select
+          aria-label="Active plane"
+          value={s.selection.level}
+          onChange={(e) => {
+            const level = +e.target.value
+            if (s.layers.has('Upper levels')) toggle('Upper levels')
+            set({ selection: { ...s.selection, line: undefined, level }, selected: undefined })
+          }}
+        >
+          {[0, 1, 2, 3].map((n) => (
+            <option key={n} value={n}>
+              Plane {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <i />
+      <button
+        disabled={!s.project?.canPlay}
+        title={
+          s.project?.canPlay
+            ? 'Playtest'
+            : 'Requires revision 289 Content and a local 289 Engine with client and key'
+        }
+        className="play"
+        onClick={play}
+      >
+        <Play />
+        Play
+      </button>
+      <button className="primary" onClick={() => build()}>
+        <Package />
+        Pack map
+      </button>
+    </div>
+  )
+}
+function Split({ name, flip = false }: { name: string; flip?: boolean }) {
+  return (
+    <div
+      className={'split ' + name}
+      onPointerDown={(e) => {
+        const parent = e.currentTarget.parentElement!,
+          vertical = name === 'bottom'
+        const start = vertical ? e.clientY : e.clientX,
+          initial = parseFloat(getComputedStyle(parent).getPropertyValue('--' + name))
+        const onmove = (ev: PointerEvent) => {
+          const delta = (vertical ? ev.clientY : ev.clientX) - start
+          const size = Math.min(
+            vertical ? Math.min(400, innerHeight * 0.38) : innerWidth * 0.28,
+            Math.max(vertical ? 135 : 185, initial + (flip ? -delta : delta)),
+          )
+          parent.style.setProperty('--' + name, size + 'px')
+          localStorage.setItem(name, String(size))
+        }
+        window.addEventListener('pointermove', onmove)
+        window.addEventListener('pointerup', () => window.removeEventListener('pointermove', onmove), {
+          once: true,
+        })
+      }}
+    />
+  )
+}
+function Workspace() {
+  const { project, selection, map, brush, tool } = useStudio()
+  const assets = useMemo(() => new Assets(project!), [project])
+  useEffect(() => {
+    assets.ready.catch(report)
+    return () => assets.dispose()
+  }, [assets])
+  return (
+    <AssetContext.Provider value={assets}>
+      <Toolbar />
+      <div
+        className="workspace"
+        ref={(el) => {
+          if (el)
+            for (const name of ['left', 'bottom', 'right']) {
+              const val = Number(localStorage.getItem(name))
+              if (val > 0)
+                el.style.setProperty(
+                  '--' + name,
+                  Math.min(val, innerWidth * 0.28, name === 'bottom' ? innerHeight * 0.38 : 400) + 'px',
+                )
+            }
+        }}
+      >
+        <Outliner />
+        <Split name="left" />
+        <World />
+        <Split name="right" flip />
+        <Inspector />
+        <Split name="bottom" flip />
+        <Browser />
+      </div>
+      <div className="status">
+        <span className="dot" />
+        Ready
+        <i />
+        {map}.jm2
+        <i />X {selection.x} &nbsp; Z {selection.z} &nbsp; Plane {selection.level}
+        <span className="right">
+          {brush && (tool === 'Place' || tool === 'Paint')
+            ? tool + ' · ' + label(brush)
+            : 'Legacy ' + project?.revision}
+        </span>
+        <i />
+        <button onClick={() => set({ panel: 'problems' })}>
+          <TriangleAlert />
+          {project?.diagnostics.length}
+        </button>
+        <IconButton title="Viewport controls" click={() => set({ panel: 'help' })}>
+          <HelpCircle />
+        </IconButton>
+      </div>
+    </AssetContext.Provider>
+  )
+}
+function keys(e: KeyboardEvent) {
+  const s = get()
+  if (s.busy) return
+  if (s.panel) {
+    if (e.key === 'Escape' && s.panel !== 'source')
+      set({ panel: s.panel === 'review' && s.patch?.file.startsWith('scripts/') ? 'source' : null })
+    return
+  }
+  if (
+    e.target instanceof HTMLInputElement ||
+    e.target instanceof HTMLTextAreaElement ||
+    e.target instanceof HTMLSelectElement
+  )
+    return
+  const k = e.key.toLowerCase()
+  if (e.ctrlKey || e.metaKey) {
+    if (k === 's') review()
+    if (k === 'o') void open('choose')
+    if (k === 'z' || k === 'y') undo(e.shiftKey || k === 'y')
+    return
+  }
+  if (!s.map) return
+  if (k === 'escape' || k === 'v') selectTool('Select')
+  if (k === 'm') selectTool('Move')
+  if (k === 'g') toggle('Grid')
+  if (k === 'r' || k === ']') rotate()
+  if (k === '[') rotate(-1)
+  if (k === 'delete') remove()
+  const p = selected(s)
+  if (p && k.startsWith('arrow')) {
+    e.preventDefault()
+    transform({
+      x: p.x + Number(k === 'arrowright') - Number(k === 'arrowleft'),
+      z: p.z + Number(k === 'arrowup') - Number(k === 'arrowdown'),
+    })
+  }
+}
+function App() {
+  const s = useStudio(),
+    changed = dirty(s)
+  useEffect(() => {
+    void open('default')
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [])
+  useEffect(() => {
+    window.studio.dirty(changed)
+  }, [changed])
+  useEffect(() => {
+    if (s.message) {
+      const id = setTimeout(() => set({ message: '' }), 4500)
+      return () => clearTimeout(id)
+    }
+  }, [s.message])
+  return (
+    <>
+      <header className="top">
+        <Logo />
+        <i />
+        <Menu />
+        <button
+          className="projectName"
+          title={s.project?.root ?? 'Open project'}
+          onClick={() => open('choose')}
+        >
+          <FolderOpen />
+          {s.project?.root.split(/[\\/]/).slice(-2).join(' / ') || 'Open project'}
+          <ChevronDown />
+        </button>
+        <button className="save" disabled={!changed} onClick={() => review()}>
+          <Save />
+          {changed ? 'Review & save' : 'Saved'}
+        </button>
+      </header>
+      {s.map ? (
+        <Workspace />
+      ) : (
+        <div className="empty">
+          {!s.busy && (
+            <>
+              <Logo />
+              <h2>Open a LostCity project</h2>
+              <p>Choose a LostCity Content folder.</p>
+              <button className="primary" onClick={() => open('choose')}>
+                <FolderOpen />
+                Open Content folder
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <Modal />
+      {s.busy && (
+        <div className="scrim busy">
+          <LoaderCircle />
+          {s.busy}
+        </div>
+      )}
+      {(s.error || s.message) && (
+        <div role="status" className={'toast ' + (s.error ? 'error' : '')}>
+          {s.error ? <TriangleAlert /> : <Info />}
+          {s.error || s.message}
+          <IconButton title="Dismiss" click={() => set({ error: '', message: '' })}>
+            <X />
+          </IconButton>
+        </div>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById('root')!).render(<App />)

@@ -1,0 +1,197 @@
+// JM2 source coordinates are local to a 64×64 square. A tile may have many placements.
+export type Point = { level: number; x: number; z: number }
+export type Placement = Point & { id: number; shape: number; angle: number; line: number }
+export type Tile = { h: number; u: number; o: number; shape: number; rotation: number; flags: number }
+export type Square = {
+  source: string
+  land: Map<number, Tile>
+  locs: Placement[]
+  npcs: Map<number, number[]>
+  objects: Map<number, { id: number; count: number }[]>
+}
+export type Ids = Record<'loc' | 'npc' | 'obj', Set<number>>
+export function key({ level, x, z }: Point) {
+  return level * 4096 + x * 64 + z
+}
+export function origin(name: string) {
+  const m = /^m(\d+)_(\d+)$/.exec(name)
+  if (!m) throw Error('Invalid map square')
+  return { x: +m[1] * 64, z: +m[2] * 64 }
+}
+export function squareName(x: number, z: number) {
+  return 'm' + Math.floor(x / 64) + '_' + Math.floor(z / 64)
+}
+function check(n: number, max: number) {
+  if (!Number.isInteger(n) || n < 0 || n > max) throw Error('Value outside 0–' + max + ': ' + n)
+  return n
+}
+export function checkPoint(p: Point) {
+  check(p.level, 3)
+  check(p.x, 63)
+  check(p.z, 63)
+}
+export function checkLoc(p: Placement) {
+  checkPoint(p)
+  check(p.shape, 22)
+  check(p.angle, 3)
+  check(p.id, 32766)
+}
+function add<T>(map: Map<number, T[]>, k: number, value: T) {
+  const list = map.get(k)
+  if (list) {
+    check(list.length + 1, 255)
+    list.push(value)
+  } else map.set(k, [value])
+}
+function tile(data: string) {
+  const result: Tile = { h: 0, u: 0, o: 0, rotation: 0, shape: 0, flags: 0 }
+  const seen = new Set()
+  for (const token of data.split(' ')) {
+    const m = /^([huof])(\d+)(?:;(\d+)(?:;(\d+))?)?$/.exec(token)
+    if (!m || seen.has(m[1]) || (m[3] && m[1] !== 'o')) throw Error('Unsupported terrain token ' + token)
+    seen.add(m[1])
+    const value = +m[2]
+    if (m[1] !== 'h' && !value) throw Error('Zero layer ' + token)
+    switch (m[1]) {
+      case 'h':
+        result.h = check(value, 255)
+        break
+      case 'u':
+        result.u = check(value, 174)
+        break
+      case 'f':
+        result.flags = check(value, 32)
+        break
+      case 'o':
+        result.o = check(value, 255)
+        result.shape = check(Number(m[3] ?? 0), 11)
+        result.rotation = check(Number(m[4] ?? 0), 3)
+    }
+  }
+  return result
+}
+export function readMap(source: string, ids?: Ids): Square {
+  const square: Square = { source, land: new Map(), locs: [], npcs: new Map(), objects: new Map() }
+  let section = '',
+    line = 0
+  const seen = new Set<string>()
+  try {
+    for (const row of source.split(/\r?\n/)) {
+      line++
+      if (!row) continue
+      const header = /^==== (MAP|LOC|NPC|OBJ) ====$/.exec(row)
+      if (header) {
+        section = header[1]
+        if (seen.has(section)) throw Error('Duplicate section ' + section)
+        seen.add(section)
+        continue
+      }
+      const m = /^([0-3]) (\d+) (\d+): (.+)$/.exec(row)
+      if (!section || !m) throw Error('Unsupported map record ' + row.slice(0, 60))
+      const point = { level: +m[1], x: +m[2], z: +m[3] }
+      checkPoint(point)
+      const k = key(point)
+      if (section === 'MAP') {
+        if (square.land.has(k)) throw Error('Duplicate terrain tile')
+        square.land.set(k, tile(m[4]))
+        continue
+      }
+      if (!/^\d+( \d+){0,2}$/.test(m[4])) throw Error('Malformed placement')
+      const values = m[4].split(' ').map(Number)
+      const [id, shape = 10, angle = 0] = values
+      check(id, 65535)
+      const kind = section.toLowerCase() as keyof Ids
+      if (ids && !ids[kind].has(id)) throw Error('Unknown ' + section + ' ID ' + id)
+      if (section === 'LOC') {
+        const loc = { ...point, id, shape, angle, line }
+        checkLoc(loc)
+        square.locs.push(loc)
+      } else if (section === 'NPC' && values.length === 1) add(square.npcs, k, id)
+      else if (section === 'OBJ' && values.length === 2)
+        add(square.objects, k, { id, count: check(shape, 255) })
+      else throw Error('Unexpected ' + section + ' values')
+    }
+    if (!seen.has('MAP') || !seen.has('LOC')) throw Error('Expected MAP and LOC sections')
+  } catch (e) {
+    throw Error('Line ' + line + ' — ' + (e as Error).message)
+  }
+  return square
+}
+
+export type MapChange =
+  | { kind: 'loc'; before?: Placement; after?: Placement }
+  | { kind: 'tile'; at: Point; tile: Tile }
+  | { kind: 'spawn'; at: Point; type: 'NPC' | 'OBJ'; id: number; count: number; remove?: boolean }
+
+function position(p: Point) {
+  checkPoint(p)
+  return [p.level, p.x, p.z].join(' ') + ': '
+}
+function printLoc(p: Placement) {
+  checkLoc(p)
+  return (
+    position(p) +
+    [p.id, ...(p.shape !== 10 || p.angle ? [p.shape] : []), ...(p.angle ? [p.angle] : [])].join(' ')
+  )
+}
+function printTile(t: Tile) {
+  return [
+    t.h && 'h' + t.h,
+    t.o && 'o' + t.o + (t.shape || t.rotation ? ';' + t.shape : '') + (t.rotation ? ';' + t.rotation : ''),
+    t.flags && 'f' + t.flags,
+    t.u && 'u' + t.u,
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+// Patch just the chosen record. Keep untouched bytes including whitespace, CRLF and a missing final newline.
+export function modify(source: string, change: MapChange) {
+  const lines: string[] = source.match(/[^\n]*\n|[^\n]+$/g) ?? []
+  const nl = source.includes('\r\n') ? '\r\n' : '\n'
+  const section = change.kind === 'loc' ? 'LOC' : change.kind === 'tile' ? 'MAP' : change.type
+  const header = '==== ' + section + ' ===='
+  let start = lines.findIndex((l) => l.trimEnd() === header)
+  if (start < 0) {
+    start = lines.length
+    lines.push(nl + header + nl)
+  }
+  let end = start + 1
+  while (end < lines.length && !lines[end].startsWith('====')) end++
+  while (end > start + 1 && !lines[end - 1].trim()) end--
+  let row = '',
+    index = -1
+  if (change.kind === 'loc') {
+    if (change.before) {
+      index = change.before.line - 1
+      const prefix = position(change.before)
+      if (index <= start || index >= end || !lines[index].startsWith(prefix)) throw Error('Stale selection')
+      const [id, shape = 10, angle = 0] = lines[index].slice(prefix.length).trimEnd().split(' ').map(Number)
+      if (id !== change.before.id || shape !== change.before.shape || angle !== change.before.angle)
+        throw Error('Stale selection')
+      if (change.after && printLoc(change.before) === printLoc(change.after)) return source
+    }
+    if (change.after) row = printLoc(change.after)
+  } else {
+    const prefix = position(change.at)
+    if (change.kind === 'tile') {
+      const info = printTile(change.tile)
+      if (info) row = prefix + info
+      index = lines.findIndex((l, i) => i > start && i < end && l.startsWith(prefix))
+    } else {
+      row = prefix + change.id + (section === 'OBJ' ? ' ' + change.count : '')
+      if (change.remove) {
+        index = lines.findIndex((l, i) => i > start && i < end && l.trimEnd() === row)
+        if (index < 0) throw Error('Missing spawn')
+        row = ''
+      }
+    }
+  }
+  if (index >= 0) {
+    if (row) lines[index] = row + (lines[index].match(/\r?\n$/)?.[0] ?? '')
+    else lines.splice(index, 1)
+  } else if (row) {
+    const terminated = lines[end - 1].endsWith('\n')
+    lines.splice(end, 0, terminated ? row + nl : nl + row)
+  }
+  return lines.join('')
+}

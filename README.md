@@ -1,0 +1,23 @@
+# LostEngine
+
+LostEngine is a desktop editor for LostCity Content. Explore a 3D map, change scenery and spawns, paint floors, inspect models and animations, and edit definitions and scripts. LostEngine packs maps independently and can launch the local LostCity runtime for a revision 289 playtest.
+
+## Run the editor
+
+Use Node.js 24 or newer, npm and a desktop with WebGL 2. Run these commands from the repository root.
+
+```sh
+npm ci
+npm start
+```
+
+On first launch the editor looks for `.ai/LostCity/Content`. Choose **File → Open Content folder** to use another checkout. **Save file writes directly to the selected Content folder.** Use a working copy for experiments.
+
+## Make a first edit
+
+1. On revision 289, start in Lumbridge with the tree at `3225, 3232` selected. Left-drag to pan, right-drag to orbit and scroll to zoom.
+2. Press **R** to rotate the tree or **M** and click its destination. **Ctrl+Z** undoes an edit.
+3. Press **Ctrl+S** to inspect the diff for `maps/m50_50.jm2`. Choose **Save file** to apply it.
+4. Choose **Pack map → Show files** to inspect the four map streams and their manifest.
+
+See the [editor and build guide](docs/guide.md) for revision support, playtests, command-line packing and tests. [Third-party notices](THIRD_PARTY_NOTICES.txt) cover the local LostCity integrations.

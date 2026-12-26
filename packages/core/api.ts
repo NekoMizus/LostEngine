@@ -1,0 +1,45 @@
+import type { Catalog } from '../formats/definitions.ts'
+import type { Square } from '../formats/map.ts'
+import type { BuildResult } from '../packer/build.ts'
+import type { CacheInfo, CacheGroup, CacheFile } from '../cache/disk.ts'
+
+export type Project = {
+  root: string
+  revision: number
+  maps: string[]
+  canCompile?: boolean
+  canPlay?: boolean
+  labels: { name: string; x: number; z: number }[]
+  catalog: Catalog
+  animations: Record<string, Uint8Array>
+  animationIds: Map<string, number>
+  models: Record<string, Uint8Array>
+  textures: Record<string, Uint8Array>
+  files: string[]
+  diagnostics: string[]
+  nextIds: Record<string, number>
+}
+export type Region = Record<string, Square>
+export type Match = { file: string; line: number; preview: string }
+export type Patch = { file: string; before: string; after: string; allocate?: { symbol: string; id: number } }
+export interface ContentProvider {
+  open(mode: 'default' | 'choose' | 'reload' | number): Promise<Project | null>
+  region(name: string): Promise<Region>
+  source(file: string): Promise<string>
+  save(patch: Patch): Promise<void>
+  find(symbol: string): Promise<Match[]>
+  build(name: string): Promise<BuildResult>
+}
+export interface Desktop extends ContentProvider {
+  play(): Promise<BuildResult>
+  cacheOpen(last: boolean): Promise<CacheInfo | null>
+  groups(archive: number): Promise<CacheGroup[]>
+  inspect(archive: number, id: number): Promise<CacheFile[]>
+  reveal(): Promise<void>
+  dirty(value: boolean): void
+}
+declare global {
+  interface Window {
+    studio: Desktop
+  }
+}

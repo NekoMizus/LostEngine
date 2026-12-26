@@ -1,0 +1,18 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { Desktop } from '../../packages/core/api.ts'
+const call = (op: string, arg?: unknown) => ipcRenderer.invoke('studio', op, arg)
+const studio: Desktop = {
+  play: () => call('play'),
+  cacheOpen: (last) => call('cacheOpen', last),
+  groups: (archive) => call('groups', archive),
+  inspect: (archive, id) => call('inspect', [archive, id]),
+  open: (mode) => call('open', mode),
+  region: (name) => call('region', name),
+  source: (file) => call('source', file),
+  save: (patch) => call('save', patch),
+  find: (symbol) => call('find', symbol),
+  build: (name) => call('build', name),
+  reveal: () => call('reveal'),
+  dirty: (value) => ipcRenderer.send('dirty', value),
+}
+contextBridge.exposeInMainWorld('studio', studio)

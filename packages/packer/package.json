@@ -1,0 +1,5 @@
+{
+  "name": "@lostengine/packer",
+  "private": true,
+  "type": "module"
+}
