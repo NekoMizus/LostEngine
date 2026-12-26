@@ -1108,3 +1108,27 @@ kbd {
   padding: 0;
   accent-color: var(--accent);
 }
+.toolOptions {
+  top: 55px;
+  left: 15px;
+  padding: 4px 7px;
+  gap: 4px;
+}
+.toolOptions button {
+  font-size: 12px;
+  padding: 4px 7px;
+}
+.viewport canvas.Sample {
+  cursor: copy;
+}
+.viewport canvas.Paste {
+  cursor: crosshair;
+}
+@media (max-width: 1100px) {
+  .toolbar button {
+    padding-inline: 5px;
+  }
+  .toolbar i {
+    margin: 0 2px;
+  }
+}

@@ -26,6 +26,14 @@ Search by area, square such as `m50_50`, or world coordinates. The viewport load
 
 Review each source diff before saving. A conflicting external change blocks the write. Keep any edits you want to reapply, discard the stale draft and use **File → Reload project**. Raw definitions and scripts can still contain compiler errors. **View → Diagnostics** lists missing asset files, including 14 model IDs without matching OB2 files in the supplied 289 checkout.
 
+### Edit groups and paint with brushes
+
+- In **Select**, Shift+click scenery in the viewport, **Objects** or **Tile contents** to add or remove placements. The last added object is the pivot. Use **M** and click to move the group, arrow keys to nudge, **R** to rotate or **Delete** to remove it.
+- **Ctrl+C** copies the selected scenery into the editor. **Ctrl+V** starts a paste preview. Click to place a copy, repeat to stamp more copies and press **Esc** to finish. The clipboard keeps shapes, rotations and relative positions until project reload. A move or paste needs every placement origin inside the active square and on a valid plane. Red previews indicate an invalid destination.
+- **Sample** (**I**) picks scenery with its current shape and rotation. Alt+click in Sample mode to pick the floor beneath scenery. The overlay takes priority over the underlay.
+- Choose a **1×1**, **3×3** or **5×5** brush for floors or scenery. Click or drag to mark tiles and release to apply. A stroke affects each tile once, clips at the square edge and takes one **Ctrl+Z** to undo. Scenery adds one placement per tile, so large models may overlap. Middle-drag pans while a brush is active.
+- **R** or **[** and **]** turn the preview while placing, moving or pasting scenery. NPCs and ground items use single-click placement.
+
 ## Build and play
 
 **Pack map** and **Build → Pack all maps** use LostEngine's JM2 encoder. Each export contains terrain (`m`), scenery (`l`), NPCs (`n`), ground items (`o`), a `server/maps` store and a CRC manifest. Revisions from 244 onward also get gzip client maps. The 225 exporter omits the older client preload archive.

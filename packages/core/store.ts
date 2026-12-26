@@ -1,3 +1,4 @@
+import { arrange } from './tools.ts'
 import { create } from 'zustand'
 import type { Project, Region, Patch } from './api.ts'
 import {
@@ -12,8 +13,8 @@ import {
 } from '../formats/map.ts'
 import type { Definition } from '../formats/definitions.ts'
 import type { BuildResult } from '../packer/build.ts'
-export type Selection = Point & { line?: number }
-export type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint'
+export type Selection = Point & { line?: number; extras?: number[] }
+export type Tool = 'Select' | 'Move' | 'Rotate' | 'Place' | 'Paint' | 'Sample' | 'Paste'
 export type Panel = 'open' | 'review' | 'build' | 'help' | 'source' | 'problems' | 'cache' | null
 export const layers = [
   'Terrain',
@@ -34,6 +35,10 @@ type State = {
   focus: Point & { reset?: boolean }
   layers: Set<Layer>
   tool: Tool
+  angle: number
+  size: number
+  sampledShape?: number
+  clipboard: Placement[]
   brush?: Definition
   selected?: Definition
   saved: string
@@ -50,6 +55,9 @@ type State = {
 const initial = { x: 3225, z: 3232, level: 0 }
 export const useStudio = create<State>(() => ({
   map: '',
+  angle: 0,
+  size: 1,
+  clipboard: [],
   region: {},
   selection: initial,
   focus: initial,
@@ -121,6 +129,10 @@ export async function open(mode: 'default' | 'choose' | 'reload' | number) {
       region: {},
       map: '',
       brush: undefined,
+      clipboard: [],
+      angle: 0,
+      size: 1,
+      sampledShape: undefined,
       selected: undefined,
       panel: null,
       result: undefined,
@@ -171,6 +183,36 @@ export async function go(p: Selection, focus = true) {
     set({ ...update, map: name, region, saved: region[name].source, undoStack: [], redoStack: [] })
   })
 }
+export function group(s = get()) {
+  const p = selected(s)
+  if (!p) return []
+  const extras = new Set(s.selection.extras)
+  return [p, ...s.region[s.map].locs.filter((l) => extras.has(l.line))]
+}
+function selectionOf(items: Placement[], map: string) {
+  return { ...world(items[0], map), extras: items.slice(1).map((p) => p.line) }
+}
+export function togglePlacement(loc: Placement) {
+  const s = get(),
+    items = group(s)
+  const next = items.includes(loc) ? items.filter((p) => p !== loc) : [loc, ...items]
+  const { x, z, level } = world(loc, s.map)
+  set({
+    selection: next.length ? selectionOf(next, s.map) : { x, z, level },
+    selected: undefined,
+    tool: 'Select',
+  })
+}
+export function copyGroup() {
+  const clipboard = group()
+  if (clipboard.length) {
+    set({ clipboard })
+    notice('Copied ' + clipboard.length + ' · Ctrl+V to paste')
+  }
+}
+export function pasteTool() {
+  if (get().clipboard.length) set({ tool: 'Paste', angle: 0, selected: undefined, message: '' })
+}
 function snapshot(s: State): Frame {
   return { text: s.region[s.map].source, selection: s.selection }
 }
@@ -195,18 +237,24 @@ export function undo(redo = false) {
     other = [...(redo ? s.undoStack : s.redoStack), snapshot(s)]
   restore(prev, redo ? other : rest, redo ? rest : other)
 }
-export function edit(change: MapChange, point?: Point) {
+export function edit(input: MapChange | MapChange[], point?: Point) {
   const s = get()
-  if (s.busy || !s.map) return
+  if (s.busy || !s.map || (Array.isArray(input) && !input.length)) return
   try {
     const prev = snapshot(s)
-    const text = modify(prev.text, change)
+    const changes = Array.isArray(input) ? input : [input]
+    const change = changes[0]
+    const text = modify(prev.text, changes)
     if (text === prev.text) return
     const square = readMap(text)
     let selection: Selection = point ?? s.selection
     if (change.kind === 'loc') {
-      const p = change.after ? (change.before ? change.after : square.locs.at(-1)) : undefined
-      selection = p ? world(p, s.map) : { x: s.selection.x, z: s.selection.z, level: s.selection.level }
+      const placed = change.before
+        ? changes.flatMap((c) => (c.kind === 'loc' && c.after ? [c.after] : []))
+        : square.locs.slice(-changes.length)
+      selection = placed.length
+        ? selectionOf(placed, s.map)
+        : { x: s.selection.x, z: s.selection.z, level: s.selection.level }
     }
     set({
       region: { ...s.region, [s.map]: square },
@@ -220,17 +268,21 @@ export function edit(change: MapChange, point?: Point) {
     report(e)
   }
 }
-export function transform(p: Partial<Placement>) {
-  const loc = selected(get())
-  if (loc) edit({ kind: 'loc', before: loc, after: { ...loc, ...p } })
+export function transform(p: Partial<Placement>, turns = 0) {
+  const items = group()
+  if (!items.length) return
+  const next = arrange(items, { ...items[0], ...p }, turns)
+  if (p.shape !== undefined) next[0].shape = p.shape
+  edit(items.map((before, i) => ({ kind: 'loc', before, after: next[i] })))
 }
 export function rotate(delta = 1) {
-  const loc = selected(get())
-  if (loc) transform({ angle: (loc.angle + delta + 4) % 4 })
+  const s = get()
+  if (s.tool === 'Paste' || s.tool === 'Move' || (s.tool === 'Place' && s.brush?.kind === 'loc')) {
+    set({ angle: (s.angle + delta + 4) % 4 })
+  } else transform({}, delta)
 }
 export function remove() {
-  const before = selected(get())
-  if (before) edit({ kind: 'loc', before })
+  edit(group().map((before) => ({ kind: 'loc', before })))
 }
 export function review(patch?: Patch) {
   const s = get()
@@ -256,7 +308,7 @@ export async function save() {
 export function discard() {
   const s = get()
   if (s.patch?.file.startsWith('maps/'))
-    restore({ text: s.saved, selection: { ...s.selection, line: undefined } }, [], [])
+    restore({ text: s.saved, selection: { ...s.selection, line: undefined, extras: undefined } }, [], [])
   set({ panel: null, patch: undefined, error: '' })
 }
 export function source(file: string, line = 1) {

@@ -281,6 +281,25 @@ export class Viewport {
       line.renderOrder = 5
       this.highlight.add(line)
     }
+    for (const line of p.extras ?? []) {
+      for (const hit of this.hits.get(squareName(p.x, p.z) + ':' + line) ?? []) {
+        const mesh = new T.Mesh(
+          hit.geo.geometry,
+          new T.MeshBasicMaterial({
+            color: 0xffb033,
+            transparent: true,
+            opacity: 0.48,
+            depthTest: false,
+            side: T.DoubleSide,
+          }),
+        )
+        mesh.userData.shared = true
+        mesh.matrixAutoUpdate = false
+        mesh.matrix.copy(hit.matrix)
+        mesh.renderOrder = 5
+        this.highlight.add(mesh)
+      }
+    }
     if (hits)
       for (const [axis, color] of [
         [new T.Vector3(1, 0, 0), 0xff6758],
@@ -317,16 +336,51 @@ export class Viewport {
     if (!point) return null
     return { x: Math.floor(point.x), z: Math.floor(-point.z), level: this.selection.level }
   }
-  hover(p: Point | null) {
+  hover(points: Point[], placements: Placement[] = [], invalid = false, spawn?: Definition) {
     drop(this.cursor)
-    if (p) {
-      const mesh = new T.Mesh(
+    const color = invalid ? 0xff4433 : 0xffd781
+    const tiles = [...points, ...placements]
+    if (tiles.length) {
+      const base = new T.InstancedMesh(
         new T.PlaneGeometry(0.98, 0.98),
-        new T.MeshBasicMaterial({ color: 0xffd781, opacity: 0.25, transparent: true, depthTest: false }),
+        new T.MeshBasicMaterial({ color, opacity: 0.38, transparent: true, depthTest: false }),
+        tiles.length,
       )
-      mesh.rotation.x = -Math.PI / 2
-      mesh.position.set(p.x + 0.5, this.land.center(p) + 0.03, -p.z - 0.5)
-      this.cursor.add(mesh)
+      base.renderOrder = 7
+      tiles.forEach((p, i) => {
+        const loc = placements[i - points.length]
+        const def = spawn ?? (loc && this.assets.definitions.get(loc.id))
+        const { width, length } = loc ? footprint(def, loc) : { width: 1, length: 1 }
+        const h = this.land.center({ ...p, level: Math.max(0, Math.min(3, p.level)) })
+        base.setMatrixAt(
+          i,
+          new T.Matrix4()
+            .makeRotationX(-Math.PI / 2)
+            .scale(new T.Vector3(width, length, 1))
+            .setPosition(p.x + width / 2, h + 0.03, -p.z - length / 2),
+        )
+        if (!def) return
+        const geo = this.assets.geometry(def, loc?.shape)
+        if (!geo) return
+        for (const angle of !loc ? [0] : loc.shape === 2 ? [loc.angle, (loc.angle + 1) % 4] : [loc.angle]) {
+          const ghost = new T.Mesh(
+            geo.geometry,
+            new T.MeshBasicMaterial({
+              color,
+              opacity: placements.length > 1 ? 0.2 : 0.4,
+              transparent: true,
+              depthWrite: true,
+              side: T.DoubleSide,
+            }),
+          )
+          ghost.userData.shared = true
+          ghost.matrixAutoUpdate = false
+          if (!loc) ghost.matrix.makeTranslation(p.x + 0.5, h, -p.z - 0.5)
+          else ghost.matrix.copy(matrix(def, loc, p.x, p.z, h, angle, loc.shape === 2 && angle === loc.angle))
+          this.cursor.add(ghost)
+        }
+      })
+      this.cursor.add(base)
     }
     this.draw()
   }

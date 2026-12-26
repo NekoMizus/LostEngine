@@ -17,6 +17,7 @@ import {
   Grid2x2,
   Layers,
   Brush,
+  Pipette,
   ChevronDown,
   TriangleAlert,
   X,
@@ -31,6 +32,8 @@ import { Assets } from '../../packages/renderer/assets.ts'
 import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
 import {
   useStudio,
+  copyGroup,
+  pasteTool,
   set,
   get,
   open,
@@ -170,14 +173,17 @@ function Modal() {
         {panel === 'help' && (
           <div className="helpList">
             {[
-              ['Left drag', 'Pan'],
+              ['Left drag', 'Brush stroke or pan · Middle drag always pans'],
+              ['Shift + click', 'Toggle scenery in selection'],
+              ['Ctrl C / Ctrl V', 'Copy / Paste scenery · Click to stamp'],
+              ['I', 'Sample scenery or Alt+click a floor'],
               ['Right drag', 'Orbit'],
               ['Scroll', 'Zoom'],
               ['W A S D', 'Pan · Shift for larger steps'],
               ['Alt + click', 'Select terrain beneath scenery'],
               ['F', 'Frame selection'],
               ['V / M / R', 'Select / Move to tile / Rotate 90°'],
-              ['[ / ]', 'Rotate counterclockwise / clockwise'],
+              ['[ / ]', 'Rotate selection or preview'],
               ['Arrow keys', 'Nudge placement'],
               ['Delete', 'Remove placement'],
               ['G', 'Toggle grid'],
@@ -221,6 +227,8 @@ function Menu() {
     Edit: [
       ['Undo', () => undo(), !!s.undoStack.length],
       ['Redo', () => undo(true), !!s.redoStack.length],
+      ['Copy scenery', copyGroup, !!selected(s)],
+      ['Paste scenery', pasteTool, !!s.clipboard.length],
       ['Rotate selection', () => rotate(), !!selected(s)],
       ['Delete placement', remove, !!selected(s)],
     ],
@@ -275,6 +283,7 @@ const tools = [
   ['Rotate', RotateCw],
   ['Place', PlusSquare],
   ['Paint', Brush],
+  ['Sample', Pipette],
 ] as const
 function selectTool(name: Tool) {
   const s = get()
@@ -285,7 +294,7 @@ function selectTool(name: Tool) {
   if (name === 'Paint' && s.brush?.kind !== 'flo') notice('Choose a floor from Assets, then click terrain.')
   if (name === 'Place' && (!s.brush || s.brush.kind === 'flo'))
     notice('Choose scenery, an NPC or an item in Assets to place it.')
-  set({ tool: name, selected: name === 'Place' || name === 'Paint' ? s.selected : undefined })
+  set({ angle: 0, tool: name, selected: name === 'Place' || name === 'Paint' ? s.selected : undefined })
 }
 function Toolbar() {
   const s = useStudio()
@@ -324,7 +333,10 @@ function Toolbar() {
           onChange={(e) => {
             const level = +e.target.value
             if (s.layers.has('Upper levels')) toggle('Upper levels')
-            set({ selection: { ...s.selection, line: undefined, level }, selected: undefined })
+            set({
+              selection: { ...s.selection, line: undefined, extras: undefined, level },
+              selected: undefined,
+            })
           }}
         >
           {[0, 1, 2, 3].map((n) => (
@@ -453,12 +465,15 @@ function keys(e: KeyboardEvent) {
   const k = e.key.toLowerCase()
   if (e.ctrlKey || e.metaKey) {
     if (k === 's') review()
+    if (k === 'c' && !window.getSelection()?.toString()) copyGroup()
+    if (k === 'v') pasteTool()
     if (k === 'o') void open('choose')
     if (k === 'z' || k === 'y') undo(e.shiftKey || k === 'y')
     return
   }
   if (!s.map) return
   if (k === 'escape' || k === 'v') selectTool('Select')
+  if (k === 'i') selectTool('Sample')
   if (k === 'm') selectTool('Move')
   if (k === 'g') toggle('Grid')
   if (k === 'r' || k === ']') rotate()

@@ -41,6 +41,7 @@ import {
   go,
   transform,
   selected,
+  togglePlacement,
   edit,
   rotate,
   remove,
@@ -155,9 +156,12 @@ export function Outliner() {
             >
               {positions.slice(0, limit).map((p) => (
                 <button
-                  className={'listRow ' + (p.line === selection.line ? 'current' : '')}
+                  className={
+                    'listRow ' +
+                    (p.line === selection.line || selection.extras?.includes(p.line) ? 'current' : '')
+                  }
                   key={p.line}
-                  onClick={() => go(world(p, map))}
+                  onClick={(e) => (e.shiftKey ? togglePlacement(p) : go(world(p, map)))}
                 >
                   <Box />
                   <span className="ellipsis">{label(assets.definitions.get(p.id))}</span>
@@ -227,6 +231,8 @@ export function choose(d: Definition) {
   const paint = d.kind === 'flo'
   const place = ['npc', 'loc', 'obj'].includes(d.kind) && d.id >= 0
   set({
+    angle: 0,
+    sampledShape: undefined,
     brush: place || paint ? d : undefined,
     selected: d,
     tool: place ? 'Place' : paint ? 'Paint' : 'Select',
@@ -366,7 +372,7 @@ export function Browser() {
             region[map].locs
               .filter((p) => p.id === focus.id)
               .map((p) => (
-                <button key={p.line} onClick={() => go(world(p, map))}>
+                <button key={p.line} onClick={(e) => (e.shiftKey ? togglePlacement(p) : go(world(p, map)))}>
                   <MapPin />
                   {map} • line {p.line} · {p.x}, {p.z} · plane {p.level}
                 </button>
@@ -567,9 +573,11 @@ export function Inspector() {
           >
             {locs.map((loc) => (
               <button
-                className={'listRow ' + (loc.line === before?.line ? 'current' : '')}
+                className={
+                  'listRow ' + (loc.line === before?.line || p.extras?.includes(loc.line) ? 'current' : '')
+                }
                 key={loc.line}
-                onClick={() => go(world(loc, map), false)}
+                onClick={(e) => (e.shiftKey ? togglePlacement(loc) : go(world(loc, map), false))}
               >
                 <Box />
                 <span className="ellipsis">{label(assets.definitions.get(loc.id))}</span>
@@ -595,7 +603,7 @@ export function Inspector() {
             )}
             <button
               className={'listRow ' + (!before ? 'current' : '')}
-              onClick={() => go({ ...p, line: undefined }, false)}
+              onClick={() => go({ ...p, line: undefined, extras: undefined }, false)}
             >
               <Mountain />
               Terrain

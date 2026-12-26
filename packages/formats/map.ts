@@ -145,10 +145,13 @@ function printTile(t: Tile) {
     .join(' ')
 }
 // Patch just the chosen record. Keep untouched bytes including whitespace, CRLF and a missing final newline.
-export function modify(source: string, change: MapChange) {
+export function modify(source: string, input: MapChange | MapChange[]) {
+  const changes = Array.isArray(input) ? input : [input]
+  if (!changes.length) return source
+  const first = changes[0]
   const lines: string[] = source.match(/[^\n]*\n|[^\n]+$/g) ?? []
   const nl = source.includes('\r\n') ? '\r\n' : '\n'
-  const section = change.kind === 'loc' ? 'LOC' : change.kind === 'tile' ? 'MAP' : change.type
+  const section = first.kind === 'loc' ? 'LOC' : first.kind === 'tile' ? 'MAP' : first.type
   const header = '==== ' + section + ' ===='
   let start = lines.findIndex((l) => l.trimEnd() === header)
   if (start < 0) {
@@ -158,38 +161,47 @@ export function modify(source: string, change: MapChange) {
   let end = start + 1
   while (end < lines.length && !lines[end].startsWith('====')) end++
   while (end > start + 1 && !lines[end - 1].trim()) end--
-  let row = '',
-    index = -1
-  if (change.kind === 'loc') {
-    if (change.before) {
-      index = change.before.line - 1
-      const prefix = position(change.before)
-      if (index <= start || index >= end || !lines[index].startsWith(prefix)) throw Error('Stale selection')
-      const [id, shape = 10, angle = 0] = lines[index].slice(prefix.length).trimEnd().split(' ').map(Number)
-      if (id !== change.before.id || shape !== change.before.shape || angle !== change.before.angle)
-        throw Error('Stale selection')
-      if (change.after && printLoc(change.before) === printLoc(change.after)) return source
-    }
-    if (change.after) row = printLoc(change.after)
-  } else {
-    const prefix = position(change.at)
-    if (change.kind === 'tile') {
-      const info = printTile(change.tile)
-      if (info) row = prefix + info
-      index = lines.findIndex((l, i) => i > start && i < end && l.startsWith(prefix))
+  const additions: string[] = []
+  const tiles = new Map<string, number>()
+  if (first.kind === 'tile') for (let i = start + 1; i < end; i++) tiles.set(lines[i].split(':')[0] + ': ', i)
+  for (const change of changes) {
+    if (change.kind !== first.kind || (change.kind === 'spawn' && change.type !== section))
+      throw Error('Mixed map sections')
+    let row = '',
+      index = -1
+    if (change.kind === 'loc') {
+      if (change.before) {
+        index = change.before.line - 1
+        const prefix = position(change.before)
+        if (index <= start || index >= end || !lines[index].startsWith(prefix)) throw Error('Stale selection')
+        const [id, shape = 10, angle = 0] = lines[index].slice(prefix.length).trimEnd().split(' ').map(Number)
+        if (id !== change.before.id || shape !== change.before.shape || angle !== change.before.angle)
+          throw Error('Stale selection')
+        if (change.after && printLoc(change.before) === printLoc(change.after)) continue
+      }
+      if (change.after) row = printLoc(change.after)
     } else {
-      row = prefix + change.id + (section === 'OBJ' ? ' ' + change.count : '')
-      if (change.remove) {
-        index = lines.findIndex((l, i) => i > start && i < end && l.trimEnd() === row)
-        if (index < 0) throw Error('Missing spawn')
-        row = ''
+      const prefix = position(change.at)
+      if (change.kind === 'tile') {
+        const info = printTile(change.tile)
+        if (info) row = prefix + info
+        index = tiles.get(prefix) ?? -1
+      } else {
+        row = prefix + change.id + (section === 'OBJ' ? ' ' + change.count : '')
+        if (change.remove) {
+          index = lines.findIndex((l, i) => i > start && i < end && l.trimEnd() === row)
+          if (index < 0) throw Error('Missing spawn')
+          row = ''
+        }
       }
     }
+    if (index >= 0) {
+      if (row) lines[index] = row + (lines[index].match(/\r?\n$/)?.[0] ?? '')
+      else lines[index] = ''
+    } else if (row) additions.push(row)
   }
-  if (index >= 0) {
-    if (row) lines[index] = row + (lines[index].match(/\r?\n$/)?.[0] ?? '')
-    else lines.splice(index, 1)
-  } else if (row) {
+  if (additions.length) {
+    const row = additions.join(nl)
     const terminated = lines[end - 1].endsWith('\n')
     lines.splice(end, 0, terminated ? row + nl : nl + row)
   }
