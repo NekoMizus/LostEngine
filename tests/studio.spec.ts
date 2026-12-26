@@ -30,6 +30,20 @@ async function launchStudio() {
   return { app, close, map, root, before }
 }
 
+test('Compass turns the viewport north from the starting perspective', async ({}, info) => {
+  const { app, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const needle = page.locator('.compass > div')
+    await expect(needle).toHaveCSS('transform', /matrix\(0\./)
+    await page.getByTitle('Face north').click()
+    await expect(needle).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+    await page.screenshot({ path: info.outputPath('north.png') })
+  } finally {
+    await close()
+  }
+})
+
 test('Graphics recovery redraws the world and previews without discarding an edit', async () => {
   const { app, close } = await launchStudio()
   try {

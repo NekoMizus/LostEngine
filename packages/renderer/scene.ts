@@ -167,6 +167,13 @@ export class Viewport {
     this.controls.update()
     this.draw()
   }
+  faceNorth() {
+    const offset = this.camera.position.clone().sub(this.controls.target)
+    offset.set(0, offset.y, Math.hypot(offset.x, offset.z))
+    this.camera.position.copy(this.controls.target).add(offset)
+    this.controls.update()
+    this.draw()
+  }
   zoom(factor: number) {
     this.camera.zoom = T.MathUtils.clamp(this.camera.zoom * factor, this.controls.minZoom, 9)
     this.camera.updateProjectionMatrix()

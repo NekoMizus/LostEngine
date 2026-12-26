@@ -7,7 +7,8 @@ Choose **Select** before you explore. The middle of the editor shows a 3D view, 
 - Hold the left mouse button and drag to slide across the map. Middle-drag works even with a brush active.
 - Hold the right button and drag to look around your location. Scroll to zoom.
 - Press **W**, **A**, **S** or **D** to move in small steps. Hold **Shift** for larger steps.
-- Select a tree and press **F** to bring it to the center. Click the compass or choose **View → Reset camera** to restore the starting angle around your selection.
+- Click the compass to put north at the top of the map. The center, tilt and zoom stay the same.
+- Select a tree and press **F** to bring it to the center. Choose **View → Reset camera** to restore the starting angle around your selection.
 
 ## Go to a specific place
 

@@ -546,11 +546,7 @@ export function World() {
         {nearest(focus)}
         <small>{map}</small>
       </div>
-      <div
-        className="compass"
-        title="Reset camera"
-        onClick={() => set({ focus: { ...selection, reset: true } })}
-      >
+      <div className="compass" title="Face north" onClick={() => view.current?.faceNorth()}>
         <div ref={bearing}>
           <b>N</b>
           <span />

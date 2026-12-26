@@ -6,6 +6,7 @@
 new Viewport(canvas, assets, onBearing, onCenter)
 update(region: Region, layers: Set<Layer>, point: Point, selection: Selection): void
 focus(p: Point, reset = false, overhead = false): void
+faceNorth(): void // Compass sets bearing to zero, preserving target, tilt and zoom.
 zoom(factor: number): void
 select(p: Selection): void
 pick(clientX: number, clientY: number, onlyTile = false): Pick | Point | null
