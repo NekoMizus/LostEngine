@@ -52,3 +52,29 @@ export function definitionCopy(text: string, line: number, symbol: string, desti
   const body = def.fields.map((f) => rows[f.line])
   return text.trimEnd() + nl + nl + '[' + symbol + ']' + nl + body.join(nl) + nl
 }
+
+export function setField(text: string, line: number, key: string, value: string, field?: Field) {
+  if (field) return fieldUpdate(text, field, value)
+  if (/[\r\n]/.test(value)) throw Error('Enter one value per line')
+  const rows = text.split('\n')
+  const end = record(text, line)!.end
+  const cr = text.includes('\r\n') ? '\r' : ''
+  let index = end
+  while (index > line && !rows[index - 1].trim()) index--
+  if (index === rows.length) rows[index - 1] += cr
+  rows.splice(index, 0, key + '=' + value + (index === rows.length ? '' : cr))
+  return rows.join('\n')
+}
+
+export function removeFields(text: string, fields: Field[]) {
+  const rows = text.split('\n')
+  for (const field of [...fields].sort((a, b) => b.line - a.line)) {
+    if (field.suffix.includes('//'))
+      rows[field.line] = field.prefix.match(/^\s*/)![0] + field.suffix.trimStart()
+    else {
+      rows.splice(field.line, 1)
+      if (field.line === rows.length) rows[field.line - 1] = rows[field.line - 1].replace(/\r$/, '')
+    }
+  }
+  return rows.join('\n')
+}

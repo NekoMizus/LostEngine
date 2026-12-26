@@ -1,3 +1,4 @@
+import type { ItemIndex } from '../formats/item.ts'
 import type { NpcHandler } from '../formats/npc.ts'
 import type { Library, PrefabChange } from './prefabs.ts'
 import type { Catalog } from '../formats/definitions.ts'
@@ -15,6 +16,7 @@ export type Project = {
   catalog: Catalog
   npcHandlers?: NpcHandler[]
   npcSymbols?: Set<string>
+  itemIndex?: ItemIndex
   animations: Record<string, Uint8Array>
   animationIds: Map<string, number>
   models: Record<string, Uint8Array>

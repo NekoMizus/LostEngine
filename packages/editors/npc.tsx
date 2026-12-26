@@ -1,8 +1,9 @@
-import { useContext, useMemo, useState, type InputHTMLAttributes } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { Definition } from '../formats/definitions.ts'
-import type { Field } from '../formats/records.ts'
-import { actionLinks, npcFields, npcNumberError, removeNpcFields, stats } from '../formats/npc.ts'
+import { FieldInput } from './field.tsx'
+import { setField, removeFields, type Field } from '../formats/records.ts'
+import { actionLinks, npcNumberError, stats } from '../formats/npc.ts'
 import { hsl, hsl15 } from '../renderer/assets.ts'
 import { AssetContext, IconButton, Section } from '../ui/widgets.tsx'
 import { AnimationPreview } from './animation.tsx'
@@ -18,31 +19,6 @@ const labels: Record<string, string> = {
   size: 'Size',
   readyanim: 'Idle',
   respawnrate: 'Respawn ticks',
-}
-
-// Source rows separate surrounding whitespace from the value. Hold in-progress
-// spaces here until the next word makes them part of the value.
-function NpcInput({
-  value,
-  update,
-  ...props
-}: InputHTMLAttributes<HTMLInputElement> & {
-  value: string
-  update: (value: string) => void
-}) {
-  const [typing, type] = useState<string>()
-  return (
-    <input
-      {...props}
-      value={typing ?? value}
-      onBlur={() => type(undefined)}
-      onChange={(e) => {
-        const next = e.target.value
-        type(next)
-        if (next.trim() !== value) update(next.trim())
-      }}
-    />
-  )
 }
 
 type Props = {
@@ -81,7 +57,7 @@ export function NpcEditor({ original, symbol, text, line, fields, change }: Prop
     return (
       <IconButton
         title={'Remove ' + rows.map((f) => f.name).join(' and ')}
-        click={() => edit(removeNpcFields(text, rows))}
+        click={() => edit(removeFields(text, rows))}
       >
         <X />
       </IconButton>
@@ -113,7 +89,7 @@ export function NpcEditor({ original, symbol, text, line, fields, change }: Prop
       <div className="npcValue">
         <label>
           <span>{label}</span>
-          <NpcInput
+          <FieldInput
             aria-label={label}
             title={key}
             spellCheck={false}
@@ -135,7 +111,7 @@ export function NpcEditor({ original, symbol, text, line, fields, change }: Prop
   }
   function row(key: string, field?: Field, removable = true, index = 0) {
     const value = field?.value ?? ''
-    const set = (v: string) => edit(npcFields(text, line, key, v, field))
+    const set = (v: string) => edit(setField(text, line, key, v, field))
     const fallback =
       stats.includes(key) || key === 'size' ? 'Default 1' : key === 'respawnrate' ? 'Default 100' : 'Not set'
     const links =
@@ -222,7 +198,7 @@ export function NpcEditor({ original, symbol, text, line, fields, change }: Prop
       <>
         {numbers.map((n) => controls(prefix + n, n === next - 1))}
         {next <= 255 && (
-          <button onClick={() => edit(npcFields(text, line, prefix + next, ''))}>
+          <button onClick={() => edit(setField(text, line, prefix + next, ''))}>
             <Plus />
             Add {prefix}
           </button>
@@ -273,8 +249,8 @@ export function NpcEditor({ original, symbol, text, line, fields, change }: Prop
           {next <= 9 && (
             <button
               onClick={() => {
-                const updated = npcFields(text, line, 'recol' + next + 's', '0')
-                edit(npcFields(updated, line, 'recol' + next + 'd', '0'))
+                const updated = setField(text, line, 'recol' + next + 's', '0')
+                edit(setField(updated, line, 'recol' + next + 'd', '0'))
               }}
             >
               <Plus />

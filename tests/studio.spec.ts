@@ -1877,3 +1877,191 @@ test('NPC editor previews and places an independent Zeke copy', async ({}, info)
     await close()
   }
 })
+
+test('Item editor copies, places and equips a two-handed sword', async ({}, info) => {
+  test.setTimeout(180000)
+  const { app, root, close, map } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8')
+    const file = 'scripts/skill_combat/configs/melee/2hswords.obj'
+    const before = read(file),
+      pack = read('pack/obj.pack')
+    const id =
+      Math.max(
+        ...pack
+          .trim()
+          .split('\n')
+          .map((l) => Number(l.split('=')[0])),
+      ) + 1
+    const modal = page.getByRole('dialog')
+    const button = (name: string) => modal.getByRole('button', { name, exact: true })
+    const field = (name: string) => modal.getByLabel(name, { exact: true })
+    const review = button('Review changes')
+    await page.getByLabel('Asset category').selectOption('obj')
+    await page.getByPlaceholder('Search items').fill('bronze_2h_sword')
+    await page.getByTitle('bronze_2h_sword • 1307').click()
+    await page.getByText('Edit definition').click()
+    await expect(modal).toContainText('Editing shared item')
+    await field('Name').fill('Shared draft')
+    await button('Duplicate').click()
+    await field('slashattack').fill('20')
+    await field('New bonus').selectOption('prayerbonus')
+    await field('prayerbonus').fill('3')
+    await button('Add recolor').click()
+    await field('recol2s').fill('45')
+    await field('recol2d').fill('4')
+    await field('2dzan').pressSequentially('123')
+    await expect(field('2dzan')).toHaveValue('123')
+    await button('Source').click()
+    await expect(field('Source')).toHaveValue(/param=prayerbonus,3\nrecol2s=45\nrecol2d=4/)
+
+    await button('Cancel copy').click()
+    await expect(field('Name')).toHaveValue('Shared draft')
+    await expect(field('slashattack')).toHaveValue('9')
+    await field('Name').fill('Bronze 2h sword')
+    await button('Duplicate').click()
+    for (const name of ['bad-name', 'bronze_2h_sword', 'cert_dragon_platelegs', 'cert_practice']) {
+      await field('New symbol').fill(name)
+      await expect(review).toBeDisabled()
+    }
+    await field('New symbol').fill('practice_2h_sword')
+    await expect(field('wearpos')).toHaveValue('righthand')
+    await field('wearpos2').selectOption('righthand')
+    await expect(review).toBeDisabled()
+    await field('wearpos2').selectOption('lefthand')
+    const image = () => modal.locator('canvas').evaluate((el: HTMLCanvasElement) => el.toDataURL())
+    await expect.poll(async () => (await image()).length).toBeGreaterThan(6000)
+    const initial = await image()
+    await field('recol1d').fill('6476')
+    await expect.poll(image).not.toBe(initial)
+    await field('recol1d').fill('8354')
+    await expect.poll(image).toBe(initial)
+    await field('Preview model').selectOption('womanwear')
+    await expect.poll(image).not.toBe(initial)
+    await field('womanwear').fill('missing')
+    await expect(review).toBeDisabled()
+    await expect(modal).toContainText('Missing model')
+    await field('womanwear').fill('human_weapons_dh-sword')
+    await expect(field('womanwear offset')).toHaveValue('6')
+    await modal.screenshot({ path: info.outputPath('worn.png') })
+    await field('Preview model').selectOption('model')
+    await expect.poll(image).toBe(initial)
+    await field('slashattack').fill('12')
+    await expect(modal.locator('.itemChanges')).toContainText('param slashattack 9 → 12')
+    await modal.screenshot({ path: info.outputPath('item.png') })
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await field('slashattack').scrollIntoViewIfNeeded()
+    await modal.screenshot({ path: info.outputPath('compact.png') })
+    await button('Source').click()
+    const body = await field('Source').inputValue()
+    expect(body).not.toContain('[iron_2h_sword]')
+    await field('Source').fill(body.replace('weight=8lb', 'weight=8'))
+    await expect(review).toBeDisabled()
+    await field('Source').fill(body)
+    await button('Fields').click()
+    await review.click()
+    await expect(modal).toContainText(id + '=practice_2h_sword')
+    await button('Cancel').click()
+    expect(read(file)).toBe(before)
+    expect(read('pack/obj.pack')).toBe(pack)
+    await review.click()
+    await button('Save file').click()
+    await expect(page.locator('.identity')).toContainText('ID ' + id)
+    expect(read('pack/obj.pack').trim()).toBe(pack.trim() + '\n' + id + '=practice_2h_sword')
+    expect(read(file).startsWith(before)).toBe(true)
+    expect(read(file).slice(before.length).trim()).toBe(
+      before
+        .split('[iron_2h_sword]')[0]
+        .trim()
+        .replace('[bronze_2h_sword]', '[practice_2h_sword]')
+        .replace('param=slashattack,9', 'param=slashattack,12'),
+    )
+    await page.getByLabel('3D world').click()
+    await page.keyboard.press('Control+s')
+    await button('Save file').click()
+    await expect(modal).toHaveCount(0)
+    expect(
+      readMap(fs.readFileSync(map, 'utf8')).spawns.filter((s) => s.type === 'OBJ' && s.id === id),
+    ).toMatchObject([{ count: 1 }])
+    await page.getByPlaceholder('Search items').fill('practice_2h_sword')
+    await page.getByTitle('practice_2h_sword • ' + id).click()
+    await page.getByText('Edit definition').click()
+    await expect(field('slashattack')).toHaveValue('12')
+    await button('Close').click()
+    expect(errors).toEqual([])
+    if (!fs.existsSync('dist/engine289.mjs')) return
+    await page.getByText('Build', { exact: true }).click()
+    await page.getByText('Compile project · 289').click()
+    await expect(modal).toContainText('Verified 2136', { timeout: 60000 })
+    await page.keyboard.press('Escape')
+    // Seed the disposable player's inventory and off-hand only. Use the real Wield action.
+    const login = 'scripts/login_logout/login.rs2'
+    fs.writeFileSync(
+      path.join(root, login),
+      read(login).replace(
+        '[login,_]',
+        `[login,_]
+%tutorial = ^tutorial_complete;
+inv_setslot(inv, 0, practice_2h_sword, 1);
+inv_setslot(worn, ^wearpos_lhand, wooden_shield, 1);
+buildappearance(worn);`,
+      ),
+    )
+    const popup = app.waitForEvent('window', { timeout: 55000 }).catch(() => undefined)
+    await page.getByTitle('Playtest').click()
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 55000 })
+    if (await page.locator('.toast.error').count())
+      throw Error(await page.locator('.toast.error').innerText())
+    const client = await popup
+    if (!client) throw Error('No playtest window')
+    const canvas = client.locator('canvas#canvas')
+    await expect(canvas).toBeVisible()
+    await client.waitForTimeout(4000)
+    await canvas.click({ position: { x: 462, y: 291 } })
+    await client.waitForTimeout(250)
+    await client.keyboard.type('itemtester', { delay: 30 })
+    await client.keyboard.press('Tab')
+    await client.keyboard.type('local', { delay: 30 })
+    await canvas.click({ position: { x: 302, y: 321 } })
+    // The thin sword and the returning shield cover different areas of slot 0.
+    const occupiedPixels = () =>
+      canvas.evaluate((el: HTMLCanvasElement) => {
+        const pixels = el.getContext('2d')!.getImageData(568, 212, 32, 32).data
+        let dark = 0
+        for (let i = 0; i < pixels.length; i += 4)
+          if (pixels[i] < 70 && pixels[i + 1] < 55 && pixels[i + 2] < 35) dark++
+        return dark
+      })
+    await expect
+      .poll(
+        async () => {
+          const n = await occupiedPixels()
+          return n > 80 && n < 250
+        },
+        { timeout: 15000 },
+      )
+      .toBe(true)
+    // The client builds its action menu from the pointer position on the preceding tick.
+    const clickAction = async (x: number, y: number) => {
+      const position = { x, y }
+      await canvas.hover({ position })
+      await client.waitForTimeout(300)
+      await canvas.click({ position })
+    }
+    await client.waitForTimeout(2000)
+    await client.screenshot({ path: info.outputPath('inventory.png') })
+    await clickAction(578, 228)
+    await expect.poll(occupiedPixels, { timeout: 10000 }).toBeGreaterThan(400)
+    await client.screenshot({ path: info.outputPath('wield.png') })
+    await clickAction(455, 95)
+    await clickAction(684, 186)
+    await client.waitForTimeout(1500)
+    await client.screenshot({ path: info.outputPath('equipment.png') })
+    await client.close()
+  } finally {
+    await close()
+  }
+})

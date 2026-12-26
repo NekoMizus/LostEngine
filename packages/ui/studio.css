@@ -1827,7 +1827,8 @@ kbd {
 .npcRow,
 .npcPair,
 .npcPair > div,
-.npcValue label {
+.npcValue label,
+.itemControl {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1931,5 +1932,52 @@ kbd {
   }
   .npcPreview .preview.large {
     margin: 6px 0;
+  }
+}
+
+.itemEditor .npcValue select,
+.itemAdd select,
+.itemAdd input {
+  flex: 1;
+  min-width: 0;
+  background: #252931;
+  padding: 6px;
+}
+.itemEditor .itemOffset {
+  flex: 0 0 68px;
+  width: 68px;
+}
+.itemAdd {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0;
+}
+.itemEditor .npcPreview select {
+  margin-top: 12px;
+  width: 100%;
+}
+.itemEditor .npcPreview .preview.large {
+  height: clamp(110px, calc(57vh - 257px), 298px);
+  flex: none;
+}
+.itemChanges {
+  margin-top: 14px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  line-height: 1.65;
+  user-select: text;
+}
+.itemChanges b {
+  color: var(--accent);
+}
+@media (max-height: 800px) {
+  .itemChanges {
+    margin-top: 5px;
+    padding: 4px 8px;
+    line-height: 1.4;
+  }
+  .itemEditor .npcPreview select {
+    margin-top: 5px;
   }
 }

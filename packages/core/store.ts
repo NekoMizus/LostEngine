@@ -1248,10 +1248,11 @@ export async function save() {
         await loadProject('reload')
         if (created) set({ assetCategory: 'files' })
         const project = get().project
-        const copy = patches.length === 1 && patches[0].file.endsWith('.npc') && patches[0].allocate
-        if (copy && project?.revision === 289) {
-          const npc = project.catalog.npc?.find((d) => d.id === copy.id && d.symbol === copy.symbol)
-          if (npc) choose(npc)
+        const copy = patches.length === 1 && patches[0].allocate
+        const kind = patches[0].file.split('.').at(-1)!
+        if (copy && project?.revision === 289 && (kind === 'obj' || kind === 'npc')) {
+          const asset = project.catalog[kind]?.find((d) => d.id === copy.id && d.symbol === copy.symbol)
+          if (asset) choose(asset)
         }
       } catch (e) {
         report(e)

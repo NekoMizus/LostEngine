@@ -10,6 +10,8 @@
 
 [Make a first edit](humans/getting-started.md), [find a tile](humans/navigation.md) or [edit a definition](humans/definitions.md). Paint floors, collision and scenery across existing map squares in one stroke. Move or paste a group across a boundary and undo the whole change in one step. **Save file** or **Save all changes** writes directly to the open project. [Review changes and recover from conflicts](humans/saving.md) before switching projects.
 
+[Make a revision 289 item](humans/definitions.md#design-an-item), compare bonuses with the original and test a two-handed weapon in Play.
+
 [Design a revision 289 NPC](humans/definitions.md#design-an-npc), preview a new outfit and check which actions have scripts before placing a spawn.
 
 [Create a RuneScript file](humans/scripts-and-spells.md#create-a-runescript-file) from a blank draft or a named procedure. Review it alone or with pending map edits.

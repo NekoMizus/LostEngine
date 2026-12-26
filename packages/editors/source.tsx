@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, FileCode2, List } from 'lucide-react'
+import { ItemEditor } from './item.tsx'
+import { itemIssues } from '../formats/item.ts'
 import { NpcEditor } from './npc.tsx'
 import { npcNumberError } from '../formats/npc.ts'
 import { sourceDefinitions } from '../formats/definitions.ts'
@@ -180,30 +182,39 @@ export function SourceEditor() {
     [raw, rawMode] = useState(false)
   const ref = useRef<HTMLTextAreaElement>(null)
   const kind = file.split('.').at(-1)!
-  const npc = useMemo(() => {
-    if (!original || kind !== 'npc' || project?.revision !== 289) return
+  const visual = useMemo(() => {
+    if (!original || !['obj', 'npc'].includes(kind) || project?.revision !== 289) return
     return sourceDefinitions.read(original, file, new Map()).find((d) => d.line === line)
   }, [original, kind, project, file, line])
   const [shared, snapshot] = useState('')
-  const copyNpc = !!npc && copy
-  const currentLine = copyNpc ? 1 : line
+  const npc = kind === 'npc' && visual
+  const item = kind === 'obj' && visual
+  const noun = npc ? 'NPC' : 'item'
+  const isolated = !!visual && copy
+  const currentLine = isolated ? 1 : line
   const form = useMemo(
     () => (/\.(rs2|constant)$/.test(file) ? undefined : record(text, currentLine)),
     [text, file, currentLine],
   )
   const showSource = raw || !form
-  const bodyStart = copyNpc ? text.indexOf('\n') + 1 : 0
+  const bodyStart = isolated ? text.indexOf('\n') + 1 : 0
+  const baseline = useMemo(() => (item ? record(original!, line)!.fields : []), [item, original, line])
+  const issues = item && form ? itemIssues(form.fields, project!.itemIndex!, baseline) : []
   let warning = ''
-  if (copyNpc) {
+  if (isolated) {
     if (!/^\w+$/.test(symbol)) warning = 'Use letters, digits and underscores for the new symbol.'
-    else if (project!.nextIds.npc > 32766) warning = 'No NPC IDs remain.'
-    else if (project!.npcSymbols?.has(symbol) || project!.catalog.npc.some((d) => d.symbol === symbol))
+    else if (item && symbol.startsWith('cert_')) warning = 'The cert_ prefix is reserved for certificates.'
+    else if (project!.nextIds[kind] > 32766) warning = 'No ' + noun + ' IDs remain.'
+    else if (
+      (npc ? project!.npcSymbols : project!.itemIndex?.symbols.get('obj'))?.has(symbol) ||
+      project!.catalog[kind].some((d) => d.symbol === symbol)
+    )
       warning = 'This symbol already exists.'
     else if (
       form?.end !== text.split('\n').length ||
       sourceDefinitions.read(text, file, new Map()).length !== 1
     )
-      warning = 'A copy can contain only one NPC.'
+      warning = 'A copy can contain only one ' + noun + '.'
   }
   if (npc && form && !warning) {
     for (const field of form.fields) {
@@ -211,9 +222,11 @@ export function SourceEditor() {
       if (warning) break
     }
   }
+  const error = issues.find((e) => !e.inherited)
+  if (!warning && error) warning = error.field.name + ' · ' + error.message
   function toggleCopy() {
     if (!form) return
-    if (npc) {
+    if (visual) {
       if (copy) {
         change(shared)
         rawMode(false)
@@ -224,7 +237,7 @@ export function SourceEditor() {
           return rows.join('\n')
         }
         if (outside(text) !== outside(original!))
-          return report('Save edits outside this NPC before duplicating.')
+          return report('Save edits outside this ' + noun + ' before duplicating.')
         snapshot(text)
         const section = sectionText(text, line)
         change(section.includes('\n') ? section : section + (original!.includes('\r\n') ? '\r\n' : '\n'))
@@ -257,7 +270,7 @@ export function SourceEditor() {
         .split('\n')
         .slice(0, line - 1)
         .reduce((n, l) => n + l.length + 1, 0)
-      if (copyNpc) el.setSelectionRange(0, 0)
+      if (isolated) el.setSelectionRange(0, 0)
       else if (!creating) el.setSelectionRange(index, index)
       else el.setSelectionRange(el.value.length, el.value.length)
       el.scrollTop = (currentLine - 4) * 20
@@ -277,7 +290,7 @@ export function SourceEditor() {
       else {
         if (project!.catalog[kind].some((d) => d.symbol === symbol))
           throw Error('This symbol already exists.')
-        const after = copyNpc
+        const after = isolated
           ? definitionCopy(text, 1, symbol, original)
           : original + definitionCopy(text, line, symbol).slice(text.trimEnd().length)
         review({
@@ -292,8 +305,8 @@ export function SourceEditor() {
     }
   }
   const models = useMemo(
-    () => (npc ? [] : project!.catalog.model.map((d) => <option key={d.symbol} value={d.symbol} />)),
-    [project, npc],
+    () => (visual ? [] : project!.catalog.model.map((d) => <option key={d.symbol} value={d.symbol} />)),
+    [project, visual],
   )
   if (moving) return <ScriptDialog destination={file} close={() => move(false)} />
   return (
@@ -317,15 +330,15 @@ export function SourceEditor() {
       </div>
       {form && (
         <div className="formatBar">
-          <button disabled={copy && !npc} className={!raw ? 'active' : ''} onClick={() => rawMode(false)}>
+          <button disabled={copy && !visual} className={!raw ? 'active' : ''} onClick={() => rawMode(false)}>
             <List />
             Fields
           </button>
-          <button disabled={copy && !npc} className={raw ? 'active' : ''} onClick={() => rawMode(true)}>
+          <button disabled={copy && !visual} className={raw ? 'active' : ''} onClick={() => rawMode(true)}>
             <FileCode2 />
             Source
           </button>
-          {(!raw || copyNpc) && ['npc', 'loc', 'obj'].includes(kind) && (
+          {(!raw || isolated) && ['npc', 'loc', 'obj'].includes(kind) && (
             <button className={'right ' + (copy ? 'active' : '')} onClick={toggleCopy}>
               <Copy />
               {copy ? 'Cancel copy' : 'Duplicate'}
@@ -333,20 +346,21 @@ export function SourceEditor() {
           )}
         </div>
       )}
-      {npc && (
+      {visual && (
         <div className="npcMode">
           {copy ? (
             <>
               <strong>Creating a copy</strong>
               <label>
-                New symbol · ID {project!.nextIds.npc}
+                New symbol · ID {project!.nextIds[kind]}
                 <input aria-label="New symbol" value={symbol} onChange={(e) => rename(e.target.value)} />
               </label>
               {raw && <small>Editing the copy body only</small>}
             </>
           ) : (
             <>
-              <strong>Editing shared NPC</strong> Changes affect every spawn of [{npc.symbol}].
+              <strong>Editing shared {noun}</strong> Changes affect every {npc ? 'spawn' : 'use'} of [
+              {visual.symbol}].
             </>
           )}
         </div>
@@ -367,6 +381,17 @@ export function SourceEditor() {
                 (original?.includes('\r\n') ? value.replaceAll('\n', '\r\n') : value),
             )
           }}
+        />
+      ) : item ? (
+        <ItemEditor
+          original={item}
+          symbol={copy ? symbol : form.symbol}
+          text={text}
+          line={currentLine}
+          fields={form.fields}
+          baseline={baseline}
+          issues={issues}
+          change={change}
         />
       ) : npc ? (
         <NpcEditor

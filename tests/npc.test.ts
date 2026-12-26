@@ -1,13 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  actionLinks,
-  npcFields,
-  npcHandlers,
-  npcNumberError,
-  removeNpcFields,
-  stats,
-} from '../packages/formats/npc.ts'
-import { record, sectionText, definitionCopy } from '../packages/formats/records.ts'
+import { actionLinks, npcHandlers, npcNumberError, stats } from '../packages/formats/npc.ts'
+import { setField, removeFields, record, sectionText, definitionCopy } from '../packages/formats/records.ts'
 import { Assets } from '../packages/renderer/assets.ts'
 import type { Project } from '../packages/core/api.ts'
 
@@ -28,17 +21,17 @@ it.each(['\n', '\r\n'])('copies only the NPC section including unknown rows and 
   const section = sectionText(text, 2)
   expect(section).toBe(body + nl)
   const fields = record(section, 1)!.fields
-  const draft = npcFields(section, 1, 'param', 'b,4', fields[2])
+  const draft = setField(section, 1, 'param', 'b,4', fields[2])
   const copy = definitionCopy(draft, 1, 'other_shop', text)
   expect(copy).toBe(text + nl + nl + body.replace('[shop]', '[other_shop]').replace('b,2', 'b,4') + nl)
   expect(() => definitionCopy(draft, 1, 'bad-name', text)).toThrow()
-  const added = npcFields(text, 2, 'op3', 'Trade')
+  const added = setField(text, 2, 'op3', 'Trade')
   expect(added).toBe(text.replace('unknown=3', 'unknown=3' + nl + 'op3=Trade'))
-  expect(removeNpcFields(added, [record(added, 2)!.fields.at(-1)!])).toBe(text)
-  expect(removeNpcFields(section, [fields[2]])).toBe(body.replace('param=b,2 ', '') + nl)
+  expect(removeFields(added, [record(added, 2)!.fields.at(-1)!])).toBe(text)
+  expect(removeFields(section, [fields[2]])).toBe(body.replace('param=b,2 ', '') + nl)
   const next = record(text, 2)!.end + 1
-  const last = npcFields(text, next, 'size', '3')
-  expect(removeNpcFields(last, [record(last, next)!.fields.at(-1)!])).toBe(text)
+  const last = setField(text, next, 'size', '3')
+  expect(removeFields(last, [record(last, next)!.fields.at(-1)!])).toBe(text)
 })
 
 it('matches exact NPC and category handlers independently for operate and approach, then global', () => {

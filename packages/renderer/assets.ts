@@ -148,8 +148,15 @@ export class Assets {
       const s = d.fields['recol' + i + 's'],
         v = d.fields['recol' + i + 'd']
       if (s && v && Number.isInteger(+s) && Number.isInteger(+v)) {
-        if (d.kind === 'npc' && this.project.revision === 289 && +s < 100 && +v < 100) recol.set(+s, +v)
-        else recol.set(hsl15(+s), hsl15(+v))
+        const item = d.kind === 'obj' && this.project.revision === 289
+        const direct = (item || (d.kind === 'npc' && this.project.revision === 289)) && +s < 100 && +v < 100
+        const from = direct ? +s : hsl15(+s)
+        const to = direct ? +v : hsl15(+v)
+        if (item) {
+          // The client applies each pair to the result of all earlier replacements.
+          for (const [source, result] of recol) if (result === from) recol.set(source, to)
+          if (!recol.has(from)) recol.set(from, to)
+        } else recol.set(from, to)
       }
       const from = this.textureIds.get(d.fields['retex' + i + 's'])
       const to = this.textureIds.get(d.fields['retex' + i + 'd'])

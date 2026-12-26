@@ -66,6 +66,8 @@ export class Workspace {
         fs.existsSync(path.join(root, 'pack', k + '.pack')) ? idMap(root, k) : new Map<string, number>(),
       ]),
     )
+    const constants = new Map<string, string>()
+    const structs = new Set<string>()
     const handlers: NpcHandler[] = []
     const insert = this.index.prepare('INSERT OR REPLACE INTO sources VALUES (?,?)')
     for (const file of this.files) {
@@ -74,6 +76,15 @@ export class Workspace {
       const kind = file.split('.').at(-1)!
       if (this.revision === 289 && kind === 'rs2') {
         for (const h of npcHandlers(text, file)) handlers.push(h)
+      }
+      if (this.revision === 289 && kind === 'constant') {
+        for (const row of text.split(/\r?\n/)) {
+          const match = /^\s*\^?(\w+)\s*=\s*(.*)$/.exec(row)
+          if (match) constants.set(match[1], match[2].trim())
+        }
+      }
+      if (this.revision === 289 && kind === 'struct') {
+        for (const d of sourceDefinitions.read(text, file, new Map())) structs.add(d.symbol)
       }
       if (!packs.has(kind)) continue
       for (const d of sourceDefinitions.read(text, file, packs.get(kind)!)) {
@@ -115,13 +126,43 @@ export class Workspace {
       Object.entries(this.ids).map(([kind, ids]) => [kind, Math.max(...ids) + 1]),
     )
     nextIds.flo = Math.max(...packs.get('flo')!.values()) + 1
+    let itemIndex: Project['itemIndex']
+    if (this.revision === 289) {
+      const symbols = new Map<string, Set<string>>()
+      const params = new Map(catalog.param?.map((d) => [d.symbol, d.fields.type]))
+      const types = new Set(params.values())
+      // Only load auxiliary packs referenced by parameter types in this project.
+      if (types.has('component')) types.add('interface')
+      for (const kind of ['synth', 'interface', 'midi']) {
+        if (types.has(kind) && fs.existsSync(path.join(root, 'pack', kind + '.pack')))
+          symbols.set(kind, new Set(idMap(root, kind).keys()))
+      }
+      for (const [kind, names] of packs) {
+        if (kind !== 'obj' && kind !== 'seq' && !types.has(kind)) continue
+        symbols.set(kind, new Set([...names.keys(), ...(catalog[kind] ?? []).map((d) => d.symbol)]))
+      }
+      if (types.has('category')) {
+        const categories = new Set<string>()
+        for (const kind of ['obj', 'npc', 'loc']) {
+          for (const d of catalog[kind] ?? []) if (d.fields.category) categories.add(d.fields.category)
+        }
+        symbols.set('category', categories)
+      }
+      symbols.set('struct', structs)
+      symbols.set('model', new Set(Object.keys(models)))
+      itemIndex = { constants, symbols, params }
+    }
     return {
       root,
       revision: this.revision,
       maps: this.maps,
       labels,
       catalog,
-      ...(this.revision === 289 && { npcHandlers: handlers, npcSymbols: new Set(packs.get('npc')!.keys()) }),
+      ...(this.revision === 289 && {
+        itemIndex,
+        npcHandlers: handlers,
+        npcSymbols: new Set(packs.get('npc')!.keys()),
+      }),
       files: this.files,
       animations,
       animationIds,

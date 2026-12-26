@@ -44,3 +44,23 @@ Action text sets a menu label. To make **Greet** do something, [write a RuneScri
 - **Animations** accepts an idle sequence and either one walk sequence or four in source order. Missing model and sequence symbols stay editable. The preview uses available assets. Saving with missing links can cause compilation to fail.
 - **Base stats** accept 0–5000. **Respawn** accepts 0–12000 ticks. Each tick is 0.6 seconds. Omitted stats default to 1 and the respawn rate defaults to 100 ticks. Defaults remain absent until entered. Use the remove button to restore a default.
 - **Additional fields** keeps repeated parameters separate. **Source** edits the shared file or, while copying, just the new section's body. Set the copy's header through **New symbol**. Save changes outside the selected NPC before duplicating it. Other revisions use the general fields editor.
+
+## Design an item
+
+In revision 289, open **Assets → Items**, select an item and choose **Edit definition**. **Editing shared item** affects every use of that item. To change just one stack on the map, [edit the ground item](objects-and-spawns.md#edit-one-spawn).
+
+### Make a two-handed sword
+
+1. In a practice project, search for `bronze_2h_sword`, open its definition and choose **Duplicate**. Enter `practice_2h_sword` as the **New symbol**. Keep the display name or give the copy its own name. The `cert_` prefix is reserved for certificates.
+2. In **Equipment slots**, leave `wearpos` as `righthand` and `wearpos2` as `lefthand`. The first holds the weapon and the second prevents using a shield at the same time.
+3. Under **Combat bonuses**, change `slashattack` from 9 to 12. The summary should show the new symbol and just that one field change. Use the menu above the preview to inspect the inventory and worn models. Drag to rotate.
+4. Choose **Review changes**. Expect one appended section and one new ID in `pack/obj.pack`. **Cancel** returns to the draft. **Cancel copy** restores your shared draft, including edits made before duplication.
+5. Choose **Save file**. After reload the new sword is ready to place. Click the map once, press **Esc** and save the map. [Compile and play](building-and-playing.md), pick up the sword and choose **Wield**. With free inventory space, a previously equipped shield returns to your inventory.
+
+### Check an item before saving
+
+- **Item details** accepts weights in `g`, `kg`, `oz` or `lb`. Include the suffix. The converted weight must fit −32768 to 32767 grams. Stackable weapons and ammunition can occupy equipment slots.
+- **Inventory appearance**, **Worn models** and **Chat heads** use model symbols. The second box on each primary worn model holds its offset (−128 to 127). Changing the symbol preserves the offset. The preview shows one centered model with draft recolors. Check icon framing, body fit and offsets in Play.
+- **Recolors** pairs a source color with its replacement. Add or remove pairs at the end. **Combat bonuses** and **Other parameters** keep repeated rows separate. Use **Source** to rename a parameter or edit unrecognized syntax. During duplication, Source shows only the copy's body.
+- **Inventory actions** and **Ground actions** change menu labels. Scripts for the original symbol stay with it. A copy can still use shared category or global behavior. [Edit RuneScript](scripts-and-spells.md) for custom actions.
+- Fix new errors before review. Warnings marked **Existing** let you preserve unrelated source problems. Compile after saving to check the complete project. Other revisions use the general fields editor.

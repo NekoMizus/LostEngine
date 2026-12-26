@@ -25,6 +25,7 @@ type Patch = NewScript | { file: string; before: string; after: string; allocate
 - `catalog` kind → [Definition](definitions.md)[], `nextIds` kind → next ID, `diagnostics` strings.
 - `models / textures / animations` symbol → Uint8Array. `animationIds` Map symbol → ID. Main adds `canCompile? / canPlay?`.
 - 289 adds `npcSymbols?: Set<string>` from npc.pack and `npcHandlers?: { trigger: string; target: string; file: string; line: number }[]` from single-line .rs2 trigger headers (1-based, excluding comments). Refresh on project reload. [Action lookup](definitions.md#visual-npc-editor-289).
+- 289 adds `itemIndex?: ItemIndex` for the [item editor](definitions.md#visual-item-editor-289). It maps constant names to text, parameter symbols to types and reference kinds to symbol sets. The obj set includes pack-only names. Refresh on reload.
 - `project()` populates in-memory SQLite sources. Close `ws.index` when replacing workspace or ending tests.
 - `find` case-sensitive substring, ≤128 input chars, ≤200 results ordered by file then line (1-based), trimmed preview ≤180 chars. Empty/overlong query → [].
 

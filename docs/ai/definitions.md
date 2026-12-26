@@ -23,6 +23,8 @@ sourceDefinitions.read(text: string, file: string, names: Map<string, number>): 
 type Field = { line: number; name: string; value: string; prefix: string; suffix: string }
 record(text: string, line: number): { symbol: string; fields: Field[]; end: number } | undefined
 fieldUpdate(text: string, field: Field, value: string): string
+setField(text: string, line: number, key: string, value: string, field?: Field): string
+removeFields(text: string, fields: Field[]): string
 sectionText(text: string, line: number): string
 definitionCopy(text: string, line: number, symbol: string, destination?: string): string
 ```
@@ -39,7 +41,17 @@ definitionCopy(text: string, line: number, symbol: string, destination?: string)
 
 `packages/editors/npc.tsx` · `packages/formats/npc.ts`
 
-- Edit `.npc` by header line. `npcFields` updates the supplied row or inserts a missing key before trailing blank lines. Remove numbered parts and recolor pairs from the end. Stats 0–5000, size 0–5, respawnrate 0–12000 ticks. Absent stats default to 1 and respawnrate to 100 without writing.
+- Edit `.npc` by header line. `setField` updates the supplied row or inserts a missing key before trailing blank lines. Remove numbered parts and recolor pairs from the end. Stats 0–5000, size 0–5, respawnrate 0–12000 ticks. Absent stats default to 1 and respawnrate to 100 without writing.
 - Use `sectionText(text, line)` for a copy draft. Supply the unchanged file as `destination` to `definitionCopy(draft, 1, symbol, original)` to append the whole section with its comments. The copy source textarea edits only the body. Cancel restores the previous shared draft. Successful standalone allocation selects the copy for placement after reload.
 - Resolve modelN/headN by model symbol, readyanim and one or four walkanim symbols via seq. Warn on missing references and keep the value. Use [transient geometry](assets.md) for previews.
 - `actionLinks(handlers, 'op3', symbol, category)` resolves `opnpc3` and `apnpc3` independently. Return all declarations at the first matching scope per trigger, in order of symbol, `_category`, then `_`. For example, duplicating Zeke retains `[opnpc3,_shop_keeper]` through category. No scripts are generated.
+
+## Visual item editor (289)
+
+`packages/editors/item.tsx` · `packages/formats/item.ts`
+
+- Pass individual `record` fields to `itemIssues(fields, index, baseline)`. Issues include the row, message and `inherited` flag. Only new issues block review. The [workspace index](workspace.md#project) resolves constants for checks while edits retain the source expression. Full compile checks the entire project.
+- Split `param` at the first comma. Resolve names and types from `.param`. Compare field or parameter names by occurrence with `itemChanges`. For example, editing `param=slashattack,9` to `param=slashattack,12` leaves all other parameter lines intact.
+- `manwear` and `womanwear` use `model,offset` with signed byte offsets. Other model links take a single symbol. Preview one link as `model` plus numbered recolors through [transient geometry](assets.md). Up to nine contiguous source/destination pairs. Inventory offsets accept signed and unsigned 16-bit forms.
+- Use distinct `wearpos`, `wearpos2`, `wearpos3` in order. Actions are `iop1…5` (inventory) and `op1…5` (ground). Weight in g, kg, oz or lb must fit signed 16-bit grams after conversion. Keep suffixes on disk.
+- Follow the isolated NPC copy workflow for items. Reject `cert_` symbols synthesized by the packer and names already defined or packed. A standalone allocation selects the saved copy for ground placement after reload.

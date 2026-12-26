@@ -15,6 +15,8 @@ The large **Play** button on the top toolbar launches a [local world](building-a
 
 To change the animation or compare two sets of body parts, [open the NPC editor](definitions.md#design-an-npc). Its **Draft** preview follows unsaved edits.
 
+The [revision 289 item editor](definitions.md#design-an-item) lets you inspect inventory, worn and chat-head models separately. Use the selector above the preview to switch parts.
+
 ## Check a missing preview
 
 - Select **Models** or **Textures** under **Assets** and search for the name. **Linked assets** in the Inspector can take you to related files.
