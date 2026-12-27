@@ -47,3 +47,26 @@ The editor stores exports under `builds` in its user data folder. A full build c
 Map packing works on its own. Full compilation needs a trusted revision 289 Engine-TS folder at `.ai/LostCity/Engine` inside LostEngine when the editor is built. Play also needs the bundled client, its page template and the local key in that folder.
 
 Ask the project maintainer for the prepared Engine checkout if you don't have it. Restart with `npm start` after setup. Check [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md) if the buttons stay dimmed.
+
+## Export a local game
+
+Use a saved revision 289 world and the local compiler to make a game folder for **Linux x64 with Node.js 24 or newer**. The exported world runs without the editor, an npm install or a Content checkout. Keep it for local play. Hosting and distribution rights are separate.
+
+1. Save your changes and choose **Build → Export local game**. LostEngine builds a fresh copy and verifies the map streams. Review the file list and sizes. Filter for `server/maps` to find the world store and its index. Hover over a file for its checksum.
+2. Choose **Export to new folder**. Give it an unused name outside Content and your build folders. The editor verifies the copy and shows its path. Read `START.txt` there.
+3. Supply a separate trusted operator folder with the matching 289 files below. An existing trusted Engine checkout with these files works. Keep the key private. The page template runs code on your computer.
+4. In the exported folder, run the command below with your operator path. Open the printed address in your browser and sign in with throwaway details. Check a saved change, such as a moved tree.
+
+```sh
+node start.mjs /path/to/operator
+```
+
+| Operator folder | Required files |
+| --- | --- |
+| `public/client/` | `client.js`, `ondemandworker.js`, `tinymidipcm.wasm`, `SCC1_Florestan.sf2` |
+| `view/` | `client.ejs` |
+| `data/config/` | `private.pem` matching the client's login key |
+
+The game listens only on this machine. Press **Ctrl+C** once in the terminal and wait for shutdown. Back up `players/main/` inside the export while stopped. Start again with the same command and username to resume. Each new export starts with no player saves.
+
+A missing prerequisite or changed file stops startup. Restore the matching operator files or export a fresh folder. The [manifest](../ai/local-game.md) checks file integrity. Only launch games from a trusted source.

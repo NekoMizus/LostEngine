@@ -24,9 +24,10 @@ const useEngine =
   fs.existsSync(config) &&
   /\brevision:\s*289\b/.test(fs.readFileSync(config, 'utf8'))
 if (useEngine) {
-  const { runtime } = await import('./runtime.mjs')
+  const { runtime, gameFiles } = await import('./runtime.mjs')
   await runtime(engine)
   await runtime(engine, true)
+  await gameFiles()
   await build({
     stdin: {
       contents: `

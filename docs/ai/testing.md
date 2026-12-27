@@ -12,6 +12,7 @@ npm run test:desktop -- --output="$TMPDIR/results"
 
 | File | Coverage |
 | --- | --- |
+| `tests/game.test.ts`, `tests/game.spec.ts` | Local export inventory and cleanup, launch without editor dependencies, two muted logins, saved coordinates, shutdown and corruption |
 | `tests/projects.spec.ts` | Native picker results, cancel and restart, template isolation, optional 289 landscape compile, saved island restoration, conflict recovery, Git navigation, shared edits and persistent NPC/item inspectors |
 | `tests/new-project.test.ts` | Guarded copies, fractional profile hints, both empty layouts, area tables, pack IDs, login and respawn checks |
 | `tests/backups.test.ts`, `tests/recovery.test.ts` | Byte restoration, failed transactions, history limits and isolation, cursor persistence, shutdown flush and disk conflicts |

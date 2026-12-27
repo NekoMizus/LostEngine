@@ -67,6 +67,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 **Test and get help**
 
 - [Pack a map, compile or play](building-and-playing.md)
+- [Export a playable local game](building-and-playing.md#export-a-local-game)
 - [Play a draft, inspect a live world and debug scripts](playtesting.md)
 - [Compare saved and draft melee fights](playtesting.md#compare-melee-fights)
 - [Look inside a cache](cache-browser.md)

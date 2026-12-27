@@ -69,6 +69,7 @@ export type Panel =
   | 'open'
   | 'review'
   | 'art'
+  | 'game'
   | 'build'
   | 'help'
   | 'source'
@@ -151,6 +152,7 @@ type State = {
   gameDrafts: Partial<Record<Activity, Gameplay>>
   review?: Review
   result?: BuildResult
+  game?: Awaited<ReturnType<typeof window.studio.previewGame>>
   busy: string
   cancelPlay?: boolean
   cancelProject?: boolean
@@ -1458,6 +1460,13 @@ export function source(file: string, line = 1, link?: ArtLink) {
     review: undefined,
     art: undefined,
     artReview: undefined,
+  })
+}
+export function previewGame() {
+  if (!ready()) return
+  return task('Compiling a clean local game', async () => {
+    const game = await window.studio.previewGame()
+    set({ game, panel: 'game' })
   })
 }
 export function build(all: boolean | 'full' | 'clean' = false) {

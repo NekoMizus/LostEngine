@@ -14,6 +14,7 @@ import { watchProject, mergeInputs } from '../../packages/core/shared.ts'
 import { extensions, installExtension, editExtension } from '../../packages/core/extensions.ts'
 import type { Project } from '../../packages/core/api.ts'
 import { prefabLibrary } from '../../packages/core/prefab-library.ts'
+import { reviewGame, exportGame } from '../../packages/packer/game.ts'
 import { fullBuild } from '../../packages/packer/full.ts'
 import { parentPort, workerData } from 'node:worker_threads'
 import { Workspace } from '../../packages/core/project.ts'
@@ -38,11 +39,17 @@ const login = runtimeLogin()
 let watcher: ReturnType<typeof watchProject> | undefined
 let reviewed: number | undefined
 let landscape = false
+let game: { stage: string; review: ReturnType<typeof reviewGame> } | undefined
+function discardGame() {
+  if (game) removeStage(game.stage, workerData.temporary)
+  game = undefined
+}
 function activate(next: Workspace, project: Project) {
   if (ws?.root !== next.root || ws.revision !== next.revision) {
     previous = undefined
     world = undefined
   }
+  discardGame()
   watcher?.close()
   ws?.index.close()
   reviewed = undefined
@@ -59,7 +66,7 @@ parentPort!.on('message', (request) => {
     for (const [id, job] of builds) if (!request.arg || id === request.arg) job.abort()
     return
   }
-  if (['playBuild', 'reloadBuild', 'build', 'createProject'].includes(request.op))
+  if (['playBuild', 'reloadBuild', 'build', 'previewGame', 'createProject'].includes(request.op))
     builds.set(request.id, new AbortController())
   queue = queue.then(() => processRequest(request))
 })
@@ -293,6 +300,41 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         break
       case 'find':
         value = ws.find(arg)
+        break
+      case 'previewGame': {
+        discardGame()
+        if (ws.revision !== 289) throw Error('Local game export requires revision 289.')
+        const result = await fullBuild(ws.root, workerData.temporary, __dirname, ws.revision, undefined, {
+          signal,
+          prepare(copy) {
+            if (landscape) {
+              const issues = landscapeIssues(copy, undefined, login)
+              if (issues.length) throw Error(issues[0] + ' Check project diagnostics before exporting.')
+            }
+          },
+        })
+        const stage = result.output!
+        try {
+          game = { stage, review: reviewGame(stage, __dirname) }
+          value = game.review.manifest
+        } catch (e) {
+          removeStage(stage, workerData.temporary)
+          throw e
+        }
+        break
+      }
+      case 'discardGame':
+        if (game && game.review.manifest.id === arg) discardGame()
+        break
+      case 'exportGame':
+        if (!game || game.review.manifest.id !== arg.id) throw Error('Review the export again.')
+        value = exportGame(game.review, arg.destination, [
+          ws.root,
+          workerData.output,
+          workerData.temporary,
+          __dirname,
+        ])
+        discardGame()
         break
       case 'build':
         if (arg === 'full' || arg === 'clean') {

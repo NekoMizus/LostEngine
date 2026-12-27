@@ -74,6 +74,8 @@ import {
   undo,
   remove,
   build,
+  previewGame,
+  task,
   report,
   notice,
   toggle,
@@ -168,6 +170,7 @@ function Modal() {
     source: 'Source editor',
     script: 'New script',
     help: 'Viewport controls',
+    game: 'Export local game',
     build: result?.full ? 'Project build complete' : 'Map build complete',
     problems: 'Project diagnostics',
     open: 'Open project',
@@ -239,6 +242,7 @@ function Modal() {
           </div>
         )}
         {panel === 'cache' && <CacheBrowser />}
+        {panel === 'game' && <GameExport close={close} />}
         {panel === 'build' && result && (
           <>
             <p>
@@ -313,6 +317,69 @@ function Modal() {
   )
 }
 
+function GameExport({ close }: { close: () => void }) {
+  const game = useStudio((s) => s.game)!
+  const [destination, done] = useState('')
+  const [filter, search] = useState('')
+  useEffect(
+    () => () => {
+      void window.studio.discardGame(game.id).catch(report)
+    },
+    [game.id],
+  )
+  const files = game.files.filter((entry) => entry.file.toLowerCase().includes(filter.toLowerCase()))
+  return destination ? (
+    <>
+      <p>Verified {game.files.length} files. Follow START.txt to launch and stop your game.</p>
+      <code className="filepath">{destination}</code>
+      <footer>
+        <button onClick={close}>Done</button>
+      </footer>
+    </>
+  ) : (
+    <>
+      <strong>Revision 289 · Linux x64 · Node.js 24 or newer</strong>
+      <p>
+        {game.files.length.toLocaleString()} files ·{' '}
+        {(game.files.reduce((total, f) => total + f.bytes, 0) / 1048576).toFixed(1)} MiB · Build{' '}
+        {game.id.slice(0, 12)}
+      </p>
+      <p>
+        Includes game data, runtime, dependencies, instructions and notices. Supply the trusted client, page
+        template and matching private key separately. Local play only.
+      </p>
+      <input
+        aria-label="Filter export files"
+        placeholder="Filter export files"
+        value={filter}
+        onChange={(e) => search(e.target.value)}
+      />
+      <div className="diff">
+        {files.map(({ file, bytes, sha256 }) => (
+          <div key={file} title={'SHA-256 ' + sha256}>
+            {file} · {bytes.toLocaleString()} B
+          </div>
+        ))}
+        {!files.length && 'No matching files'}
+      </div>
+      <footer>
+        <button onClick={close}>Cancel</button>
+        <button
+          className="primary"
+          onClick={() =>
+            task('Copying and verifying the game', async () => {
+              const folder = await window.studio.exportGame(game.id)
+              if (folder) done(folder)
+            })
+          }
+        >
+          Export to new folder
+        </button>
+      </footer>
+    </>
+  )
+}
+
 function Menu() {
   const [menu, show] = useState('')
   const s = useStudio()
@@ -364,6 +431,11 @@ function Menu() {
       ['Pack all maps', () => build(true), maps],
       ['Compile project · 289', () => build('full'), !!s.project?.canCompile],
       ['Clean compile', () => build('clean'), !!s.project?.canCompile],
+      [
+        'Export local game',
+        previewGame,
+        !!s.project?.canCompile && s.project.revision === 289 && !s.project.playIssues?.length,
+      ],
       ['Playtest', play, !!s.project?.canPlay],
       ['Play muted', () => play(true), !!s.project?.canPlay],
       ['Play draft', () => playDraft(), !!s.project?.canPlay && dirty(s) && !s.pending],

@@ -234,6 +234,19 @@ app.whenReady().then(() => {
         creation = undefined
       }
     }
+    if (op === 'exportGame') {
+      opening = true
+      try {
+        const choice = await dialog.showSaveDialog(window, {
+          title: 'Create new local game folder',
+          defaultPath: 'Local game',
+        })
+        if (choice.canceled || !choice.filePath) return null
+        return await send(op, { id: arg, destination: choice.filePath })
+      } finally {
+        opening = false
+      }
+    }
     if (op === 'pickAsset') {
       if (revision !== 289 || !['obj', 'png', 'synth', 'midi'].includes(arg))
         throw Error('Unsupported import.')

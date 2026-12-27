@@ -2,6 +2,9 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Desktop } from '../../packages/core/api.ts'
 const call = (op: string, arg?: unknown) => ipcRenderer.invoke('studio', op, arg)
 const studio: Desktop = {
+  previewGame: () => call('previewGame'),
+  exportGame: (id) => call('exportGame', id),
+  discardGame: (id) => call('discardGame', id),
   pickTemplate: () => call('pickTemplate'),
   pickParent: () => call('pickParent'),
   createProject: (options) => call('createProject', options),

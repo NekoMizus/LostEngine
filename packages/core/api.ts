@@ -16,6 +16,7 @@ import type { NpcHandler } from '../formats/npc.ts'
 import type { Library, PrefabChange } from './prefabs.ts'
 import type { Catalog } from '../formats/definitions.ts'
 import type { Square, Point } from '../formats/map.ts'
+import type { GameManifest } from '../packer/inventory.ts'
 import type { BuildResult } from '../packer/build.ts'
 import type { CacheInfo, CacheGroup, CacheFile } from '../cache/disk.ts'
 
@@ -80,6 +81,9 @@ export interface ContentProvider extends ArtProvider {
   build(name: string): Promise<BuildResult>
 }
 export interface Desktop extends ContentProvider {
+  previewGame(): Promise<GameManifest>
+  exportGame(id: string): Promise<string | null>
+  discardGame(id: string): Promise<void>
   pickTemplate(): Promise<Template | null>
   pickParent(): Promise<string | null>
   createProject(options: ProjectOptions): Promise<Project>

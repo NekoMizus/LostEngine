@@ -1,0 +1,25 @@
+LostEngine local game • revision 289 • Linux x64 • Node.js 24 or newer
+
+Keep the following trusted 289 files together in a separate operator folder.
+  public/client/client.js
+  public/client/ondemandworker.js
+  public/client/SCC1_Florestan.sf2
+  public/client/tinymidipcm.wasm
+  view/client.ejs
+  data/config/private.pem
+
+From this game folder, run
+  node start.mjs /absolute/path/to/operator-folder
+
+Use only a trusted client and template. The template runs as code. Supply the
+matching private key locally. Never include it in a shared build. No npm install
+or Content checkout is required. Startup verifies the manifest and files.
+
+Open the printed loopback address in a browser. Select Existing User and use
+throwaway local details. Do not reuse a password. Press Ctrl+C once in the
+terminal and wait for shutdown to finish. Restart with the same command.
+Back up players/main/ while stopped. After a crash, check the PID stored in
+players/.running and remove that lock only if the game is no longer running.
+
+Local testing only. External hosting and redistribution are outside this export.
+Keep the included notices and check rights to all assets separately.
