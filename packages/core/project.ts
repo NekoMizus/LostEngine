@@ -2,6 +2,10 @@ import { dialogueLabels, type DialogueIndex } from '../formats/dialogue.ts'
 import { shopScripts, type ShopScript } from '../formats/shop.ts'
 import { npcHandlers, type NpcHandler } from '../formats/npc.ts'
 import { randomUUID } from 'node:crypto'
+import type { ArtDraft, ArtReview, AudioKind, ImageKind } from './art.ts'
+import { prepareArt, verifyAssets, type ArtBatch } from './create-art.ts'
+import { loadSheet, pngSize, sprites } from './images.ts'
+import { listMedia, mediaFile, mediaReferences } from './media.ts'
 import { isDeepStrictEqual } from 'node:util'
 import type { Gameplay } from './gameplay.ts'
 import { prepareGameplay } from './create-gameplay.ts'
@@ -16,7 +20,7 @@ import { origin, squareName } from '../formats/map.ts'
 import { mapCodec } from '../revisions/index.ts'
 import { sourceDefinitions, type Catalog } from '../formats/definitions.ts'
 import { parseIds, idMap, mapIds, mapNames, MapBuild } from '../packer/build.ts'
-import { filePath, walk, readText, saveBatch, scriptFolders, scriptTarget } from './files.ts'
+import { filePath, walk, readAsset, readText, saveBatch, scriptFolders, scriptTarget } from './files.ts'
 import { scriptFilename, scriptTemplate } from './script.ts'
 import type {
   ScriptOptions,
@@ -110,16 +114,28 @@ export class Workspace {
     const binaries = (kind: string, dir: string, ext: string) => {
       const data: Record<string, Uint8Array> = Object.create(null)
       const names = idMap(root, kind)
+      const missing = new Set(names.keys())
       catalog[kind] = []
       for (const file of walk(root, dir).filter((f) => f.endsWith(ext))) {
         const symbol = path.basename(file, ext)
         if (!names.has(symbol)) continue
         const p = filePath(root, file)
-        if (fs.statSync(p).size > 2 ** 20) throw Error('Asset too large ' + file)
-        data[symbol] = new Uint8Array(fs.readFileSync(p))
+        missing.delete(symbol)
         catalog[kind].push({ id: names.get(symbol)!, symbol, name: '', file, kind, line: 1, fields: {} })
+        if (kind === 'texture' && this.revision === 289) {
+          try {
+            const bytes = readAsset(p)
+            pngSize(bytes)
+            data[symbol] = new Uint8Array(bytes)
+          } catch (e) {
+            diagnostics.push(file + ' · ' + (e as Error).message)
+          }
+        } else {
+          if (fs.statSync(p).size > 2 ** 20) throw Error('Asset too large ' + file)
+          data[symbol] = new Uint8Array(fs.readFileSync(p))
+        }
       }
-      for (const symbol of names.keys()) if (!data[symbol]) diagnostics.push('Missing ' + kind + ' ' + symbol)
+      for (const symbol of missing) diagnostics.push('Missing ' + kind + ' ' + symbol)
       return data
     }
     const models = binaries('model', 'models', '.ob2')
@@ -193,7 +209,7 @@ export class Workspace {
       symbols.set('model', new Set(Object.keys(models)))
       itemIndex = { constants, symbols, params }
     }
-    return {
+    const project: Project = {
       root,
       revision: this.revision,
       maps: this.maps,
@@ -214,6 +230,64 @@ export class Workspace {
       diagnostics,
       nextIds,
     }
+    this.indexed = project
+    return project
+  }
+  private indexed?: Project
+  private artReview?: { id: string; draft: ArtDraft; batch: ArtBatch }
+  private artProject() {
+    if (this.revision !== 289) throw Error('Art editing requires revision 289.')
+    return this.indexed ?? this.project()
+  }
+  spriteList() {
+    this.artProject()
+    return sprites(this.root)
+  }
+  async sheet(kind: ImageKind, symbol: string) {
+    this.artProject()
+    return (await loadSheet(this.root, kind, symbol)).sheet
+  }
+  media(kind: AudioKind) {
+    this.artProject()
+    return listMedia(this.root, kind)
+  }
+  audio(kind: AudioKind, file: string) {
+    this.artProject()
+    return mediaFile(this.root, kind, file)
+  }
+  references(kind: AudioKind | 'sprite', symbol: string, frame?: number) {
+    return mediaReferences(this, this.artProject(), kind, symbol, frame)
+  }
+  async previewArt(input: ArtDraft): Promise<ArtReview> {
+    this.artReview = undefined
+    const draft = structuredClone(input)
+    const batch = await prepareArt(this, this.artProject(), draft)
+    const id = randomUUID()
+    this.artReview = { id, draft, batch }
+    const { asset, patches, details, palette } = batch
+    return structuredClone({
+      reviewId: id,
+      kind: draft.kind,
+      symbol: draft.symbol,
+      file: asset.file,
+      size: asset.after.length,
+      previous: asset.before?.length,
+      patches,
+      details,
+      palette,
+    })
+  }
+  async saveArt(id: string) {
+    const pending = this.artReview
+    if (!pending || pending.id !== id) throw Error('Review this asset again.')
+    this.artReview = undefined
+    const batch = await prepareArt(this, this.artProject(), pending.draft)
+    if (!isDeepStrictEqual(batch, pending.batch))
+      throw Error('Project changed outside LostEngine. Review this asset again.')
+    if (batch.palette && (batch.palette.packedColors > 255 || batch.palette.lostTransparency))
+      throw Error('Reduce the palette to preserve transparency and fit 255 entries.')
+    this.publish(batch.patches, undefined, batch)
+    return batch.asset.file
   }
   region(name: string) {
     if (!this.maps.includes(name)) throw Error('Map square not found')
@@ -392,27 +466,37 @@ export class Workspace {
     this.publish([...staged.values()])
     this.ids = ids
   }
-  private publish(patches: Patch[], inputs?: ReadonlyMap<string, string>) {
+  private publish(patches: Patch[], inputs?: ReadonlyMap<string, string>, art?: ArtBatch) {
     const sources = patches.filter((p) => p.create || this.files.includes(p.file))
-    saveBatch(this.root, patches, () => {
-      for (const p of patches)
-        if (readText(this.root, p.file) !== p.after) throw Error(p.file + ' changed during save.')
-      for (const [file, text] of inputs ?? [])
-        if (readText(this.root, file) !== text) throw Error(file + ' changed during save.')
-      if (!sources.length) return
-      this.index.exec('BEGIN')
-      try {
-        const upsert = this.index.prepare('INSERT OR REPLACE INTO sources VALUES (?,?)')
-        for (const { file, after } of sources) upsert.run(file, after)
-        this.index.exec('COMMIT')
-      } catch (e) {
-        this.index.exec('ROLLBACK')
-        throw e
-      }
-    })
+    saveBatch(
+      this.root,
+      patches,
+      () => {
+        for (const p of patches)
+          if (readText(this.root, p.file) !== p.after) throw Error(p.file + ' changed during save.')
+        for (const [file, text] of inputs ?? [])
+          if (readText(this.root, file) !== text) throw Error(file + ' changed during save.')
+        if (art) verifyAssets(this.root, art)
+        if (!sources.length) return
+        this.index.exec('BEGIN')
+        try {
+          const upsert = this.index.prepare('INSERT OR REPLACE INTO sources VALUES (?,?)')
+          for (const { file, after } of sources) upsert.run(file, after)
+          this.index.exec('COMMIT')
+        } catch (e) {
+          this.index.exec('ROLLBACK')
+          throw e
+        }
+      },
+      art?.asset,
+    )
     if (sources.some((p) => p.create)) {
       for (const patch of sources) if (patch.create) this.files.push(patch.file)
       this.files.sort()
+    }
+    if (art || sources.length) {
+      this.indexed = undefined
+      this.artReview = undefined
     }
   }
   find(symbol: string) {

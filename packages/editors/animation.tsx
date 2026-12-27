@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useContext } from 'react'
 import { Play, Pause } from 'lucide-react'
+import { openArt } from '../core/store.ts'
 import { AssetContext, Preview, IconButton } from '../ui/widgets.tsx'
 import type { Definition } from '../formats/definitions.ts'
 
@@ -81,6 +82,15 @@ export function AnimationPreview({
               {index + 1}/{frames.length}
             </small>
           </div>
+          {!transient && assets.project.revision === 289 && (
+            <button
+              onClick={() =>
+                openArt({ tool: 'motion', symbol: seq.symbol, actor: def.kind + ':' + def.symbol })
+              }
+            >
+              Edit animation
+            </button>
+          )}
         </div>
       )}
     </>

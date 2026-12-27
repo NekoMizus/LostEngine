@@ -109,6 +109,22 @@ app.whenReady().then(() => {
         opening = false
       }
     }
+    if (op === 'pickAsset') {
+      if (revision !== 289 || !['obj', 'png', 'synth', 'midi'].includes(arg))
+        throw Error('Unsupported import.')
+      const ext = arg === 'midi' ? 'mid' : arg
+      opening = true
+      try {
+        const chosen = await dialog.showOpenDialog(window, {
+          title: 'Choose ' + arg.toUpperCase(),
+          filters: [{ name: arg.toUpperCase(), extensions: [ext] }],
+          properties: ['openFile'],
+        })
+        return chosen.canceled ? null : await send(op, [arg, chosen.filePaths[0]])
+      } finally {
+        opening = false
+      }
+    }
     if (op === 'cacheOpen') {
       if (arg === true && latest) return send(op, path.join(latest, 'data/pack'))
       const chosen = await dialog.showOpenDialog(window, {

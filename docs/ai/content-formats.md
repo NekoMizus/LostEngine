@@ -32,3 +32,4 @@ New squares have 4,096 plane-0 rows at explicit `h1`, a `grassland` underlay and
 - `maps/labels.txt` → `=name,x,z` world coordinates. Index keeps labels with existing squares.
 - `scripts/**` → [definitions](definitions.md) by extension. `.rs2` and `.constant` support raw text. Revision 289 adds [delivery quests](definitions.md#delivery-quests-289), [NPC dialogue](definitions.md#npc-dialogue-289) and [weighted drops](definitions.md#weighted-drops-289) for RuneScript.
 - `models/*.ob2` ↔ `model.pack`. `models/*.anim` ↔ `animset.pack` when present. `anim.pack` maps frame symbols. `textures/*.png` ↔ `texture.pack`. Recursive scan, basename match, max 1 MiB per indexed binary.
+- See [art editing](art.md) for static OB2, keyframes, inventory icons and interface positions. [Media formats](media.md) cover frame metadata and palettes, `synth.pack` with `synth.order`, and the single `midi.pack` shared by songs and jingles.

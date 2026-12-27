@@ -4,7 +4,7 @@ import { SpawnInspector } from './spawn.tsx'
 import { Prefabs } from './prefabs.tsx'
 import { AnimationPreview } from './animation.tsx'
 import { sourceProfiles } from '../revisions/index.ts'
-import { open, newSquare, newQuest } from '../core/store.ts'
+import { open, newSquare, newQuest, openArt } from '../core/store.ts'
 import { useState, useContext, useMemo, useEffect, useRef } from 'react'
 import {
   Plus,
@@ -435,6 +435,12 @@ export function Browser() {
         <Prefabs query={prefabQuery} search={searchPrefabs} />
       ) : tab === 'Assets' ? (
         <div className="assetScroll" ref={scroll}>
+          {kind === 'model' && project!.revision === 289 && (
+            <button className="asset newScript" onClick={() => openArt({ tool: 'import' })}>
+              <Plus />
+              Import model
+            </button>
+          )}
           {kind === 'files' && (
             <button className="asset newScript" onClick={() => set({ panel: 'script', error: '' })}>
               <Plus />
@@ -508,6 +514,39 @@ function Properties({ d }: { d: Definition }) {
           Edit definition
           <ArrowUpRight className="right" />
         </button>
+      )}
+      {project?.revision === 289 && (
+        <>
+          {d.kind === 'model' && (
+            <button className="wide" onClick={() => openArt({ tool: 'mesh', symbol: d.symbol })}>
+              Edit mesh
+            </button>
+          )}
+          {d.kind === 'texture' && (
+            <button className="wide" onClick={() => openArt({ tool: 'texture', symbol: d.symbol })}>
+              Paint texture
+            </button>
+          )}
+          {d.kind === 'seq' && (
+            <button className="wide" onClick={() => openArt({ tool: 'motion', symbol: d.symbol })}>
+              Edit animation
+            </button>
+          )}
+          {(d.kind === 'model' || d.kind === 'seq') && (
+            <button
+              className="wide"
+              onClick={() =>
+                openArt({
+                  tool: d.kind === 'model' ? 'mesh' : 'motion',
+                  link: { kind: d.kind === 'model' ? 'model' : 'seq', symbol: d.symbol },
+                })
+              }
+            >
+              <Link />
+              {d.kind === 'model' ? 'Use in scenery copy' : 'Use in NPC copy'}
+            </button>
+          )}
+        </>
       )}
       {data.length > 0 && (
         <Section name="Properties">

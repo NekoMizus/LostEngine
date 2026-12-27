@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react'
+import { useContext, useMemo, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { Definition } from '../formats/definitions.ts'
 import { setField, removeFields, type Field } from '../formats/records.ts'
@@ -19,6 +19,7 @@ import {
 } from '../formats/item.ts'
 import { AssetContext, IconButton, Preview, Section } from '../ui/widgets.tsx'
 import { FieldInput } from './field.tsx'
+import { IconComposer } from './icon.tsx'
 
 const identity = ['name', 'desc', 'category', 'cost', 'weight', ...flags]
 const inventory = ['iop1', 'iop2', 'iop3', 'iop4', 'iop5']
@@ -61,6 +62,7 @@ export function ItemEditor({ original, symbol, text, line, fields, baseline, iss
   const [query, search] = useState('')
   const [choice, select] = useState('model')
   const [parameter, pick] = useState('')
+  const appearance = useRef<HTMLDivElement>(null)
   const suggestions = useMemo(
     () =>
       [...assets.names]
@@ -224,11 +226,15 @@ export function ItemEditor({ original, symbol, text, line, fields, baseline, iss
             </select>
           </div>
         </Section>
-        <Section name="Inventory appearance">
-          <p>The preview shows the 3D model. Check the 2D icon settings in Play.</p>
-          {controls('model')}
-          {group(framing)}
-        </Section>
+        <div ref={appearance}>
+          <Section name="Inventory appearance">
+            <p>
+              Use angles 0–2047. Smaller zoom values bring the model closer. The Y offset also changes depth.
+            </p>
+            {controls('model')}
+            {group(framing)}
+          </Section>
+        </div>
         <Section name="Worn models">
           <p>Primary models include a signed offset. Select a model to preview it separately.</p>
           {group(wear)}
@@ -308,6 +314,10 @@ export function ItemEditor({ original, symbol, text, line, fields, baseline, iss
       <div className="npcPreview">
         <strong>{fields.find((f) => f.name === 'name')?.value || symbol}</strong>
         <code>[{symbol}]</code>
+        <IconComposer
+          {...{ text, line, fields, baseline, change }}
+          focus={() => appearance.current?.scrollIntoView({ block: 'start' })}
+        />
         {selected ? (
           <>
             <select

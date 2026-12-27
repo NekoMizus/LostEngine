@@ -25,6 +25,16 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 - [Move one spawn or change an item quantity](objects-and-spawns.md#edit-one-spawn)
 - [Review, save or discard changes](saving.md)
 
+**Create art and audio in revision 289**
+
+- [Import and reshape a model](art.md#import-a-model)
+- [Make a gesture on a timeline](art.md#make-a-gesture)
+- [Paint a texture or sprite frame](art.md#paint-a-texture-or-sprite)
+- [Frame an inventory icon](art.md#frame-an-inventory-icon)
+- [Move a shop component](art.md#move-a-shop-component)
+- [Import a sound](art.md#import-a-sound)
+- [Import a song or jingle](art.md#import-a-song-or-jingle)
+
 **Change what things do**
 
 - [Connect two travel destinations](gameplay.md#connect-two-destinations)
@@ -71,6 +81,7 @@ definitions
 scripts-and-spells
 gameplay
 models-and-animations
+art
 building-and-playing
 cache-browser
 compatibility

@@ -1,7 +1,7 @@
 export type Model = {
   labels: Uint8Array
   vertices: number[][]
-  faces: { a: number; b: number; c: number; colour: number; texture: number; alpha: number }[]
+  faces: { a: number; b: number; c: number; colour: number; texture: number; alpha: number; flat?: boolean }[]
   axes: number[][]
 }
 // Legacy OB2 uses a directory at the end, signed smart deltas, and triangle strips.
@@ -88,6 +88,7 @@ export function decodeModel(data: Uint8Array): Model {
       c,
       colour: view.getUint16(colours + 2 * i),
       texture: type & 2 ? type >> 2 : -1,
+      flat: !!(type & 1),
       alpha: alpha ? data[opacity + i] : 0,
     })
   }

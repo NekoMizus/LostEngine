@@ -10,6 +10,12 @@ import os from 'node:os'
 import { MapBuild } from '../packages/packer/build.ts'
 import { readMap, origin, key, modify } from '../packages/formats/map.ts'
 import { packMap } from '../packages/packer/maps.ts'
+import { editableMesh } from '../packages/formats/mesh.ts'
+import { readSet } from '../packages/formats/animation.ts'
+import { pulse, pyramid, silentMidi } from './art-fixtures.ts'
+import { DiskCache } from '../packages/cache/disk.ts'
+import { jagFiles } from '../packages/cache/container.ts'
+import { gunzipSync } from 'node:zlib'
 const content = path.resolve(process.env.LOSTENGINE_CONTENT || '.ai/LostCity/Content')
 async function isMuted(app: ElectronApplication, page: Page) {
   const window = await app.browserWindow(page)
@@ -1968,7 +1974,7 @@ test('Item editor copies, places and equips a two-handed sword', async ({}, info
     await field('wearpos2').selectOption('righthand')
     await expect(review).toBeDisabled()
     await field('wearpos2').selectOption('lefthand')
-    const image = () => modal.locator('canvas').evaluate((el: HTMLCanvasElement) => el.toDataURL())
+    const image = () => modal.locator('.preview canvas').evaluate((el: HTMLCanvasElement) => el.toDataURL())
     await expect.poll(async () => (await image()).length).toBeGreaterThan(6000)
     const initial = await image()
     await field('recol1d').fill('6476')
@@ -3370,6 +3376,465 @@ test('Gameplay tools review linked maps and run four designs in a private 289 wo
     if (await page.locator('button.play').isDisabled()) return
     const cwd = await dialog.locator('code.filepath').innerText()
     execFileSync(process.execPath, [path.resolve('tests/gameplay-world.mjs')], { cwd, timeout: 45000 })
+  } finally {
+    await close()
+  }
+})
+
+async function artSession() {
+  const studio = await launchStudio()
+  const { app, root } = studio
+  const page = await app.firstWindow()
+  page.setDefaultTimeout(15000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const file = (name: string) => path.join(root, name)
+  const read = (name: string) => fs.readFileSync(file(name), 'utf8')
+  const modal = page.getByRole('dialog')
+  const click = (name: string) => modal.getByRole('button', { name, exact: true }).click()
+  const field = (name: string) => modal.getByLabel(name, { exact: true })
+  const action = (name: string) => page.getByRole('button', { name, exact: true }).click()
+  async function open(name: string) {
+    await action('Art')
+    await page.locator('.dropdown').getByRole('button', { name, exact: true }).click()
+  }
+  async function pick(name: string, data: Uint8Array | string) {
+    const input = path.join(path.dirname(root), name)
+    fs.writeFileSync(input, data)
+    await app.evaluate(({ dialog }, input) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [input] })
+    }, input)
+  }
+  async function idle() {
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 60000 })
+    if (await page.locator('.toast.error').count())
+      throw Error(await page.locator('.toast.error').innerText())
+  }
+  async function save(label = 'Save asset') {
+    await click('Review changes')
+    await idle()
+    await click(label)
+    await idle()
+  }
+  async function find(list: string, name: string, match?: RegExp) {
+    await field('Search ' + list).fill(name)
+    const buttons = modal.locator('.artListRows button')
+    await (match ? buttons.filter({ hasText: match }) : buttons).first().click()
+  }
+  return { ...studio, page, file, read, modal, click, field, action, open, pick, idle, save, find, errors }
+}
+
+async function logInForArt(client: Page) {
+  const canvas = client.locator('canvas#canvas')
+  await client.waitForTimeout(4000)
+  await canvas.click({ position: { x: 462, y: 291 } })
+  await client.waitForTimeout(250)
+  await client.keyboard.type('arttester', { delay: 30 })
+  await client.keyboard.press('Tab')
+  await client.keyboard.type('local', { delay: 30 })
+  await canvas.click({ position: { x: 302, y: 321 } })
+  return canvas
+}
+
+test('Art tools register a model, edit a mesh copy and animate an independent NPC in a 289 build', async ({}, info) => {
+  test.setTimeout(200000)
+  const {
+    close,
+    app,
+    page,
+    map,
+    file,
+    read,
+    modal,
+    click,
+    field,
+    action,
+    open,
+    pick,
+    idle,
+    save,
+    find,
+    errors,
+  } = await artSession()
+  try {
+    await page.setViewportSize({ width: 1320, height: 860 })
+    await open('Import model')
+    await pick('practice_peak.obj', pyramid)
+    await click('Choose OBJ')
+    await expect(modal).toContainText('5 vertices · 6 faces')
+    await modal.screenshot({ path: info.outputPath('pyramid.png') })
+    await click('Review changes')
+    await expect(modal).toContainText('models/practice_peak.ob2')
+    await click('Cancel')
+    expect(fs.existsSync(file('models/practice_peak.ob2'))).toBe(false)
+    await save()
+    const source = fs.readFileSync(file('models/practice_peak.ob2'))
+    await action('Edit mesh')
+    await field('Selected vertex').selectOption('4')
+    await click('Move vertex · 8 units')
+    await expect(modal).toContainText('Y 136')
+    await click('Face')
+    await field('Face HSL').fill('1042')
+    await click('Recolor face')
+    await field('Selected face').selectOption('1')
+    await field('Face HSL').fill('17')
+    await click('Recolor face')
+    await click('Undo')
+    await expect(field('Face HSL')).toHaveValue(String(editableMesh(source).faces[1].colour))
+    await field('New asset symbol').fill('practice_spire')
+    await modal.screenshot({ path: info.outputPath('mesh.png') })
+    await save()
+    const mesh = editableMesh(fs.readFileSync(file('models/practice_spire.ob2')))
+    expect(mesh.vertices[4][1]).toBe(136)
+    expect(mesh.faces[0].colour).toBe(1042)
+    expect(mesh.faces[1].colour).toBe(editableMesh(source).faces[1].colour)
+    expect(fs.readFileSync(file('models/practice_peak.ob2'))).toEqual(source)
+    await action('Use in scenery copy')
+    await find('scenery', 'crate', /· crate$/)
+    await field('New symbol').fill('practice_scenery')
+    await click('Source')
+    await expect(field('Source')).toHaveValue(/model=practice_spire/)
+    await save('Save file')
+    const id = Number(read('pack/loc.pack').match(/^(\d+)=practice_scenery$/m)![1])
+    await expect(page.locator('.identity')).toContainText('ID ' + id)
+    await page.getByLabel('3D world').click()
+    await page.keyboard.press('Control+s')
+    await click('Save file')
+    await idle()
+    expect(readMap(fs.readFileSync(map, 'utf8')).locs.some((d) => d.id === id)).toBe(true)
+    await open('Animation timeline')
+    await expect(field('Preview actor')).toHaveValue('npc:chicken')
+    await field('Highlight labels').selectOption('1')
+    await expect(modal).toContainText('Edits affect the entire transform group')
+    await click('Duplicate frame')
+    await field('Frame delay').fill('0')
+    await field('Frame delay').press('Enter')
+    await field('Y').fill('-8')
+    await field('Y').press('Enter')
+    await expect(modal).toContainText('Delay 1 · 40 ms')
+    await click('Move frame later')
+    await click('Move frame earlier')
+    await field('New asset symbol').fill('practice_peck')
+    await modal.screenshot({ path: info.outputPath('timeline.png') })
+    await save()
+    const { frames } = readSet(fs.readFileSync(file('models/practice_peck.anim')))
+    expect(frames).toHaveLength(3)
+    expect(frames[1].delay).toBe(0)
+    expect(frames[1].values[1][1]).toBe(-8)
+    await action('Use in NPC copy')
+    await find('NPCs', 'chicken', /· chicken$/)
+    await expect(field('Idle')).toHaveValue('practice_peck')
+    await field('New symbol').fill('practice_chicken')
+    await save('Save file')
+    const npcs = read('scripts/_unpack/225/all.npc')
+    expect(npcs.split('[chicken]')[1].split('[')[0]).toContain('readyanim=chicken_ready')
+    expect(npcs.split('[practice_chicken]')[1]).toContain('readyanim=practice_peck')
+    await open('Sounds')
+    await pick('practice_chirp.synth', pulse())
+    await click('Import sound')
+    await field('NPC symbol').fill('practice_chicken')
+    await field('Sound parameter').selectOption('attack_sound')
+    await field('Preview volume').fill('12')
+    await page.evaluate(() => {
+      const create = AudioContext.prototype.createBufferSource
+      AudioContext.prototype.createBufferSource = function () {
+        const source = create.call(this)
+        Reflect.set(window, 'testAudition', source)
+        return source
+      }
+    })
+    await click('Audition')
+    await expect(modal.getByRole('button', { name: 'Stop', exact: true })).toBeDisabled()
+    expect(
+      await page.evaluate(() => {
+        const source = Reflect.get(window, 'testAudition') as AudioBufferSourceNode
+        return source.buffer!.getChannelData(0).some((v) => Math.abs(v) > 0.1)
+      }),
+    ).toBe(true)
+    await modal.screenshot({ path: info.outputPath('sound.png') })
+    await save()
+    await expect(modal).toContainText('synth/practice_chirp.synth')
+    expect(read('scripts/_unpack/225/all.npc').split('[practice_chicken]')[1]).toContain(
+      'param=attack_sound,practice_chirp',
+    )
+    const sound = read('pack/synth.pack').match(/^(\d+)=practice_chirp$/m)![1]
+    expect(read('pack/synth.order').trimEnd().split('\n').at(-1)).toBe(sound)
+    await click('Music')
+    const bytes = silentMidi()
+    for (const category of ['song', 'jingle']) {
+      const symbol = 'practice_' + category
+      await pick(symbol + '.mid', bytes)
+      await click('Import MIDI')
+      await field('Category').selectOption(category)
+      await click('Review changes')
+      await click('Cancel')
+      const target = category + 's/' + symbol + '.mid'
+      expect(fs.existsSync(file(target))).toBe(false)
+      await save()
+      await expect(modal.locator('.artMediaDetail')).toContainText(target)
+      await expect(modal.locator('.artMediaDetail')).toContainText('0.50 s')
+      expect(new Uint8Array(fs.readFileSync(file(target)))).toEqual(bytes)
+    }
+    await modal.screenshot({ path: info.outputPath('music.png') })
+    await click('Audition')
+    await click('Close')
+    await expect
+      .poll(() =>
+        page.evaluate(() => (Reflect.get(window, 'testAudition') as AudioBufferSourceNode).context.state),
+      )
+      .toBe('closed')
+    expect(errors).toEqual([])
+    if (fs.existsSync('dist/engine289.mjs')) {
+      await action('Build')
+      await page.getByText('Compile project · 289').click()
+      await idle()
+      await expect(modal).toContainText('Verified 2136')
+      const cache = new DiskCache(path.join(await modal.locator('code.filepath').innerText(), 'data/pack'))
+      const sounds = jagFiles(cache.raw(0, 8))[0].data
+      expect(sounds.readUInt16BE(sounds.length - pulse().length - 4)).toBe(+sound)
+      expect(sounds.subarray(-pulse().length - 2, -2).equals(pulse())).toBe(true)
+      for (const [archive, pack, asset] of [
+        [1, 'model', 'models/practice_spire.ob2'],
+        [2, 'animset', 'models/practice_peck.anim'],
+        [3, 'midi', 'songs/practice_song.mid'],
+        [3, 'midi', 'jingles/practice_jingle.mid'],
+      ] as const) {
+        const symbol = path.parse(asset).name
+        const row = read('pack/' + pack + '.pack')
+          .split(/\r?\n/)
+          .find((r) => r.endsWith('=' + symbol))!
+        const data = gunzipSync(cache.raw(archive, Number(row.split('=')[0])).subarray(0, -2))
+        expect(data.equals(fs.readFileSync(file(asset)))).toBe(true)
+      }
+      await modal.getByText('Close', { exact: true }).click()
+    }
+    if (await page.locator('button.play').isDisabled()) return
+    const login = 'scripts/login_logout/login.rs2'
+    fs.writeFileSync(
+      file(login),
+      read(login)
+        .replace('last_login_info;', 'mes("Art test ready.");')
+        .replace('[login,_]', '[login,_]\n%tutorial = ^tutorial_complete;\nqueue(test_art_synth, 0, 6);') +
+        '\n[queue,test_art_synth]\nnpc_add(movecoord(coord, 0, 0, 1), practice_chicken, 100);\nsound_synth(npc_param(attack_sound), 1, 0);\n',
+    )
+    const client = await playMuted(app, page)
+    await client.evaluate(() => {
+      // Observe the actual Web Audio buffer just before the muted output.
+      const start = AudioBufferSourceNode.prototype.start
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        const buffer = this.buffer
+        if (buffer?.length === 3969 && buffer.sampleRate === 22050) {
+          const signal = buffer.getChannelData(0)
+          const rises = signal.reduce((n, v, i) => n + Number(v > 0 && signal[i - 1] <= 0), 0)
+          if (rises === 78 && signal.some((v) => v > 0.3)) Reflect.set(window, 'chirped', true)
+        }
+        return start.call(this, ...args)
+      }
+    })
+    await logInForArt(client)
+    await expect
+      .poll(() => client.evaluate(() => Reflect.get(window, 'chirped')), { timeout: 21000 })
+      .toBe(true)
+  } finally {
+    await close()
+  }
+})
+
+test('Art tools preserve texture and sprite IDs, frame a sword and lay out the in-game shop', async ({}, info) => {
+  test.setTimeout(180000)
+  const { close, app, page, file, read, modal, click, field, action, open, pick, idle, save, find, errors } =
+    await artSession()
+  try {
+    await page.setViewportSize({ width: 1260, height: 860 })
+    const textures = read('pack/texture.pack'),
+      order = read('pack/interface.order')
+    await open('Paint texture')
+    await expect(modal).toContainText('textures/planks.png')
+    await click('Transparent')
+    await field('Pixel editor').click({ position: { x: 1, y: 1 } })
+    await click('Undo')
+    await expect(modal.getByRole('button', { name: 'Review changes' })).toBeDisabled()
+    await field('Pixel editor').click({ position: { x: 1, y: 1 } })
+    await modal.screenshot({ path: info.outputPath('texture.png') })
+    await save()
+    expect(read('pack/texture.pack')).toBe(textures)
+    expect((await Jimp.read(file('textures/planks.png'))).getPixelColor(0, 0)).toBe(0xff00ffff)
+    await action('Paint texture')
+    const pixels = field('Edited pixels')
+    await expect(pixels).toBeVisible()
+    expect(
+      await pixels.evaluate((c: HTMLCanvasElement) => {
+        const ctx = c.getContext('2d')!
+        ctx.reset()
+        c.dispatchEvent(new Event('contextrestored'))
+        return [ctx.getImageData(0, 0, 1, 1).data[3], ctx.getImageData(10, 10, 1, 1).data[3]]
+      }),
+    ).toEqual([0, 255])
+    await expect
+      .poll(() =>
+        field('3D texture preview').evaluate((c: HTMLCanvasElement) => {
+          const ctx = c.getContext('2d')!
+          ctx.reset()
+          c.dispatchEvent(new Event('contextrestored'))
+          return c.toDataURL().length
+        }),
+      )
+      .toBeGreaterThan(3000)
+    await click('Sprites')
+    await find('sprites', 'magicon', /magicon\.png$/)
+    await field('Sprite frame').selectOption('2')
+    await expect(modal).toContainText('activegraphic=magicon,2')
+    const sheet = 'sprites/magicon.png'
+    const before = await Jimp.read(file(sheet))
+    const image = new Jimp({ width: 20, height: 20, color: 0x553344ff })
+    image.setPixelColor(0, 0, 0)
+    await pick('symbol.png', await image.getBuffer('image/png'))
+    await click('Replace frame with PNG')
+    await idle()
+    await click('Review changes')
+    await expect(modal).toContainText('Other frames are unchanged')
+    await modal.screenshot({ path: info.outputPath('sheet.png') })
+    await click('Cancel')
+    expect((await Jimp.read(file(sheet))).bitmap.data.equals(before.bitmap.data)).toBe(true)
+    await save()
+    await expect(field('Sprite frame')).toHaveValue('2')
+    const after = await Jimp.read(file(sheet))
+    image.setPixelColor(0xff00ffff, 0, 0)
+    before.blit({ src: image, x: 40 % before.width, y: 20 * Math.floor(40 / before.width) })
+    expect(after.bitmap.data.equals(before.bitmap.data)).toBe(true)
+    await modal
+      .locator('.artReferences button')
+      .filter({ hasText: 'magic.if' })
+      .filter({ hasText: 'activegraphic=magicon,2' })
+      .first()
+      .click()
+    await expect(field('Preview active graphic')).toBeChecked()
+    await expect(modal.locator('.interfaceFields')).toContainText('water_strike')
+    const spritePixel = () =>
+      field('Interface canvas').evaluate((el: HTMLCanvasElement) =>
+        Array.from(el.getContext('2d')!.getImageData(59, 20, 1, 1).data),
+      )
+    await expect.poll(spritePixel).toEqual([0x55, 0x33, 0x44, 255])
+    await modal.screenshot({ path: info.outputPath('active.png') })
+    await field('Preview active graphic').uncheck()
+    await expect.poll(spritePixel).not.toEqual([0x55, 0x33, 0x44, 255])
+    await click('Close')
+    await open('Inventory icons')
+    const item = 'scripts/skill_combat/configs/melee/2hswords.obj',
+      items = read(item)
+    await find('items', 'bronze_2h_sword')
+    await click('Edit icon values')
+    const icon = field('After at 32 pixels')
+    const bitmap = () => icon.evaluate((c: HTMLCanvasElement) => c.toDataURL())
+    const initial = await bitmap()
+    const bounds = (await field('After enlarged').boundingBox())!
+    await page.mouse.move(bounds.x + 35, bounds.y + 35)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + 55, bounds.y + 45, { steps: 3 })
+    await page.mouse.up()
+    await expect.poll(bitmap).not.toBe(initial)
+    await click('Zoom in')
+    await click('Reset icon framing')
+    await expect.poll(bitmap).toBe(initial)
+    await expect(modal.getByRole('button', { name: 'Review changes' })).toBeDisabled()
+    await field('2dyan').fill('1420')
+    await field('2dyan').press('Enter')
+    await expect.poll(bitmap).not.toBe(initial)
+    await click('Swap light and dark backgrounds')
+    await modal.screenshot({ path: info.outputPath('inventory.png') })
+    const adjusted = await bitmap()
+    await save('Save file')
+    expect(read(item)).toBe(items.replace('2dyan=1396', '2dyan=1420'))
+    await open('Inventory icons')
+    await find('items', 'bronze_2h_sword')
+    await expect.poll(bitmap).toBe(adjusted)
+    const expected = await icon.evaluate((c: HTMLCanvasElement) =>
+      Array.from(c.getContext('2d')!.getImageData(0, 0, 32, 32).data),
+    )
+    await click('Close')
+    const shop = 'scripts/shop/interfaces/shop_template.if',
+      original = read(shop)
+    const layout = async () => {
+      await open('Interface layout')
+      await find('interfaces', 'shop_template.if')
+      await expect(modal.locator('.interfaceFields')).toContainText('com_0')
+    }
+    await layout()
+    await field('Snap').selectOption('4')
+    await field('Interface canvas').press('ArrowRight')
+    await expect(field('X')).toHaveValue('16')
+    await click('Undo layout')
+    await expect(field('X')).toHaveValue('12')
+    await field('Interface canvas').press('ArrowRight')
+    await modal.screenshot({ path: info.outputPath('shop.png') })
+    await click('Source')
+    const moved = original.replace('x=12', 'x=16')
+    await expect(field('Source')).toHaveValue(moved)
+    await click('Layout')
+    await save('Save file')
+    expect(read(shop)).toBe(moved)
+    expect(read('pack/interface.order')).toBe(order)
+    await layout()
+    await expect(field('X')).toHaveValue('16')
+    await modal.getByTitle('com_1', { exact: true }).click()
+    await expect(field('X')).toHaveValue('12')
+    await field('Y').fill('92')
+    await field('Y').press('Enter')
+    page.once('dialog', (d) => d.accept())
+    await click('Close')
+    expect(read(shop)).toBe(moved)
+    expect(errors).toEqual([])
+    if (await page.locator('button.play').isDisabled()) return
+    const login = 'scripts/login_logout/login.rs2'
+    fs.writeFileSync(
+      file(login),
+      read(login)
+        .replace('last_login_info;', 'mes("Art test ready.");')
+        .replace(
+          '[login,_]',
+          '[login,_]\n%tutorial = ^tutorial_complete;\ninv_setslot(inv, 0, bronze_2h_sword, 1);\nqueue(test_art_shop, 0, 10);',
+        ) + '\n[queue,test_art_shop]\nnpc_add(movecoord(coord, 0, 0, 1), zeke, 100);\np_opnpc(3);\n',
+    )
+    const client = await playMuted(app, page)
+    const canvas = await logInForArt(client)
+    // Match opaque icon pixels against slot zero. Client brightness varies slightly per launch.
+    await expect
+      .poll(
+        () =>
+          canvas.evaluate((el: HTMLCanvasElement, sample) => {
+            const pixels = el.getContext('2d')!.getImageData(569, 213, 32, 32).data
+            let n = 0,
+              matches = 0
+            for (let i = 0; i < pixels.length; i += 4)
+              if (sample[i + 3]) {
+                n++
+                if ([0, 1, 2].every((k) => Math.abs(pixels[i + k] - sample[i + k]) < 12)) matches++
+              }
+            return matches / n
+          }, expected),
+        { timeout: 18000 },
+      )
+      .toBeGreaterThan(0.93)
+      .catch(async (e) => {
+        await canvas.screenshot({ path: info.outputPath('client-failure.png') })
+        throw e
+      })
+    await canvas.screenshot({ path: info.outputPath('client-inventory.png') })
+    // The shop replaces the scene with a large section of brown trade backing.
+    await expect
+      .poll(
+        () =>
+          canvas.evaluate((el: HTMLCanvasElement) => {
+            const data = el.getContext('2d')!.getImageData(100, 190, 280, 80).data
+            let n = 0
+            for (let i = 0; i < data.length; i += 4)
+              if (data[i] > 55 && data[i] < 90 && data[i] > data[i + 1] && data[i + 1] > data[i + 2]) n++
+            return n / (data.length / 4)
+          }),
+        { timeout: 18000 },
+      )
+      .toBeGreaterThan(0.9)
+    await canvas.screenshot({ path: info.outputPath('client-shop.png') })
   } finally {
     await close()
   }

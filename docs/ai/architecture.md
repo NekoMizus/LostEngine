@@ -10,7 +10,7 @@ apps/desktop/App.tsx → React editors → Zustand store
 | --- | --- |
 | `apps/desktop/` | `App.tsx` menus, keys, modals, layout. `main.ts` dialogs, paths, worker requests, play lifecycle. |
 | `packages/core/` | `api.ts` contracts, `store.ts` state/actions, `tools.ts` group/brush math, `project.ts` SQLite/Content, `files.ts` file guards |
-| `packages/editors/` | `world.tsx` pointer tools, `panels.tsx` outliner/browser/inspector, `source.tsx` drafts, `animation.tsx` playback, `cache.tsx` inspection |
+| `packages/editors/` | `world.tsx` pointer tools, `panels.tsx` outliner/browser/inspector, `source.tsx` drafts, `animation.tsx` playback, `art.tsx` [art tools](art.md), `cache.tsx` inspection |
 | `packages/ui/` | `widgets.tsx` shared controls, previews, AssetContext. `studio.css` layout/themes |
 | `packages/renderer/` | `scene.ts` viewport, `terrain.ts` landscape, `assets.ts` Three.js resources |
 | `packages/formats/` | `map.ts` JM2, `definitions.ts` catalog, `records.ts` fields, `model.ts` OB2, `animation.ts` poses |

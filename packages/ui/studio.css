@@ -2862,3 +2862,153 @@ kbd {
   font-size: 11px;
   padding: 5px;
 }
+
+.modal.source:has(.interfaceEditor) {
+  width: min(1170px, 97vw);
+  max-height: 94vh;
+}
+.interfaceEditor {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(512px, 2.7fr) minmax(158px, 1fr);
+  gap: 12px;
+  min-height: 0;
+  height: min(66vh, 610px);
+}
+.interfacePreview,
+.interfaceTree,
+.interfaceFields {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  background: var(--bg);
+  border-radius: 6px;
+  gap: 10px;
+  overflow: auto;
+}
+.interfacePreview {
+  align-items: center;
+  justify-content: safe center;
+}
+.interfacePreview canvas {
+  width: 100%;
+  flex: none;
+  background: repeating-conic-gradient(#343840 0 25%, #2e3239 0 50%) 0 / 16px 16px;
+  image-rendering: pixelated;
+  cursor: move;
+  touch-action: none;
+}
+.interfacePreview canvas:focus {
+  outline: 1px solid var(--accent);
+}
+.interfaceTree > div {
+  overflow: auto;
+}
+.interfaceTree button {
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 12px;
+}
+.interfaceFields .numeric {
+  flex: none;
+}
+.interfaceFields label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.interfaceFields code,
+.interfaceFields small {
+  overflow-wrap: anywhere;
+}
+
+.iconComposer {
+  --slot: #27231f;
+  --alternate: #e7ddca;
+  margin: 10px 0 2px;
+}
+.iconComposer.light {
+  --slot: #e7ddca;
+  --alternate: #27231f;
+}
+.iconCompare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 6px auto;
+  max-width: 264px;
+}
+.iconPair {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.iconPair canvas.pixelView {
+  width: 100%;
+  height: auto;
+  background: var(--slot);
+  image-rendering: pixelated;
+  border-radius: 3px;
+  outline: 1px solid var(--border);
+}
+.iconPair canvas.pixelView + canvas {
+  width: 32px;
+  height: 32px;
+  background: var(--alternate);
+}
+.iconPan,
+.iconTurn {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.iconPan {
+  cursor: move;
+}
+.iconTurn:active {
+  cursor: grabbing;
+}
+.iconTools {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.iconTools button {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.iconComposer > small {
+  display: block;
+  margin-top: 5px;
+  line-height: 1.4;
+}
+@media (max-height: 720px) {
+  .modal.source:has(.itemEditor, .interfaceEditor) {
+    max-height: 96vh;
+    padding: 10px;
+  }
+  .modal.source:has(.itemEditor, .interfaceEditor) header {
+    margin-bottom: 3px;
+  }
+  .sourceBody:has(.itemEditor, .interfaceEditor) .filepath {
+    margin: 0 0 4px;
+  }
+  .sourceBody:has(.itemEditor, .interfaceEditor) .formatBar {
+    padding-bottom: 4px;
+  }
+  .sourceBody:has(.itemEditor, .interfaceEditor) footer {
+    padding-top: 6px;
+  }
+  .sourceBody:has(.itemEditor) .npcMode {
+    margin-bottom: 4px;
+  }
+  .itemEditor {
+    height: 66vh;
+  }
+  .iconCompare {
+    max-width: clamp(170px, 36vh, 264px);
+  }
+}

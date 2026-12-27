@@ -17,6 +17,8 @@ To change the animation or compare two sets of body parts, [open the NPC editor]
 
 The [revision 289 item editor](definitions.md#design-an-item) lets you inspect inventory, worn and chat-head models separately. Use the selector above the preview to switch parts.
 
+In revision 289, **Edit animation** opens the [timeline](art.md#make-a-gesture) for the selected sequence. Use **Edit mesh** on a static model to [reshape a copy](art.md#reshape-a-copy) or **Paint texture** to [change the shared surface](art.md#paint-a-texture-or-sprite).
+
 ## Check a missing preview
 
 - Select **Models** or **Textures** under **Assets** and search for the name. **Linked assets** in the Inspector can take you to related files.

@@ -1,4 +1,6 @@
 import { DialogueEditor } from './dialogue.tsx'
+import { InterfaceEditor } from './interface.tsx'
+import { componentAtLine, interfaceLayout } from '../formats/interface.ts'
 import { dialogues, editDialogue, greeting, type Scene } from '../formats/dialogue.ts'
 import { SpellEditor } from './spell.tsx'
 import { spellDraft } from '../formats/spell.ts'
@@ -30,7 +32,7 @@ import { baseDefaults, combatIssues } from '../formats/combat.ts'
 import { NpcEditor } from './npc.tsx'
 import { npcNumberError } from '../formats/npc.ts'
 import { sourceDefinitions } from '../formats/definitions.ts'
-import { sectionText, definitionCopy, fieldUpdate, record, type Field } from '../formats/records.ts'
+import { sectionText, definitionCopy, fieldUpdate, setField, record, type Field } from '../formats/records.ts'
 import type { ScriptOptions } from '../core/api.ts'
 import { scriptFilename, scriptTemplate } from '../core/script.ts'
 import { useStudio, dirty, report, review, set, task } from '../core/store.ts'
@@ -238,7 +240,7 @@ export function ScriptDialog({ close, destination }: { close: () => void; destin
 
 export function SourceEditor() {
   const { modalSource, project } = useStudio()
-  const { file, line, initial } = modalSource!
+  const { file, line, initial, link } = modalSource!
   const creating = initial !== undefined
   const [moving, move] = useState(false)
   const [original, load] = useState<string | undefined>(creating ? '' : undefined),
@@ -279,15 +281,20 @@ export function SourceEditor() {
     chooseMode('source')
   }
   const definition = useMemo(() => {
-    if (!original || !['obj', 'npc', 'inv'].includes(kind) || project?.revision !== 289) return
+    if (
+      !original ||
+      !['obj', 'npc', 'inv', ...(link ? ['loc'] : [])].includes(kind) ||
+      project?.revision !== 289
+    )
+      return
     return sourceDefinitions.read(original, file, new Map()).find((d) => d.line === line)
-  }, [original, kind, project, file, line])
+  }, [original, kind, project, file, line, link])
   const visual = kind !== 'inv' ? definition : undefined
   const inventory = kind === 'inv' ? definition : undefined
   const [shared, snapshot] = useState('')
   const npc = kind === 'npc' && visual
   const item = kind === 'obj' && visual
-  const noun = npc ? 'NPC' : 'item'
+  const noun = npc ? 'NPC' : item ? 'item' : 'scenery definition'
   const isolated = !!visual && copy
   const [shopTab, chooseShop] = useState<boolean>()
   const currentInventory = useMemo(() => {
@@ -329,7 +336,16 @@ export function SourceEditor() {
   )
   const showTrees = wood && progression && !raw
   const sourceText = wood?.changed ? wood.after : text
-  const currentLine = isolated ? 1 : (magic?.line ?? recipe?.row.line ?? currentInventory?.line ?? line)
+  const [layoutTab, chooseLayout] = useState(true)
+  const layout = useMemo(
+    () => (kind === 'if' && project?.revision === 289 && text ? interfaceLayout(text, file) : undefined),
+    [kind, project, text, file],
+  )
+  const showLayout = layoutTab && !raw && layout
+  const component = layout && componentAtLine(layout.components, target)
+  const currentLine = isolated
+    ? 1
+    : (component?.definition.line ?? magic?.line ?? recipe?.row.line ?? currentInventory?.line ?? line)
   const form = useMemo(
     () => (/\.(rs2|constant)$/.test(file) ? undefined : record(text, currentLine)),
     [text, file, currentLine],
@@ -348,8 +364,12 @@ export function SourceEditor() {
   const bodyStart = isolated ? text.indexOf('\n') + 1 : 0
   const baseline = useMemo(() => (visual ? record(original!, line)!.fields : []), [visual, original, line])
   const issues =
-    visual && form ? (item ? itemIssues : combatIssues)(form.fields, project!.itemIndex!, baseline) : []
+    (npc || item) && form
+      ? (item ? itemIssues : combatIssues)(form.fields, project!.itemIndex!, baseline)
+      : []
   let warning = magic?.warning ?? gem?.warning ?? (showTrees || wood?.changed ? wood?.warning : '') ?? ''
+  if (showLayout && layout.warnings.length)
+    warning = layout.warnings[0] + ' · Check the source before saving.'
   if (shop && currentInventory) {
     const malformed = Object.keys(currentInventory.fields).find(
       (key) => key.startsWith('stock') && !/^stock\d+$/.test(key),
@@ -362,7 +382,7 @@ export function SourceEditor() {
     else if (item && symbol.startsWith('cert_')) warning = 'The cert_ prefix is reserved for certificates.'
     else if (project!.nextIds[kind] > 32766) warning = 'No ' + noun + ' IDs remain.'
     else if (
-      (npc ? project!.npcSymbols : project!.itemIndex?.symbols.get('obj'))?.has(symbol) ||
+      (npc ? project!.npcSymbols : project!.itemIndex?.symbols.get(kind))?.has(symbol) ||
       project!.catalog[kind].some((d) => d.symbol === symbol)
     )
       warning = 'This symbol already exists.'
@@ -412,13 +432,24 @@ export function SourceEditor() {
         if (live) {
           load(value)
           change(value)
+          if (link) {
+            const section = sectionText(value, line)
+            const original = record(section, 1)!
+            const key = link.kind === 'model' ? 'model' : 'readyanim'
+            const matches = original.fields.filter((f) => f.name === key)
+            if (matches.length > 1) throw Error('Choose a definition with one ' + key + ' field.')
+            snapshot(value)
+            duplicate(true)
+            rename(original.symbol + '_copy')
+            change(setField(section, 1, key, link.symbol, matches[0]))
+          }
         }
       })
       .catch(report)
     return () => {
       live = false
     }
-  }, [file, creating])
+  }, [file, creating, link])
   useEffect(() => {
     const el = ref.current
     if (el && original !== undefined) {
@@ -463,7 +494,10 @@ export function SourceEditor() {
     }
   }
   const models = useMemo(
-    () => (visual ? [] : project!.catalog.model.map((d) => <option key={d.symbol} value={d.symbol} />)),
+    () =>
+      visual && visual.kind !== 'loc'
+        ? []
+        : project!.catalog.model.map((d) => <option key={d.symbol} value={d.symbol} />),
     [project, visual],
   )
   if (moving) return <ScriptDialog destination={file} close={() => move(false)} />
@@ -550,6 +584,17 @@ export function SourceEditor() {
       )}
       {form && (
         <div className="formatBar">
+          {layout && (
+            <button
+              className={showLayout ? 'active' : ''}
+              onClick={() => {
+                rawMode(false)
+                chooseLayout(true)
+              }}
+            >
+              Layout
+            </button>
+          )}
           {wood && (
             <button
               className={showTrees ? 'active' : ''}
@@ -601,8 +646,13 @@ export function SourceEditor() {
           )}
           <button
             disabled={(copy && !visual) || wood?.changed}
-            className={!raw && !effects && !combat && !showRecipe && !showShop && !showTrees ? 'active' : ''}
+            className={
+              !raw && !showLayout && !effects && !combat && !showRecipe && !showShop && !showTrees
+                ? 'active'
+                : ''
+            }
             onClick={() => {
+              chooseLayout(false)
               rawMode(false)
               showEffects(false)
               showCombat(false)
@@ -696,6 +746,8 @@ export function SourceEditor() {
             }
           }}
         />
+      ) : showLayout ? (
+        <InterfaceEditor layout={layout} text={text} change={change} line={target} jump={jump} />
       ) : showSource ? (
         <textarea
           className="code"
@@ -778,7 +830,7 @@ export function SourceEditor() {
         />
       ) : (
         <div className="fields">
-          {copy ? (
+          {copy && !visual ? (
             <label>
               New symbol · ID {project!.nextIds[kind]}
               <input aria-label="New symbol" value={symbol} onChange={(e) => rename(e.target.value)} />

@@ -1,4 +1,5 @@
 import { activities, type Activity } from '../../packages/core/gameplay.ts'
+import { artTools, type ArtTool } from '../../packages/core/art.ts'
 import { findRoute } from '../../packages/core/route.ts'
 import { buildCollisionIndex } from '../../packages/core/collision.ts'
 import { projectRoom } from '../../packages/core/room.ts'
@@ -40,6 +41,8 @@ import { Assets } from '../../packages/renderer/assets.ts'
 import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
 import {
   useStudio,
+  openArt,
+  closeArt,
   closeQuest,
   designGameplay,
   cancelPending,
@@ -135,10 +138,11 @@ function diff(patches: Patch[]) {
   )
 }
 function Modal() {
-  const { panel, review, result, project, activity } = useStudio()
+  const { panel, review, result, project, activity, art, artReview } = useStudio()
   if (!panel) return null
   const title = {
     review: 'Review changes',
+    art: artReview ? 'Review asset' : art?.link ? 'Link a definition copy' : 'Art & audio',
     gameplay: activity ? activities[activity] : 'Gameplay',
     quest: 'Quest designer',
     square: 'Create square',
@@ -155,6 +159,7 @@ function Modal() {
   }[panel]
   const editingSource = panel === 'source' || (panel === 'review' && review?.kind === 'source')
   function close() {
+    if (panel === 'art') return closeArt()
     if (panel === 'quest') return closeQuest()
     set({ panel: editingSource ? 'source' : null, review: undefined })
   }
@@ -170,6 +175,9 @@ function Modal() {
           )}
         </header>
         <Suspense>
+          {panel === 'art' && project && art && (
+            <ArtEditor project={project} selection={art} review={artReview} diff={diff} />
+          )}
           {panel === 'gameplay' && project && activity && (
             <GameplayEditor project={project} activity={activity} diff={diff} />
           )}
@@ -306,6 +314,11 @@ function Menu() {
     Gameplay: (Object.keys(activities) as Activity[]).map((kind) => [
       activities[kind] + (s.gameDrafts[kind] ? ' · Draft' : ''),
       () => designGameplay(kind),
+      maps && s.project?.revision === 289,
+    ]),
+    Art: (Object.keys(artTools) as ArtTool[]).map((tool) => [
+      artTools[tool],
+      () => openArt({ tool }),
       maps && s.project?.revision === 289,
     ]),
     View: [
@@ -488,6 +501,7 @@ function Split({ name, flip = false }: { name: string; flip?: boolean }) {
   )
 }
 const GameplayEditor = lazy(() => import('../../packages/editors/gameplay.tsx'))
+const ArtEditor = lazy(() => import('../../packages/editors/art.tsx'))
 const QuestEditor = lazy(() =>
   import('../../packages/editors/quest.tsx').then((m) => ({ default: m.QuestEditor })),
 )
@@ -618,6 +632,7 @@ function keys(e: KeyboardEvent) {
   const s = get()
   if (s.busy) return
   if (s.panel) {
+    if (e.key === 'Escape' && s.panel === 'art') return closeArt()
     if (e.key === 'Escape' && s.panel === 'quest') return closeQuest()
     if (e.key === 'Escape' && s.panel !== 'source')
       set({ panel: s.panel === 'review' && s.review?.kind === 'source' ? 'source' : null, review: undefined })

@@ -28,6 +28,24 @@ export function hsl(c: number) {
     T.SRGBColorSpace,
   )
 }
+export function recolors(fields: Record<string, string>, item: boolean, npc = false) {
+  const recol = new Map<number, number>()
+  for (let i = 1; i <= 9; i++) {
+    const s = fields['recol' + i + 's'],
+      v = fields['recol' + i + 'd']
+    if (s && v && Number.isInteger(+s) && Number.isInteger(+v)) {
+      const direct = (item || npc) && +s < 100 && +v < 100
+      const from = direct ? +s : hsl15(+s)
+      const to = direct ? +v : hsl15(+v)
+      if (item) {
+        // The client applies each pair to the result of all earlier replacements.
+        for (const [source, result] of recol) if (result === from) recol.set(source, to)
+        if (!recol.has(from)) recol.set(from, to)
+      } else recol.set(from, to)
+    }
+  }
+  return recol
+}
 function project(model: Model, axis: number, i: number) {
   const ids = model.axes[axis]
   if (!ids) return [0, 0]
@@ -66,7 +84,13 @@ export class Assets {
       project.catalog.texture.map(async (d) => {
         this.textureIds.set(d.symbol, d.id)
         const bytes = project.textures[d.symbol]
-        const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+        if (!bytes) return
+        const bitmap = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)], { type: 'image/png' }),
+        ).catch(() => {
+          project.diagnostics.push('Unable to decode ' + d.file)
+        })
+        if (!bitmap) return
         if (this.disposed) {
           bitmap.close()
           return
@@ -142,22 +166,13 @@ export class Assets {
     const k = [d.kind, d.file, d.line, d.symbol, shape].join(':')
     if (cache && this.geometries.has(k)) return this.geometries.get(k)!
     const batches = new Map<number, number[]>()
-    const recol = new Map<number, number>()
+    const recol = recolors(
+      d.fields,
+      d.kind === 'obj' && this.project.revision === 289,
+      d.kind === 'npc' && this.project.revision === 289,
+    )
     const retex = new Map<number, number>()
     for (let i = 1; i <= 9; i++) {
-      const s = d.fields['recol' + i + 's'],
-        v = d.fields['recol' + i + 'd']
-      if (s && v && Number.isInteger(+s) && Number.isInteger(+v)) {
-        const item = d.kind === 'obj' && this.project.revision === 289
-        const direct = (item || (d.kind === 'npc' && this.project.revision === 289)) && +s < 100 && +v < 100
-        const from = direct ? +s : hsl15(+s)
-        const to = direct ? +v : hsl15(+v)
-        if (item) {
-          // The client applies each pair to the result of all earlier replacements.
-          for (const [source, result] of recol) if (result === from) recol.set(source, to)
-          if (!recol.has(from)) recol.set(from, to)
-        } else recol.set(from, to)
-      }
       const from = this.textureIds.get(d.fields['retex' + i + 's'])
       const to = this.textureIds.get(d.fields['retex' + i + 'd'])
       if (from !== undefined && to !== undefined) retex.set(from, to)

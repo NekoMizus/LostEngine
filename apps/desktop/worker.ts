@@ -2,14 +2,44 @@ import { prefabLibrary } from '../../packages/core/prefab-library.ts'
 import { fullBuild } from '../../packages/packer/full.ts'
 import { parentPort, workerData } from 'node:worker_threads'
 import { Workspace } from '../../packages/core/project.ts'
+import { pickedAsset } from '../../packages/core/media.ts'
 import { DiskCache } from '../../packages/cache/disk.ts'
 let ws: Workspace
 let cache: DiskCache
 let previous: string | undefined
-parentPort!.on('message', ({ id, op, arg }) => {
+// Keep project swaps and reviewed writes ordered across asynchronous PNG decoding.
+let queue = Promise.resolve()
+parentPort!.on('message', (request) => {
+  queue = queue.then(() => processRequest(request))
+})
+async function processRequest({ id, op, arg }: { id: number; op: string; arg: any }) {
   try {
     let value
     switch (op) {
+      case 'pickAsset':
+        value = await pickedAsset(arg[0], arg[1])
+        break
+      case 'spriteList':
+        value = ws.spriteList()
+        break
+      case 'sheet':
+        value = await ws.sheet(arg[0], arg[1])
+        break
+      case 'media':
+        value = ws.media(arg)
+        break
+      case 'audio':
+        value = ws.audio(arg[0], arg[1])
+        break
+      case 'references':
+        value = ws.references(arg[0], arg[1], arg[2])
+        break
+      case 'previewArt':
+        value = await ws.previewArt(arg)
+        break
+      case 'saveArt':
+        value = await ws.saveArt(arg)
+        break
       case 'cacheOpen':
         cache = new DiskCache(arg)
         value = cache.info
@@ -95,4 +125,4 @@ parentPort!.on('message', ({ id, op, arg }) => {
   } catch (e) {
     parentPort!.postMessage({ id, error: (e as Error).message })
   }
-})
+}

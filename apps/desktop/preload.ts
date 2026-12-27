@@ -2,6 +2,14 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Desktop } from '../../packages/core/api.ts'
 const call = (op: string, arg?: unknown) => ipcRenderer.invoke('studio', op, arg)
 const studio: Desktop = {
+  spriteList: () => call('spriteList'),
+  sheet: (kind, symbol) => call('sheet', [kind, symbol]),
+  media: (kind) => call('media', kind),
+  audio: (kind, file) => call('audio', [kind, file]),
+  references: (kind, symbol, frame) => call('references', [kind, symbol, frame]),
+  pickAsset: (kind) => call('pickAsset', kind),
+  previewArt: (draft) => call('previewArt', draft),
+  saveArt: (id) => call('saveArt', id),
   listPrefabs: () => call('listPrefabs'),
   editPrefab: (change) => call('editPrefab', change),
   play: (muted) => call('play', muted),

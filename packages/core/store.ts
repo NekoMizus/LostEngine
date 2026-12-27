@@ -1,4 +1,5 @@
 import type { Activity, Gameplay } from './gameplay.ts'
+import type { ArtReview, ArtSelection, ArtLink } from './art.ts'
 import { projectSpawn, spawnPoint, type SpawnDraft, type SpawnTarget } from './spawns.ts'
 import { routeMaps, type Route, type RouteOptions } from './route.ts'
 import {
@@ -58,6 +59,7 @@ export type Tool =
 export type Panel =
   | 'open'
   | 'review'
+  | 'art'
   | 'build'
   | 'help'
   | 'source'
@@ -130,7 +132,9 @@ type State = {
   undoStack: Frame[]
   redoStack: Frame[]
   panel: Panel
-  modalSource?: { file: string; line: number; initial?: string }
+  modalSource?: { file: string; line: number; initial?: string; link?: ArtLink }
+  art?: ArtSelection
+  artReview?: ArtReview
   sourceDirty?: boolean
   activity?: Activity
   gameDrafts: Partial<Record<Activity, Gameplay>>
@@ -459,6 +463,46 @@ export async function open(mode: 'default' | 'choose' | 'reload' | number) {
 export function designGameplay(activity: Activity) {
   if (get().project?.revision === 289 && ready()) set({ panel: 'gameplay', activity, error: '', message: '' })
 }
+export function leaveArt() {
+  return !get().sourceDirty || confirm('Discard unsaved art changes?')
+}
+export function openArt(art: ArtSelection) {
+  if (get().project?.revision !== 289 || !ready() || (get().panel === 'art' && !leaveArt())) return
+  set({ panel: 'art', art, artReview: undefined, error: '', message: '' })
+}
+export function closeArt() {
+  if (get().artReview) set({ artReview: undefined, error: '' })
+  else if (leaveArt()) set({ panel: null, art: undefined, error: '' })
+}
+export async function saveArt(review: ArtReview) {
+  const previous = get().art
+  await task('Saving asset', async () => {
+    let file: string
+    try {
+      file = await window.studio.saveArt(review.reviewId)
+    } catch (e) {
+      set({ artReview: undefined })
+      throw e
+    }
+    set({ panel: null, art: undefined, artReview: undefined })
+    try {
+      await loadProject('reload')
+      const { kind, symbol } = review
+      if (kind === 'sprite' || kind === 'synth' || kind === 'midi')
+        openArt({ tool: kind, symbol, frame: previous?.frame })
+      else {
+        const category = kind === 'motion' ? 'seq' : kind === 'texture' ? 'texture' : 'model'
+        set({ assetCategory: category })
+        const asset = get().project?.catalog[category]?.find((d) => d.symbol === symbol)
+        if (asset) choose(asset)
+      }
+      notice('Saved ' + file)
+    } catch (e) {
+      report(e)
+      set({ error: 'Saved ' + file + ', but reload failed. Reload the project. ' + get().error })
+    }
+  })
+}
 export function discardGameplay() {
   const { activity, gameDrafts } = get()
   if (!activity) return
@@ -545,6 +589,8 @@ async function loadProject(mode: 'default' | 'choose' | 'reload' | number, targe
     sampledShape: undefined,
     selected: undefined,
     panel: null,
+    art: undefined,
+    artReview: undefined,
     result: undefined,
     related: [],
     drafts: {},
@@ -1292,7 +1338,7 @@ export function review(patch?: Patch) {
   set({ panel: 'review', review: { kind: patch ? 'source' : 'maps', patches } })
 }
 export async function save() {
-  const { review, related } = get()
+  const { review, related, modalSource } = get()
   if (!review) return
   const { patches } = review
   const created = patches.find((p) => p.create)
@@ -1306,7 +1352,11 @@ export async function save() {
         const project = get().project
         const copy = patches.length === 1 && patches[0].allocate
         const kind = patches[0].file.split('.').at(-1)!
-        if (copy && project?.revision === 289 && (kind === 'obj' || kind === 'npc')) {
+        if (
+          copy &&
+          project?.revision === 289 &&
+          (kind === 'obj' || kind === 'npc' || (kind === 'loc' && modalSource?.link?.kind === 'model'))
+        ) {
           const asset = project.catalog[kind]?.find((d) => d.id === copy.id && d.symbol === copy.symbol)
           if (asset) choose(asset)
         }
@@ -1349,9 +1399,15 @@ export function discard() {
   }
   set({ panel: null, review: undefined, modalSource: undefined, error: '' })
 }
-export function source(file: string, line = 1) {
+export function source(file: string, line = 1, link?: ArtLink) {
   if (!ready()) return
-  set({ modalSource: { file, line }, panel: 'source', review: undefined })
+  set({
+    modalSource: { file, line, link },
+    panel: 'source',
+    review: undefined,
+    art: undefined,
+    artReview: undefined,
+  })
 }
 export function build(all: boolean | 'full' | 'clean' = false) {
   if (!ready()) return

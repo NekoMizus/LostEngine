@@ -77,7 +77,7 @@ In revision 289, open **Assets → Items**, select an item and choose **Edit def
 ### Check an item before saving
 
 - **Item details** accepts weights in `g`, `kg`, `oz` or `lb`. Include the suffix. The converted weight must fit −32768 to 32767 grams. Stackable weapons and ammunition can occupy equipment slots.
-- **Inventory appearance**, **Worn models** and **Chat heads** use model symbols. The second box on each primary worn model holds its offset (−128 to 127). Changing the symbol preserves the offset. The preview shows one centered model with draft recolors. Check icon framing, body fit and offsets in Play.
+- **Inventory appearance**, **Worn models** and **Chat heads** use model symbols. The second box on each primary worn model holds its offset (−128 to 127). Changing the symbol preserves the offset. [Frame the inventory icon](art.md#frame-an-inventory-icon) in the live slot preview. Scroll down for the separate 3D model with draft recolors. Check body fit and offsets in Play.
 - **Recolors** pairs a source color with its replacement. Add or remove pairs at the end. **Combat bonuses** and **Other parameters** keep repeated rows separate. Use **Source** to rename a parameter or edit unrecognized syntax. During duplication, Source shows only the copy's body.
 - **Inventory actions** and **Ground actions** change menu labels. Scripts for the original symbol stay with it. A copy can still use shared category or global behavior. [Edit RuneScript](scripts-and-spells.md) for custom actions.
 - Fix new errors before review. Warnings marked **Existing** let you preserve unrelated source problems. Compile after saving to check the complete project. Other revisions use the general fields editor.

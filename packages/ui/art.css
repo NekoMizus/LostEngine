@@ -1,0 +1,438 @@
+.modal.art {
+  width: min(1220px, 96vw);
+  height: min(820px, 94vh);
+  max-height: 94vh;
+}
+.art :is(p, small) {
+  line-height: 1.5;
+  margin: 0;
+}
+.art code,
+.art p {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.artBody,
+.artList,
+.artFields,
+.artStage,
+.artEmpty,
+.motionBody,
+.artPainter,
+.artMediaDetail,
+.artReferences,
+.artPick,
+.artReview,
+.artStats,
+.artCoords,
+.artAudition {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: 10px;
+}
+.artBody,
+.artList,
+.artStage,
+.artReview,
+.artFields,
+.artPainter,
+.motionBody,
+.artReferences,
+.artPick {
+  flex: 1;
+}
+.artRow,
+.artTabs,
+.artFrames,
+.artCompare {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+.artTabs {
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--border);
+  gap: 3px;
+}
+.artTabs button {
+  flex: 1;
+}
+.artColumns {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: clamp(185px, 20%, 244px) minmax(0, 1fr) 292px;
+  min-height: 0;
+  flex: 1;
+  gap: 12px;
+}
+.artColumns.two {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+.artColumns.audioColumns {
+  grid-template-columns: 32% 1fr;
+}
+.artList,
+.artFields,
+.artStage,
+.artEmpty,
+.artPainter,
+.artMediaDetail,
+.artAudition {
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 12px;
+}
+.artList {
+  padding: 9px;
+}
+.artListRows,
+.artReferences,
+.artReview,
+.artFields,
+.artMediaDetail {
+  overflow: auto;
+}
+.artListRows {
+  flex: 1;
+  overflow-x: hidden;
+}
+.artListRows small {
+  overflow-wrap: anywhere;
+}
+.artListRows button,
+.artReferences button {
+  width: 100%;
+  align-items: flex-start;
+  flex-direction: column;
+  padding: 8px;
+  gap: 3px;
+  position: relative;
+}
+.artListRows button > *,
+.artReferences button > * {
+  max-width: 100%;
+}
+.artReferences button {
+  padding-right: 30px;
+}
+.artReferences svg {
+  position: absolute;
+  right: 8px;
+  top: 14px;
+}
+.artReferences {
+  gap: 2px;
+  min-height: 145px;
+}
+.artReferences strong {
+  margin: 5px 0;
+}
+.artFields > *,
+.artMediaDetail > *,
+.artReview > * {
+  flex-shrink: 0;
+}
+.artFields {
+  gap: 13px;
+}
+.artAction {
+  background: var(--panel);
+  border-color: #474d57;
+}
+.artField {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: #c1c7d2;
+  gap: 6px;
+  min-width: 0;
+}
+.artField input,
+.artField select {
+  font-size: 13px;
+  color: var(--text);
+}
+.artRow > .artField,
+.artRow > input:not([type='checkbox'], [type='color']),
+.artRow > select {
+  flex: 1;
+  min-width: 0;
+}
+.art :is(input[type='color']) {
+  width: 40px;
+  height: 32px;
+  padding: 2px;
+  cursor: pointer;
+  flex: none;
+}
+.artStats,
+.artCoords {
+  gap: 5px;
+}
+.artCoords {
+  color: #f9bd82;
+  font-size: 12px;
+}
+.artStage {
+  background: radial-gradient(ellipse at 50% 35%, #292e37, #16181d);
+}
+.artStage canvas {
+  width: 100%;
+  object-fit: contain;
+  flex: 1;
+  min-height: 0;
+  align-self: center;
+  cursor: grab;
+  touch-action: none;
+}
+.artStage canvas:active {
+  cursor: grabbing;
+}
+.artFields .numeric {
+  min-width: 0;
+}
+.artFields .numeric b {
+  white-space: nowrap;
+}
+.artEmpty {
+  align-items: center;
+  justify-content: center;
+  padding: 40px;
+  text-align: center;
+}
+.artEmpty p {
+  max-width: 38ch;
+}
+.artEmpty > svg {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 12px;
+  color: var(--accent);
+}
+.artEmpty .preview {
+  width: 100%;
+  max-width: 410px;
+}
+.artMotion {
+  display: grid;
+  min-height: 0;
+  grid-column: 2/-1;
+  grid-template-columns: minmax(0, 1fr) 292px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.artMotion > .artRow,
+.artMotion > .artEmpty {
+  grid-column: 1/-1;
+}
+.artMotion > .artRow input {
+  max-width: 260px;
+}
+.artMotion .artFields {
+  grid-column: 2;
+  grid-row: 2;
+}
+.artFrames {
+  overflow-x: auto;
+  padding: 0 0 3px;
+  flex-shrink: 0;
+}
+.artFrames button {
+  background: var(--bg);
+  flex-direction: column;
+  gap: 3px;
+  min-width: 64px;
+}
+.artFrames button.active {
+  background: var(--tint);
+}
+.artPick .artListRows {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  align-content: start;
+}
+.artMediaDetail {
+  gap: 16px;
+  padding: 20px;
+}
+.artMediaDetail .artField {
+  max-width: 380px;
+}
+.artMediaDetail .artRow {
+  gap: 14px;
+}
+.artAudition {
+  background: var(--panel);
+  padding: 16px;
+}
+.artAudition input {
+  max-width: 240px;
+}
+.artPainter > .artRow {
+  flex-wrap: wrap;
+}
+.artPainter,
+.motionBody,
+.artEmpty {
+  overflow: auto;
+}
+.motionBody > .artStage {
+  min-height: 180px;
+}
+.artPainter > .artRow select {
+  flex: 0 1 auto;
+}
+.artPainter > .artRow button {
+  padding: 5px;
+}
+.pixelView,
+.checkerButton:before {
+  background: repeating-conic-gradient(#3c414a 0 25%, #252932 0 50%) 0 / 12px 12px;
+}
+.checkerButton:before {
+  content: '';
+  width: 18px;
+  height: 18px;
+  border: 1px solid #5b626d;
+}
+.pixelView {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+.pixelSpace {
+  flex: 1;
+  min-height: 130px;
+  overflow: auto;
+  background: #101218;
+  display: flex;
+  container-type: size;
+}
+.pixelTarget {
+  flex: none;
+  margin: auto;
+  height: fit-content;
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+}
+.pixelTarget.hasGrid:after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  content: '';
+  background-image:
+    linear-gradient(90deg, #ffffff22 1px, transparent 1px),
+    linear-gradient(0deg, #ffffff22 1px, transparent 1px);
+  background-size: inherit;
+}
+.pixelPalette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-height: 82px;
+  overflow: auto;
+  flex-shrink: 0;
+}
+.pixelPalette button {
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #ffffff36;
+  border-radius: 3px;
+}
+.pixelPalette button:hover {
+  outline: 1px solid white;
+}
+.artCompare {
+  gap: 12px;
+  align-items: flex-start;
+}
+.artCompare figure {
+  margin: 0;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+.artCompare figcaption {
+  font-size: 12px;
+  color: var(--muted);
+}
+.artCompare .pixelView,
+.sheetPreview .pixelView {
+  max-height: 116px;
+  object-fit: contain;
+}
+.artReview {
+  padding: 18px;
+  background: var(--bg);
+  gap: 14px;
+}
+.artReview strong code {
+  color: var(--accent);
+}
+.artReview .pixelView {
+  height: clamp(120px, 28vh, 300px);
+  max-height: none;
+}
+.artReview .diff {
+  margin: 0;
+  max-height: none;
+}
+.textureSurface canvas {
+  width: 100%;
+  max-height: 146px;
+  object-fit: contain;
+}
+@media (max-width: 1100px) {
+  .artTabs button {
+    gap: 5px;
+    padding: 6px;
+  }
+  .artColumns {
+    gap: 8px;
+  }
+  .artRow {
+    gap: 4px;
+  }
+}
+@media (max-height: 620px) {
+  .modal.art {
+    padding: 10px;
+  }
+  .modal.art header {
+    margin-bottom: 4px;
+  }
+  .artTabs {
+    padding-bottom: 5px;
+  }
+  .motionBody,
+  .artPainter,
+  .artStage,
+  .artBody,
+  .artMotion {
+    gap: 5px;
+  }
+  .artStage,
+  .artPainter {
+    padding: 6px;
+  }
+  .artStage > .artRow {
+    flex-shrink: 0;
+  }
+  .artFrames button {
+    flex-direction: row;
+  }
+  .motionBody > .artStage {
+    min-height: 140px;
+  }
+  .pixelPalette {
+    max-height: 32px;
+  }
+}

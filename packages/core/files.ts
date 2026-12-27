@@ -3,6 +3,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { scriptFilename } from './script.ts'
 import type { Patch } from './api.ts'
+import { assetLimit } from '../formats/legacy.ts'
 
 export function filePath(root: string, relative: string) {
   const full = path.resolve(root, relative)
@@ -38,7 +39,12 @@ export function saveFile(root: string, file: string, before: string, after: stri
   )
 }
 
-export function withStagedFile<T>(target: string, text: string, publish: (tmp: string) => T, mode?: number) {
+export function withStagedFile<T>(
+  target: string,
+  text: string | Uint8Array,
+  publish: (tmp: string) => T,
+  mode?: number,
+) {
   const tmp = target + '.' + randomUUID() + '.tmp'
   const fd = fs.openSync(tmp, 'wx', mode)
   try {
@@ -96,6 +102,7 @@ export function creationTarget(root: string, file: string) {
   if (
     split < 0 ||
     (!/^scripts\/general\/configs\/quest_[a-z][a-z0-9_]{0,39}\.varp$/.test(file) &&
+      !/^scripts\/general\/configs\/motion_[a-z][a-z0-9_]{0,39}\.seq$/.test(file) &&
       !/^scripts\/general\/configs\/(?:(?:travel|cutscene|patrol)_[a-z][a-z0-9_]{0,23}\.npc|patrol_[a-z][a-z0-9_]{0,23}\.varn|course_[a-z][a-z0-9_]{0,23}\.(?:loc|varp))$/.test(
         file,
       ) &&
@@ -129,7 +136,80 @@ function createScript(root: string, file: string, after: string) {
   }
 }
 
-export function saveBatch(root: string, patches: Iterable<Patch>, publish?: () => void) {
+export function readAsset(full: string) {
+  const stat = fs.lstatSync(full)
+  if (!stat.isFile() || stat.size > assetLimit) throw Error('Expected a regular file of at most 1 MiB.')
+  const fd = fs.openSync(full, 'r')
+  try {
+    const bytes = Buffer.alloc(stat.size + 1)
+    if (fs.readSync(fd, bytes) !== stat.size) throw Error('Asset changed during read.')
+    return bytes.subarray(0, stat.size)
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+export type BinaryPatch = { file: string; before?: Uint8Array; after: Uint8Array }
+
+export function assetTarget(root: string, file: string) {
+  if (
+    !/^(?:models\/[a-z][a-z0-9_]{0,39}\.(?:ob2|anim)|synth\/[a-z][a-z0-9_]{0,39}\.synth|(?:jingles|songs)\/[a-z][a-z0-9_]{0,39}\.mid)$/.test(
+      file,
+    )
+  )
+    throw Error('Invalid asset destination.')
+  const dir = path.join(root, path.dirname(file))
+  if (fs.realpathSync(dir) !== dir || !fs.statSync(dir).isDirectory())
+    throw Error('Choose an unlinked asset folder.')
+  if (fs.readdirSync(dir).some((name) => name.toLowerCase() === path.basename(file)))
+    throw Error(file + ' already exists.')
+  return path.join(root, file)
+}
+
+function saveAsset(root: string, { file, before, after }: BinaryPatch) {
+  if (!after.length || after.length > assetLimit) throw Error('Invalid asset size.')
+  const target = before ? filePath(root, file) : assetTarget(root, file)
+  function replace(expected: Uint8Array, next: Uint8Array) {
+    if (!/^(?:textures|sprites)\/[\w-]+\.png$/.test(file)) throw Error('Expected an existing PNG.')
+    const check = () => {
+      if (!readAsset(filePath(root, file)).equals(expected))
+        throw Error(file + ' changed outside LostEngine.')
+    }
+    check()
+    return withStagedFile(
+      target,
+      next,
+      (tmp) => {
+        check()
+        const identity = fs.lstatSync(tmp, { bigint: true })
+        fs.renameSync(tmp, target)
+        return identity
+      },
+      fs.statSync(target).mode,
+    )
+  }
+  const staged = before
+    ? replace(before, after)
+    : withStagedFile(target, after, (tmp) => {
+        const identity = fs.lstatSync(tmp, { bigint: true })
+        fs.linkSync(tmp, assetTarget(root, file))
+        return identity
+      })
+  return () => {
+    const current = fs.lstatSync(filePath(root, file), { bigint: true })
+    if (
+      current.dev !== staged.dev ||
+      current.ino !== staged.ino ||
+      current.birthtimeNs !== staged.birthtimeNs ||
+      !readAsset(target).equals(after)
+    )
+      throw Error('Published asset changed.')
+    if (before) replace(after, before)
+    else fs.unlinkSync(target)
+  }
+}
+
+export function saveBatch(root: string, patches: Iterable<Patch>, publish?: () => void, asset?: BinaryPatch) {
   const written: { file: string; rollback: () => void }[] = []
   try {
     for (const p of patches) {
@@ -139,6 +219,7 @@ export function saveBatch(root: string, patches: Iterable<Patch>, publish?: () =
         written.push({ file: p.file, rollback: () => saveFile(root, p.file, p.after, p.before) })
       }
     }
+    if (asset) written.push({ file: asset.file, rollback: saveAsset(root, asset) })
     publish?.()
   } catch (e) {
     const failed: string[] = []

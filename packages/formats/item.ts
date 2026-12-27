@@ -1,4 +1,4 @@
-import type { Field } from './records.ts'
+import { record, removeFields, setField, type Field } from './records.ts'
 
 export type ItemIndex = {
   constants: Map<string, string>
@@ -45,6 +45,16 @@ export const bonuses = [
 ]
 export const positions = ['wearpos', 'wearpos2', 'wearpos3']
 export const framing = ['2dzoom', '2dxan', '2dyan', '2dzan', '2dxof', '2dyof']
+export function frameItem(text: string, line: number, updates: Record<string, string | undefined>) {
+  for (const key of framing) {
+    if (!Object.hasOwn(updates, key)) continue
+    const current = record(text, line)!.fields.findLast((f) => f.name === key)
+    const value = updates[key]
+    if (value === current?.value) continue
+    text = value === undefined ? removeFields(text, [current!]) : setField(text, line, key, value, current)
+  }
+  return text
+}
 export function hasOffset(key: string) {
   return key === 'manwear' || key === 'womanwear'
 }
@@ -126,6 +136,7 @@ function valueError(key: string, v: string, index: ItemIndex) {
   } else if (key === 'cost') {
     if (!integer(v)) return 'Enter a signed 32-bit integer.'
   } else if (framing.includes(key) || ['resizex', 'resizey', 'resizez', 'respawnrate'].includes(key)) {
+    if (key.endsWith('an') && !integer(v, 0, 2047)) return 'Use a 2D angle from 0 to 2047.'
     if (!integer(v, key.endsWith('of') ? -32768 : 0, 65535)) return 'Enter a valid 16-bit number.'
   } else if (['team', 'ambient', 'contrast'].includes(key)) {
     if (!(key === 'team' ? integer(v, 0, 255) : integer(v, -128, 127))) return 'Enter a valid byte.'

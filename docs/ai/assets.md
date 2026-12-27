@@ -10,7 +10,7 @@ modelNames(d: Definition, shape: number, models: Set<string>): string[]
 shapes(d: Definition, models: Set<string>): number[]
 ```
 
-- OB2 `Model` → vertices, faces (a/b/c, colour, texture, alpha), axes, labels. `.anim` → `Frame {id,delay,steps}`. Pose copies vertices, applies labels across parts with shared pivot. Types 0 pivot, 1 translate, 2 rotate, 3 scale.
+- OB2 `Model` → vertices, faces (a/b/c, colour, texture, alpha, flat shading), axes, labels. `.anim` → `Frame {id,delay,steps}`. Pose copies vertices, applies labels across parts with shared pivot. Types 0 pivot, 1 translate, 2 rotate, 3 scale. For raw animation masks, model export and source-backed previews see [art editing](art.md).
 - Definition `model` / `modelN` fields resolve against available symbols. LOC suffix by shape, 11 → 10, 5–8 → 4. Prefer shape 10.
 
 ## `packages/renderer/assets.ts`

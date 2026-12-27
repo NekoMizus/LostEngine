@@ -14,6 +14,8 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Source syntax, IDs | [Content](content-formats.md) |
 | Fields, items, NPCs, monster combat, shop stock, gem recipes, Woodcutting progression, NPC dialogue, delivery quests, weighted drops, combat spell effects, copy | [Definitions](definitions.md) |
 | Models, animation | [Assets](assets.md) |
+| Asset reviews, OBJ import, OB2 edits, animation sets, inventory icons and interface layouts | [Art](art.md) |
+| Textures, sprite sheets, synths and MIDI | [Media](media.md) |
 | Camera, terrain, context menu picking | [Rendering](rendering.md) |
 | JAG, JS5 | [Cache](cache.md) |
 | Detect versions | [Revisions](revisions.md) |
@@ -35,6 +37,8 @@ maps
 content-formats
 definitions
 assets
+art
+media
 rendering
 cache
 revisions

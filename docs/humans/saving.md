@@ -21,6 +21,7 @@ Map edits stay in memory until you save. Saving writes directly to your open Con
 | **Cancel** | Return to editing and keep your draft. |
 | **Discard changes** | Drop the draft. For maps, restore all edited squares to the last saved text, drop linked changes and clear undo and redo history. |
 | **Save file** | Write the change. A successful map save shows **Saved**. Saving a definition or script reloads the project. |
+| **Save asset** | Save the [art or audio](art.md) file and its reviewed registrations together, then reload. A texture or sprite edit replaces the shared PNG. |
 | **Save all changes** | Write all reviewed files together. If a file changed on disk, the review stays open and your edits remain in memory. |
 
 [New script](scripts-and-spells.md#create-a-runescript-file) includes pending map edits and linked files in the same review. **Discard all changes** drops the entire batch. To abandon only the new file, choose **Cancel**, then **Close** in the editor and confirm. A successful script save reloads the project and clears undo history.

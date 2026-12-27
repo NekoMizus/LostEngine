@@ -3,7 +3,7 @@
 `packages/core/api.ts` · `window.studio: Desktop` · renderer only. `apps/desktop/{preload,main,worker}.ts`.
 
 ```ts
-interface ContentProvider {
+interface ContentProvider extends ArtProvider {
   open(mode: 'default' | 'choose' | 'reload' | number): Promise<Project | null>
   region(name: string): Promise<Region>
   squares(names: string[]): Promise<Region>
@@ -37,6 +37,8 @@ interface Desktop extends ContentProvider {
 | `open` | default resolves startup folder. choose prompts + persists. reload retains revision. number overrides profile. Cancel/missing current root → null. |
 | `region('m50_50')` | [Workspace](workspace.md) returns available 3×3 squares keyed by name. |
 | `squares(['m50_50'])` | Reads only requested project squares. Returns a Region keyed by unique name. Unknown names reject. |
+| `pickAsset / previewArt / saveArt` | [Art review](art.md) for revision 289. The worker holds the binary and consumes one review ID on save. |
+| `spriteList / sheet / media / audio / references` | [Media](media.md) paths, frame pixels, library entries, selected audio and links. |
 | `previewGameplay / createGameplay` | [Gameplay design](gameplay.md) returns warnings and a linked review for revision 289. Submit the ID once to create the activity and receive the script path. |
 | `previewQuest / createQuest` | [Quest creation](workspace.md#create-a-quest) reviews every file and ID for a 289 delivery quest. Submit its ID once to write and receive the script path. |
 | `previewSquare / createSquare` | [Workspace creation](workspace.md#create-a-square) returns the complete review. Submit its ID once to write and receive the new name. |
