@@ -23,3 +23,17 @@ players/.running and remove that lock only if the game is no longer running.
 
 Local testing only. External hosting and redistribution are outside this export.
 Keep the included notices and check rights to all assets separately.
+
+Managed data releases
+
+Keep server.json in the operator folder with exactly these settings, replacing
+the player-save path with a separate existing folder.
+  {"revision":289,"members":true,"players":"/absolute/path/to/saves"}
+
+Use Build → Server releases in LostEngine to stage, test and activate game data.
+Run the activated data with
+  node start.mjs /path/to/operator --releases /path/to/releases
+
+This mode holds service.lock in the releases folder. It saves to main/ under
+the configured players path. Stop the service and wait for exit before switching.
+The listener remains local to this machine. Never expose a local test service.

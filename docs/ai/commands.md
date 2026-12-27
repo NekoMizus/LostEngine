@@ -28,6 +28,10 @@ npm run pack:full -- .ai/LostCity/Content .lostengine/builds
 
 Use output outside Content. Map CLI creates parent unless `-`. Full CLI runs `node build.mjs` first, always takes output path. Both print [BuildResult](packing.md). Errors exit nonzero.
 
+## Managed game data
+
+After [staging and activation](releases.md), use `node start.mjs /path/to/operator --releases /path/to/releases` from the matching local game installation. Stop with Ctrl+C before switching.
+
 ## Environment
 
 - `LOSTENGINE_CONTENT` → startup root and desktop test input. Fallback order is Electron userData `last-project.txt` → `.ai/LostCity/Content` at app startup. CLI requires explicit paths.

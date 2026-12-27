@@ -6,7 +6,8 @@
   border-color: #545b67;
   padding: 7px 14px;
 }
-.modal.newProject {
+.modal.newProject,
+.modal.releases {
   width: min(730px, 92vw);
 }
 .modal:is(.history, .recover, .git, .shared) {

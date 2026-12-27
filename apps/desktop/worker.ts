@@ -14,6 +14,15 @@ import { watchProject, mergeInputs } from '../../packages/core/shared.ts'
 import { extensions, installExtension, editExtension } from '../../packages/core/extensions.ts'
 import type { Project } from '../../packages/core/api.ts'
 import { prefabLibrary } from '../../packages/core/prefab-library.ts'
+import {
+  previewRelease,
+  stageRelease,
+  switchRelease,
+  readiness,
+  type ReleaseFolders,
+  type ReleaseReview,
+  type ReleaseAction,
+} from '../../packages/packer/releases.ts'
 import { reviewGame, exportGame } from '../../packages/packer/game.ts'
 import { fullBuild } from '../../packages/packer/full.ts'
 import { parentPort, workerData } from 'node:worker_threads'
@@ -44,12 +53,69 @@ function discardGame() {
   if (game) removeStage(game.stage, workerData.temporary)
   game = undefined
 }
+let releaseFolders: ReleaseFolders = { installation: '', operator: '', releases: '' }
+let releaseReview: ReleaseReview | undefined
+function forgetRelease() {
+  if (releaseReview?.build) removeStage(releaseReview.build, workerData.temporary)
+  releaseReview = undefined
+}
+function closeReleases() {
+  forgetRelease()
+  releaseFolders = { installation: '', operator: '', releases: '' }
+}
+async function compileExport(signal?: AbortSignal) {
+  if (ws.revision !== 289) throw Error('Game export requires revision 289.')
+  const result = await fullBuild(ws.root, workerData.temporary, __dirname, ws.revision, undefined, {
+    signal,
+    prepare(copy) {
+      if (landscape) {
+        const issues = landscapeIssues(copy, undefined, login)
+        if (issues.length) throw Error(issues[0] + ' Check project diagnostics before exporting.')
+      }
+    },
+  })
+  return result.output!
+}
+async function release(action: ReleaseAction, signal?: AbortSignal) {
+  if (ws.revision !== 289) throw Error('Server releases require revision 289.')
+  const env = {
+    ...releaseFolders,
+    dist: __dirname,
+    excluded: [ws.root, workerData.userData, workerData.temporary, __dirname],
+  }
+  if (action.kind === 'preview' || action.kind === 'inspect' || action.kind === 'select') {
+    forgetRelease()
+    if (action.kind === 'preview') {
+      previewRelease(env)
+      const build = await compileExport(signal)
+      try {
+        releaseReview = previewRelease(env, { build })
+      } catch (e) {
+        removeStage(build, workerData.temporary)
+        throw e
+      }
+    } else releaseReview = previewRelease(env, action.kind === 'select' ? { id: action.id } : undefined)
+  } else {
+    if (!('reviewId' in action) || !releaseReview || releaseReview.status.reviewId !== action.reviewId)
+      throw Error('Review the release again.')
+    const probe = readiness(__dirname, workerData.temporary, signal)
+    let next: ReleaseReview
+    if (action.kind === 'stage') next = await stageRelease(releaseReview, probe)
+    else if (action.kind === 'activate' || action.kind === 'rollback')
+      next = await switchRelease(releaseReview, action.kind === 'rollback', probe)
+    else throw Error('Unknown release operation.')
+    forgetRelease()
+    releaseReview = next
+  }
+  return releaseReview.status
+}
 function activate(next: Workspace, project: Project) {
   if (ws?.root !== next.root || ws.revision !== next.revision) {
     previous = undefined
     world = undefined
   }
   discardGame()
+  closeReleases()
   watcher?.close()
   ws?.index.close()
   reviewed = undefined
@@ -66,7 +132,7 @@ parentPort!.on('message', (request) => {
     for (const [id, job] of builds) if (!request.arg || id === request.arg) job.abort()
     return
   }
-  if (['playBuild', 'reloadBuild', 'build', 'previewGame', 'createProject'].includes(request.op))
+  if (['playBuild', 'reloadBuild', 'build', 'previewGame', 'release', 'createProject'].includes(request.op))
     builds.set(request.id, new AbortController())
   queue = queue.then(() => processRequest(request))
 })
@@ -301,19 +367,21 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
       case 'find':
         value = ws.find(arg)
         break
+      case 'pickRelease': {
+        if (!Object.hasOwn(releaseFolders, arg.field)) throw Error('Unknown release folder.')
+        forgetRelease()
+        value = releaseFolders[arg.field as keyof ReleaseFolders] = arg.folder
+        break
+      }
+      case 'release':
+        value = await release(arg, signal)
+        break
+      case 'closeReleases':
+        closeReleases()
+        break
       case 'previewGame': {
         discardGame()
-        if (ws.revision !== 289) throw Error('Local game export requires revision 289.')
-        const result = await fullBuild(ws.root, workerData.temporary, __dirname, ws.revision, undefined, {
-          signal,
-          prepare(copy) {
-            if (landscape) {
-              const issues = landscapeIssues(copy, undefined, login)
-              if (issues.length) throw Error(issues[0] + ' Check project diagnostics before exporting.')
-            }
-          },
-        })
-        const stage = result.output!
+        const stage = await compileExport(signal)
         try {
           game = { stage, review: reviewGame(stage, __dirname) }
           value = game.review.manifest

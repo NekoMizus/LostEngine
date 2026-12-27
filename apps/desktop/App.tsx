@@ -75,6 +75,7 @@ import {
   remove,
   build,
   previewGame,
+  ready,
   task,
   report,
   notice,
@@ -152,6 +153,7 @@ const projectPanels = {
   git: 'Git Changes',
   shared: 'Shared edits',
   extensions: 'Extensions',
+  releases: 'Server releases',
 }
 const Projects = lazy(() => import('../../packages/editors/projects.tsx'))
 function Modal() {
@@ -435,6 +437,11 @@ function Menu() {
         'Export local game',
         previewGame,
         !!s.project?.canCompile && s.project.revision === 289 && !s.project.playIssues?.length,
+      ],
+      [
+        'Server releases',
+        () => ready() && set({ panel: 'releases', error: '' }),
+        !!s.project?.canCompile && s.project.revision === 289,
       ],
       ['Playtest', play, !!s.project?.canPlay],
       ['Play muted', () => play(true), !!s.project?.canPlay],

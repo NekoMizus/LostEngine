@@ -234,6 +234,25 @@ app.whenReady().then(() => {
         creation = undefined
       }
     }
+    if (op === 'pickRelease') {
+      const labels = {
+        installation: 'Choose a matching local game installation',
+        operator: 'Choose the operator folder with server.json',
+        releases: 'Choose a releases folder',
+      }
+      if (!Object.hasOwn(labels, arg)) throw Error('Unknown release folder.')
+      opening = true
+      try {
+        const chosen = await dialog.showOpenDialog(window, {
+          title: labels[arg as keyof typeof labels],
+          properties: ['openDirectory'],
+        })
+        if (chosen.canceled || !chosen.filePaths.length) return null
+        return await send(op, { field: arg, folder: chosen.filePaths[0] })
+      } finally {
+        opening = false
+      }
+    }
     if (op === 'exportGame') {
       opening = true
       try {

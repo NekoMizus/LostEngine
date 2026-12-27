@@ -39,13 +39,18 @@ function runtimeFile(name: string) {
   )
 }
 
-export function reviewGame(build: string, dist: string) {
-  prepareZones(build)
-  const repo = path.dirname(dist)
+export function runtimeInventory(dist: string) {
   const runtime: string[] = JSON.parse(fs.readFileSync(regular(dist, 'game-files.json'), 'utf8'))
   for (const name of runtime) {
     if (!runtimeFile(name)) throw Error('Unexpected runtime file: ' + name)
   }
+  return runtime
+}
+
+export function reviewGame(build: string, dist: string) {
+  prepareZones(build)
+  const repo = path.dirname(dist)
+  const runtime = runtimeInventory(dist)
   const sources = new Map<string, string>()
   const files = [...gameData, ...runtime].map((name) => {
     const root = name.startsWith('data/') ? build : repo

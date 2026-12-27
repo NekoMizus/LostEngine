@@ -27,6 +27,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Detect versions | [Revisions](revisions.md) |
 | Encode, compile | [Packing](packing.md) |
 | Review, export and launch a local 289 game | [Local game](local-game.md) |
+| Stage, test and switch managed 289 data releases | [Releases](releases.md) |
 | Draft builds, live controls, script reload, debugging and combat trials | [Playtesting](playtesting.md) |
 | CLI, environment | [Commands](commands.md) |
 | Verify changes | [Tests](testing.md) |
@@ -58,6 +59,7 @@ cache
 revisions
 packing
 local-game
+releases
 playtesting
 commands
 testing

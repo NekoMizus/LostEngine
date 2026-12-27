@@ -1,4 +1,5 @@
-import { createHash, createPrivateKey, createPublicKey } from 'node:crypto'
+import { createHash } from 'node:crypto'
+import forge from 'node-forge'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -77,9 +78,10 @@ export function operatorFiles(root: string) {
   // Compare the public values consumed by this client with the supplied key.
   const literals = /BigInt\(["'](\d+)["']\),\s*BigInt\(["'](\d+)["']\)/.exec(client)
   try {
-    const { n, e } = createPublicKey(createPrivateKey(fs.readFileSync(key))).export({ format: 'jwk' })
-    const decimal = (s: string) => BigInt('0x' + Buffer.from(s, 'base64url').toString('hex')).toString()
-    if (n && e && decimal(n) === literals?.[1] && decimal(e) === literals[2]) return key
+    // Electron's native key reader rejects the bundled 289 login key.
+    // Use the same PEM parser as the Engine, both in the worker and in Node.
+    const { n, e } = forge.pki.privateKeyFromPem(fs.readFileSync(key, 'ascii'))
+    if (n.toString(10) === literals?.[1] && e.toString(10) === literals[2]) return key
   } catch {
     // Never print private key contents or the crypto library's diagnostics.
   }

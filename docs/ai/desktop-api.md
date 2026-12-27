@@ -21,6 +21,9 @@ interface ContentProvider extends ArtProvider {
   build(name: string): Promise<BuildResult>
 }
 interface Desktop extends ContentProvider {
+  pickRelease(field: keyof ReleaseFolders): Promise<string | null>
+  release(action: ReleaseAction): Promise<ReleaseStatus>
+  closeReleases(): Promise<void>
   previewGame(): Promise<GameManifest>
   exportGame(id: string): Promise<string | null>
   discardGame(id: string): Promise<void>
@@ -75,6 +78,7 @@ interface Desktop extends ContentProvider {
 | `previewSquare / createSquare` | [Workspace creation](workspace.md#create-a-square) returns the complete review. Submit its ID once to write and receive the new name. |
 | `scriptFolders / prepareScript` | List existing folders and prepare a [new script](workspace.md#create-a-script) without writing. Submit the edited creation patch via `save`. |
 | `source / save / find` | Project-relative script paths. Revision 289 also permits `source('pack/synth.pack')` for read-only sound links. Map text via `region`, map saves via `Patch`. |
+| `pickRelease / release / closeReleases` | [Managed releases](releases.md) folder selections, comparisons, staging and switches. |
 | `previewGame / exportGame / discardGame` | [Local game](local-game.md) snapshot, native destination picker and cleanup. |
 | `build` | Square name → one. Empty string → all. `full` → reuse eligible previous output. `clean` → fresh. [BuildResult](packing.md) |
 | `listPrefabs / editPrefab` | [Prefab storage](#prefab-storage) scoped to the active project and revision. |

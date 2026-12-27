@@ -54,6 +54,8 @@ Open [Art](humans/art.md) in revision 289 to import and reshape models, animate 
 
 [Export a local game](humans/building-and-playing.md#export-a-local-game) to run a saved 289 world without the editor on Linux x64. Supply the trusted client and matching key separately.
 
+[Prepare a server release](humans/releases.md) to compare saved 289 builds, test a release in isolation and switch back with the service stopped.
+
 [Play a draft, run several clients, inspect NPCs, change a quest stage or debug RuneScript](humans/playtesting.md) from the editor. [Compare melee fights](humans/playtesting.md#compare-melee-fights) from an NPC definition, even without a local Engine.
 
 ## Command line

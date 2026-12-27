@@ -12,6 +12,7 @@ npm run test:desktop -- --output="$TMPDIR/results"
 
 | File | Coverage |
 | --- | --- |
+| `tests/releases.spec.ts`, `tests/game.test.ts` | Dry run, two immutable releases, managed launch and lock, readiness failures, corruption, stale selection, rollback and save isolation |
 | `tests/game.test.ts`, `tests/game.spec.ts` | Local export inventory and cleanup, launch without editor dependencies, two muted logins, saved coordinates, shutdown and corruption |
 | `tests/projects.spec.ts` | Native picker results, cancel and restart, template isolation, optional 289 landscape compile, saved island restoration, conflict recovery, Git navigation, shared edits and persistent NPC/item inspectors |
 | `tests/new-project.test.ts` | Guarded copies, fractional profile hints, both empty layouts, area tables, pack IDs, login and respawn checks |

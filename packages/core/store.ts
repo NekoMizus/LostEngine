@@ -69,6 +69,7 @@ export type Panel =
   | 'open'
   | 'review'
   | 'art'
+  | 'releases'
   | 'game'
   | 'build'
   | 'help'

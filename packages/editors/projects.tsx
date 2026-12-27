@@ -1,3 +1,4 @@
+import { Releases } from './releases.tsx'
 import { ExtensionManager } from './extensions.tsx'
 import { GitView } from './git.tsx'
 import { RecoverDraft, SaveHistory, type Diff } from './history.tsx'
@@ -9,6 +10,8 @@ export default function Projects({ close, diff }: { close: () => void; diff: Dif
   const panel = useStudio((s) => s.panel)
   const revision = useStudio((s) => s.project?.revision)
   switch (panel) {
+    case 'releases':
+      return <Releases close={close} />
     case 'newProject':
       return <NewProject close={close} />
     case 'history':

@@ -125,8 +125,10 @@ export async function gameFiles() {
     }
   }
   await build({
-    entryPoints: ['packages/packer/start.ts'],
-    outfile: 'dist/start.mjs',
+    entryPoints: ['packages/packer/start.ts', 'packages/packer/check-world.ts'],
+    outdir: 'dist',
+    outExtension: { '.js': '.mjs' },
+    external: ['node-forge'],
     bundle: true,
     platform: 'node',
     target: 'node24',
