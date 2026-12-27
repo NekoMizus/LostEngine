@@ -10,6 +10,8 @@ interface ContentProvider {
   scriptFolders(): Promise<string[]>
   prepareScript(options: ScriptOptions): Promise<NewScript>
   source(file: string): Promise<string>
+  previewGameplay(options: Gameplay): Promise<GameplayReview>
+  createGameplay(reviewId: string): Promise<string>
   previewQuest(options: QuestOptions): Promise<QuestReview>
   createQuest(reviewId: string): Promise<string>
   previewSquare(options: SquareOptions): Promise<SquareReview>
@@ -35,6 +37,7 @@ interface Desktop extends ContentProvider {
 | `open` | default resolves startup folder. choose prompts + persists. reload retains revision. number overrides profile. Cancel/missing current root → null. |
 | `region('m50_50')` | [Workspace](workspace.md) returns available 3×3 squares keyed by name. |
 | `squares(['m50_50'])` | Reads only requested project squares. Returns a Region keyed by unique name. Unknown names reject. |
+| `previewGameplay / createGameplay` | [Gameplay design](gameplay.md) returns warnings and a linked review for revision 289. Submit the ID once to create the activity and receive the script path. |
 | `previewQuest / createQuest` | [Quest creation](workspace.md#create-a-quest) reviews every file and ID for a 289 delivery quest. Submit its ID once to write and receive the script path. |
 | `previewSquare / createSquare` | [Workspace creation](workspace.md#create-a-square) returns the complete review. Submit its ID once to write and receive the new name. |
 | `scriptFolders / prepareScript` | List existing folders and prepare a [new script](workspace.md#create-a-script) without writing. Submit the edited creation patch via `save`. |

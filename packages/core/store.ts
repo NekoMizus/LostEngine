@@ -1,3 +1,4 @@
+import type { Activity, Gameplay } from './gameplay.ts'
 import { projectSpawn, spawnPoint, type SpawnDraft, type SpawnTarget } from './spawns.ts'
 import { routeMaps, type Route, type RouteOptions } from './route.ts'
 import {
@@ -66,6 +67,7 @@ export type Panel =
   | 'island'
   | 'dungeon'
   | 'biome'
+  | 'gameplay'
   | 'quest'
   | 'square'
   | null
@@ -130,6 +132,8 @@ type State = {
   panel: Panel
   modalSource?: { file: string; line: number; initial?: string }
   sourceDirty?: boolean
+  activity?: Activity
+  gameDrafts: Partial<Record<Activity, Gameplay>>
   review?: Review
   result?: BuildResult
   busy: string
@@ -139,6 +143,7 @@ type State = {
 const initial = { x: 3225, z: 3232, level: 0 }
 export const useStudio = create<State>(() => ({
   map: '',
+  gameDrafts: {},
   angle: 0,
   related: [],
   sculptMode: 'Land',
@@ -443,7 +448,36 @@ function ready() {
 }
 export async function open(mode: 'default' | 'choose' | 'reload' | number) {
   if (!ready()) return
+  if (
+    (mode === 'choose' || typeof mode === 'number') &&
+    Object.keys(get().gameDrafts).length &&
+    !confirm('Changing projects or revisions discards gameplay drafts. Continue?')
+  )
+    return
   await task('Indexing project', () => loadProject(mode))
+}
+export function designGameplay(activity: Activity) {
+  if (get().project?.revision === 289 && ready()) set({ panel: 'gameplay', activity, error: '', message: '' })
+}
+export function discardGameplay() {
+  const { activity, gameDrafts } = get()
+  if (!activity) return
+  const next = { ...gameDrafts }
+  delete next[activity]
+  set({ gameDrafts: next, panel: null, error: '' })
+}
+export async function createGameplay(reviewId: string) {
+  await task('Saving gameplay', async () => {
+    const file = await window.studio.createGameplay(reviewId)
+    discardGameplay()
+    try {
+      await loadProject('reload')
+      notice('Created ' + file + ' · Compile or play to test.')
+    } catch (e) {
+      report(e)
+      set({ error: 'Created ' + file + ', but reload failed. Reload the project. ' + get().error })
+    }
+  })
 }
 export function newQuest() {
   if (ready()) set({ panel: 'quest', error: '' })
@@ -494,6 +528,7 @@ async function loadProject(mode: 'default' | 'choose' | 'reload' | number, targe
   const map = target ?? (project.maps.includes(current) ? current : project.maps[0])
   set({
     project,
+    gameDrafts: get().project?.root === project.root && project.revision === 289 ? get().gameDrafts : {},
     region: {},
     map: '',
     brush: undefined,

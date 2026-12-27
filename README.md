@@ -24,6 +24,8 @@ Right-click the map for actions on the selected plane. In **World → Layers**, 
 
 [Build Codexia](docs/humans/islands.md) to try island generation, terrain sculpting, fishing pools and the Port Sarim ferry.
 
+Use [Gameplay](docs/humans/gameplay.md) in revision 289 to build travel routes, NPC patrols, cutscenes and timed checkpoint runs.
+
 ## Documentation
 
 - [For humans](docs/humans/index.md) — Follow the illustrated first edit, explore the controls and troubleshoot a project.

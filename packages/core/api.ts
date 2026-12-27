@@ -1,3 +1,4 @@
+import type { Gameplay } from './gameplay.ts'
 import type { QuestOptions } from '../formats/quest.ts'
 import type { DialogueIndex } from '../formats/dialogue.ts'
 import type { ShopIndex } from '../formats/shop.ts'
@@ -47,8 +48,12 @@ export type Patch =
     }
 export type SquareOptions = { x: number; z: number; preset: 'grass' | 'ocean'; label?: string }
 export type SquareReview = { reviewId: string; name: string; patches: Patch[] }
-export type QuestReview = { reviewId: string; file: string; patches: Patch[] }
+type FileReview = { reviewId: string; file: string; patches: Patch[] }
+export type QuestReview = FileReview
+export type GameplayReview = FileReview & { warnings: string[] }
 export interface ContentProvider {
+  previewGameplay(options: Gameplay): Promise<GameplayReview>
+  createGameplay(reviewId: string): Promise<string>
   previewQuest(options: QuestOptions): Promise<QuestReview>
   createQuest(reviewId: string): Promise<string>
   previewSquare(options: SquareOptions): Promise<SquareReview>

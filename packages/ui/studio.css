@@ -2719,3 +2719,146 @@ kbd {
 .questBody [role='alert'] {
   color: #ffa18f;
 }
+
+.modal.gameplay {
+  width: min(1250px, 96vw);
+  height: min(820px, 94vh);
+  max-height: 94vh;
+}
+.gameplay .diff {
+  flex: 1;
+}
+.gameDesign {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 332px;
+  gap: 16px;
+  min-height: 0;
+  flex: 1;
+}
+.designFields,
+.designMap,
+.mapColumn,
+.designFields section,
+.designFields label {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+.designFields {
+  overflow-y: auto;
+  padding: 1px 9px 10px 1px;
+}
+.designFields section {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 9px;
+}
+.designFields label {
+  gap: 5px;
+  font-size: 12px;
+}
+.designFields label.members {
+  flex-direction: row;
+  align-items: center;
+}
+.designFields p,
+.gameWarnings {
+  margin: 3px 0 6px;
+  line-height: 1.55;
+  font-size: 12px;
+}
+.gameWarnings {
+  color: #ffd497;
+  max-height: 105px;
+  overflow: auto;
+}
+.designPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  align-items: end;
+}
+.designRow,
+.designCoords,
+.designCoords fieldset,
+.designCoords label,
+.shotTrack {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pointTarget {
+  flex: 1;
+  justify-content: space-between;
+  border-color: var(--border);
+  background: var(--input);
+  padding-block: 10px;
+  font-size: 12px;
+}
+.pointTarget.active small {
+  color: inherit;
+}
+.designRow > label {
+  width: 58px;
+  font-size: 11px;
+}
+.designMap,
+.mapColumn {
+  min-height: 0;
+  flex: 1;
+}
+.designMap .viewport {
+  flex: 1;
+  border-radius: 6px;
+}
+.designMap canvas:first-child {
+  cursor: crosshair;
+}
+.designMap canvas[aria-hidden] {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+.designMap canvas[hidden] {
+  display: none;
+}
+.designCoords {
+  font-size: 12px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.designCoords fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  color: var(--text);
+}
+.designCoords input {
+  width: 79px;
+}
+.designCoords fieldset button {
+  border-color: var(--border);
+}
+.sceneLine {
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 16px;
+  text-align: center;
+  font-size: 15px;
+  width: max-content;
+  max-width: 94%;
+  overflow-wrap: anywhere;
+}
+.timeline input {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.shotTrack button {
+  color: var(--accent);
+  background: var(--tint);
+  font-size: 11px;
+  padding: 5px;
+}

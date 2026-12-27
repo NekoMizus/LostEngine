@@ -59,6 +59,10 @@ prepareScript(options: ScriptOptions): NewScript
 - `ws.prepareScript({folder:'scripts', filename:'sample', template:'procedure', name:'sample_proc'})` returns a draft with `[proc,sample_proc]` and `return;` on separate LF-terminated lines. Names match `^[A-Za-z_]\w*$`. Blank gives empty text. No disk or index changes.
 - Review the final `after`, then pass the patch to `save` alone or in a batch. Allow one creation per path, UTF-8 ≤16 MiB. Recheck the destination before exclusive hard-link publication. Rollback removes only matching file identities and text. Success updates sorted `files` and the SQLite index. Later edits use ordinary update patches.
 
+## Create gameplay
+
+[Gameplay design](gameplay.md) covers the shared `previewGameplay` and `createGameplay` transaction for travel routes, patrols, cutscenes and checkpoint courses in revision 289.
+
 ## Create a quest
 
 ```ts

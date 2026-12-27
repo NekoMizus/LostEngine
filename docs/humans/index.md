@@ -27,6 +27,10 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 
 **Change what things do**
 
+- [Connect two travel destinations](gameplay.md#connect-two-destinations)
+- [Draw an NPC patrol](gameplay.md#draw-an-npc-patrol)
+- [Direct a cutscene](gameplay.md#direct-a-cutscene)
+- [Create a timed checkpoint run](gameplay.md#create-a-timed-checkpoint-run)
 - [Edit or duplicate a definition](definitions.md)
 - [Create and equip a new item](definitions.md#design-an-item)
 - [Configure monster combat](definitions.md#configure-monster-combat)
@@ -65,6 +69,7 @@ objects-and-spawns
 saving
 definitions
 scripts-and-spells
+gameplay
 models-and-animations
 building-and-playing
 cache-browser

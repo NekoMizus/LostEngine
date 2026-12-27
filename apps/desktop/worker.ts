@@ -52,6 +52,12 @@ parentPort!.on('message', ({ id, op, arg }) => {
       case 'region':
         value = ws.region(arg)
         break
+      case 'previewGameplay':
+        value = ws.previewGameplay(arg)
+        break
+      case 'createGameplay':
+        value = ws.createGameplay(arg)
+        break
       case 'previewQuest':
         value = ws.previewQuest(arg)
         break

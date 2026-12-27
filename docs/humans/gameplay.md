@@ -1,0 +1,63 @@
+# Design gameplay on the map
+
+Open a [practice copy](installation.md) of revision 289 Content. Save or discard pending map edits first. The **Gameplay** menu creates linked scripts, definitions and map edits. Each tool has its own map and a review before anything is written.
+
+## Pick tiles and review files
+
+1. Choose a tool and enter a unique name. Start with a letter and use up to 24 letters, digits, spaces or hyphens. Within a tool, `Night Boat` and `night-boat` use the same filename.
+2. Click tiles in the highlighted order. Drag to pan, right-drag to orbit and scroll to zoom. For a precise position, enter world **X** and **Z**, select the plane and click **Set tile**. **Go** only moves the view. Select a filled row to replace that point. **P0** means plane 0.
+3. Choose **Review files**. Check the map rows, ID allocations, new definitions, script and any collision warnings. **Back to design** returns to the controls. Choose **Create** for the displayed activity to write the whole batch and reload the project. This clears map undo history.
+4. Use [**Build → Compile project · 289** or **Play muted**](building-and-playing.md). Map packing alone leaves scripts and definitions out. To inspect the result later, look for the displayed filename under **Assets → Source files**.
+
+**Keep draft**, the close button and **Esc** keep one unfinished design per tool in memory. Reopen it from **Gameplay**. **Discard design** clears that draft. Closing LostEngine or switching projects or revisions loses these drafts. After creation, use the ordinary source and map editors for further changes.
+
+If a reviewed file changes, the save stops and keeps your design. Choose **Keep draft**, **File → Reload project** and reopen the design. Check the latest tiles, reselect a changed spawn and review again. If a rollback error names files, inspect those files before retrying.
+
+## Connect two destinations
+
+1. Choose **Gameplay → Travel route**. Name it `Swift`, set **Coins each way** to 12 and check **Members only**. Leave the fare at 0 for free travel.
+2. In the standard Lumbridge map, set the following points on plane 0.
+
+| Row | X | Z |
+| --- | ---: | ---: |
+| A · Travel NPC | 3221 | 3218 |
+| A · Arrival | 3222 | 3218 |
+| B · Travel NPC | 3233 | 3218 |
+| B · Arrival | 3232 | 3218 |
+
+3. Review the two spawns in one map file and create the route. On a members’ world, try **Travel** without coins. You should stay put. With 24 coins, travel from A to B and back. Each trip costs 12 and leaves you at the other end’s arrival tile.
+
+Each arrival must touch its NPC on the same plane. The two ends can use different squares and planes. Choose distinct, open tiles. The southern Port Sarim berth stays available for [Codexia](islands.md). Each route uses its own stationary sailor type. **Members only** checks the world in both directions.
+
+## Draw an NPC patrol
+
+1. Choose **Gameplay → NPC patrol** and name the route. Use **Go** to focus a square. Choose a stationary spawn from the list or click a green marker. Entries with conflicting scripts are disabled. If spawns share a tile, choose the source row. The spawn becomes stop 1.
+2. Click two more open tiles a few steps apart. Set **Wait 2** to 2. Each tick is 0.6 seconds. Follow the arrows and check any detours. The trash button beside a stop removes it and recalculates the route.
+3. **Loop** returns directly from stop 3 to stop 1. **Reverse** visits 1, 2, 3, 2, 1. Review the changed NPC row and create the patrol.
+4. In Play, watch two circuits. The walker pauses for two ticks at stop 2. Other spawns of the original type keep their old behavior.
+
+Use 2–16 stops on one plane with at most 31 tiles between successive stops, including the return leg. Waits can be 0–600 ticks. The tool supports stationary single-tile NPCs with a walking animation. It refuses existing hunts, timers, patrols and conflicting handlers. To try a shared type, [place two copies](objects-and-spawns.md) of `banker1` on open ground and save first.
+
+The preview checks terrain, scenery and stationary NPCs that block the walker. Unknown or unreachable paths need different stops. The walker yields to combat and tries to rejoin a reachable turn. Moving actors can delay it. It never teleports to catch up.
+
+## Direct a cutscene
+
+1. Choose **Gameplay → Cutscene**. Name it `Castle` and put the scene NPC at `3220, 3225` on plane 0.
+2. Put the first camera at `3220, 3221`, looking at `3222, 3227`. Enter a line of dialogue and set the duration to 2 ticks.
+3. Choose **Add shot**. Put the second camera at `3226, 3222`, looking at `3223, 3229`. Give it a delay of 1 tick, duration of 3 and a second line.
+4. Use **Play preview**, **Pause preview**, the slider or the shot buttons. The second shot starts at tick 3. **Reset preview** restores the picking view. Leaving the designer preserves the main editor camera and selection.
+5. Review and create the scene. In Play, choose **Watch** on the new NPC. The player sees the lines in chat, regains camera and movement control after six ticks and can start again.
+
+Heights are above terrain in game units, with 128 units per tile. Delays precede each shot. Use 1–8 consecutive shots, up to 100 ticks total. Keep cameras and look targets on the trigger plane within 14 tiles of the NPC. A shot needs two distinct tiles. The editor’s orthographic preview approximates the client’s perspective and movement. The first shot cuts into place and later shots move toward their targets. Very short shots can end while the client is still moving.
+
+The sequence holds player control during its delays. A change of player position or recent combat ends it at the next tick. A cleanup timer also resets the camera when the player becomes available after an interrupted sequence.
+
+## Create a timed checkpoint run
+
+1. Choose **Gameplay → Checkpoint run** and name it `Sprint`. Choose two checkpoints, set a 20-tick limit (12 seconds) and enter `Well done!` as the completion message.
+2. On plane 0, use Z `3228` throughout. Set Start, Check 1, Check 2, Finish and Return at X `3218`, `3220`, `3222`, `3224` and `3225`. Use the arrows beside checkpoints to change their order. Changing the count clears Finish and Return.
+3. Review the named pillar placements and two temporary player variables. Create the course and launch **Play muted**.
+4. Use **Tag** on **Sprint - Start**. Try finishing early, then tag **Sprint - Check 1**, **Sprint - Check 2** and **Sprint - Finish** before tick 20. Expect the completion message, elapsed ticks and a move to Return if it is still open. A second finish requires a fresh start.
+5. To stop a test run, use **Abandon** on any course pillar. Timeout and logout clear progress too. Tagging Start again during a run leaves the clock running.
+
+Use 1–15 checkpoints, one plane and 1–6000 ticks. The map arrows show order. Check walking access around the pillars in Play. Each marker has a dedicated copy of the agility arena ticket pillar. Timing and progress are individual. There are no teams or prizes.

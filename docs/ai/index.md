@@ -8,6 +8,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | IPC, prefab storage, `window.studio` | [Desktop](desktop-api.md) |
 | Index, search, write, create scripts, quests or squares | [Workspace](workspace.md) |
 | Layer tools, spawn inspector, directional collision, walking routes, undo, area selection, prefabs, rooms, dungeons, biomes | [State](state.md) |
+| Travel routes, NPC patrols, cutscene timelines and timed checkpoint runs | [Gameplay](gameplay.md) |
 | Generate islands, sculpt terrain, install ferry and fishing | [Islands](islands.md) |
 | Read/write JM2 | [Maps](maps.md) |
 | Source syntax, IDs | [Content](content-formats.md) |
@@ -28,6 +29,7 @@ architecture
 desktop-api
 workspace
 state
+gameplay
 islands
 maps
 content-formats

@@ -27,13 +27,16 @@ export function routeMaps(start: Point, limit: number) {
   return names
 }
 
-function firstFailure(index: CollisionIndex, start: Point, end: Point, size: ActorSize) {
+type AvoidTile = (ground: NonNullable<ReturnType<typeof terrainAt>>) => boolean
+
+function firstFailure(index: CollisionIndex, start: Point, end: Point, size: ActorSize, avoid?: AvoidTile) {
   const tiles = new Map<string, Point>()
   stroke(tiles, start, end, 1)
   let from = start
   for (const to of tiles.values()) {
     if (from.x === to.x && from.z === to.z) continue
     const step = inspectStep(index, from, to, size)
+    if (avoid && step.terrain.some(avoid)) step.movement = 'Blocked'
     if (step.movement !== 'Open') return { from, to, step }
     from = to
   }
@@ -46,7 +49,7 @@ export function findRoute(
   index: CollisionIndex,
   start: Point,
   end: Point,
-  { size, limit }: RouteOptions,
+  { size, limit, avoid }: RouteOptions & { avoid?: AvoidTile },
 ): RouteResult {
   if (start.level !== index.level || end.level !== index.level)
     throw Error('Choose route endpoints on the same effective plane.')
@@ -55,7 +58,7 @@ export function findRoute(
   const last = limit - size
   if (end.x < left || end.z < bottom || end.x > left + last || end.z > bottom + last)
     return { status: 'Outside search limit', path: [] }
-  const failure = firstFailure(index, start, end, size)
+  const failure = firstFailure(index, start, end, size, avoid)
   for (let x = start.x; x < start.x + size; x++)
     for (let z = start.z; z < start.z + size; z++)
       if (!index.region[squareName(x, z)]) return { status: 'Unknown territory', path: [], failure }
@@ -70,7 +73,7 @@ export function findRoute(
       z = bottom + Math.floor(i / limit)
     const ground = terrainAt(index, x, z)
     if (!ground) unknown[i] = 255
-    else if (ground.tile.flags & 1) blocked[i] = 255
+    else if (ground.tile.flags & 1 || avoid?.(ground)) blocked[i] = 255
     for (const row of index.cells.get(x + ',' + z) ?? []) {
       if (row.unknown) unknown[i] |= row.sides || 255
       else if (row.movement) blocked[i] |= row.sides || 255

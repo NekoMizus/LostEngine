@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { MapBuild } from '../packages/packer/build.ts'
-import { readMap, origin, key } from '../packages/formats/map.ts'
+import { readMap, origin, key, modify } from '../packages/formats/map.ts'
 import { packMap } from '../packages/packer/maps.ts'
 const content = path.resolve(process.env.LOSTENGINE_CONTENT || '.ai/LostCity/Content')
 async function isMuted(app: ElectronApplication, page: Page) {
@@ -3201,6 +3201,175 @@ test('Quest designer reviews all registrations and delivers exactly once across 
         await exited
       }
     }
+  } finally {
+    await close()
+  }
+})
+
+test('Gameplay tools review linked maps and run four designs in a private 289 world', async ({}, info) => {
+  test.setTimeout(210000)
+  const { app, close, map, root } = await launchStudio((file) => {
+    const before = fs.readFileSync(file, 'utf8')
+    fs.writeFileSync(
+      file,
+      modify(
+        before,
+        [
+          [18, 44],
+          [16, 43],
+        ].map(([x, z]) => ({
+          kind: 'spawn',
+          type: 'NPC',
+          at: { x, z, level: 0 },
+          id: 494,
+          count: 1,
+        })),
+      ),
+    )
+  })
+  try {
+    const page = await app.firstWindow()
+    const dialog = page.getByRole('dialog')
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true })
+    const field = (name: string) => dialog.getByLabel(name, { exact: true })
+    const click = async (name: string) => button(name).click()
+    const openDesign = async (kind: string, name?: string) => {
+      await page.getByRole('button', { name: 'Gameplay', exact: true }).click()
+      await page.getByRole('button', { name: kind + (name ? '' : ' · Draft'), exact: true }).click()
+      if (name) await field(kind + ' name').fill(name)
+    }
+    const tile = async (x: number, z: number, go = false) => {
+      await field('World X').fill(String(x))
+      await field('World Z').fill(String(z))
+      await click(go ? 'Go' : 'Set tile')
+    }
+    const idle = async () => {
+      await expect(page.locator('.busy')).toHaveCount(0, { timeout: 60000 })
+      if (await page.locator('.toast.error').count())
+        throw Error(await page.locator('.toast.error').innerText())
+    }
+    const review = async () => {
+      await click('Review files')
+      await idle()
+      await expect(dialog.locator('.diff')).toBeVisible()
+    }
+    const save = async (kind: string) => {
+      await click('Create ' + kind)
+      await idle()
+      await expect(dialog).toHaveCount(0)
+    }
+    const original = fs.readFileSync(map, 'utf8')
+    await openDesign('Travel route', 'Swift')
+    await field('Coins each way').fill('12')
+    await field('Members only').check()
+    await tile(3221, 3218, true)
+    await click('View from above')
+    await field('Gameplay map').click()
+    await expect(button('Pick A · Travel NPC')).toContainText('3221, 3218')
+    await tile(3222, 3218)
+    await tile(3233, 3218)
+    await tile(3232, 3218)
+    await dialog.screenshot({ path: info.outputPath('travel.png') })
+    await review()
+    await expect(dialog).toContainText('pack/npc.pack')
+    await expect(dialog).toContainText('inv_del(inv, coins, 12)')
+    fs.appendFileSync(map, '\n')
+    await click('Create travel route')
+    await expect(page.locator('.toast.error')).toContainText('changed outside')
+    expect(fs.existsSync(path.join(root, 'scripts/general/scripts/travel_swift.rs2'))).toBe(false)
+    fs.writeFileSync(map, original)
+    await expect(field('Coins each way')).toHaveValue('12')
+    await review()
+    await save('travel route')
+    await openDesign('Travel route', 'West')
+    for (const x of [3213, 3214, 3226, 3227]) await tile(x, 3237)
+    await review()
+    await save('travel route')
+
+    await openDesign('NPC patrol', 'Bank')
+    const spawn = dialog.getByRole('combobox', { name: /Stationary spawns/ })
+    await expect(spawn.getByRole('option', { name: /cook · .*Conflicting handler/ })).toBeDisabled()
+    await spawn.selectOption({
+      label:
+        'banker1 · 3218, 3244 · #' +
+        readMap(fs.readFileSync(map, 'utf8')).spawns.find((s) => s.id === 494 && s.x === 18 && s.z === 44)!
+          .line,
+    })
+    await tile(3220, 3244)
+    await field('Wait 2').fill('2')
+    await tile(3221, 3246)
+    await click('Remove stop 3')
+    await tile(3220, 3246)
+    await field('At the last stop').selectOption('reverse')
+    await field('At the last stop').selectOption('loop')
+    await dialog.screenshot({ path: info.outputPath('patrol.png') })
+    await review()
+    await expect(dialog).toContainText('[ai_timer,patrol_bank]')
+    await save('npc patrol')
+
+    const before = fs.readFileSync(map, 'utf8')
+    await openDesign('Cutscene', 'Castle')
+    await tile(3220, 3225)
+    await tile(3220, 3221)
+    await tile(3222, 3227)
+    await field('Duration (ticks)').fill('2')
+    await field('Dialogue').fill('Hello!')
+    await click('Add shot')
+    await tile(3226, 3222)
+    await tile(3223, 3229)
+    await field('Delay (ticks)').last().fill('1')
+    await field('Duration (ticks)').last().fill('3')
+    await field('Dialogue').last().fill('Bye!')
+    await click('Play preview')
+    await expect(dialog.locator('.sceneLine')).toContainText('Hello!')
+    await click('Pause preview')
+    await click('Shot 2')
+    await expect(dialog.locator('.sceneLine')).toContainText('Bye!')
+    await dialog.screenshot({ path: info.outputPath('scene.png') })
+    await click('Reset preview')
+    await expect(dialog.locator('.sceneLine')).toHaveCount(0)
+    await page.keyboard.press('Escape')
+    expect(fs.readFileSync(map, 'utf8')).toEqual(before)
+    await openDesign('Cutscene')
+    await expect(field('Dialogue').last()).toHaveValue('Bye!')
+    await review()
+    await save('cutscene')
+
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await openDesign('Checkpoint run', 'Sprint')
+    expect((await dialog.boundingBox())!.width).toBeLessThan(1000)
+    await field('Limit (ticks)').fill('20')
+    await field('Completion message').fill('Well done!')
+    for (const x of [3218, 3222, 3220, 3224, 3225]) await tile(x, 3228)
+    await click('Move checkpoint 2 up')
+    await expect(button('Pick Check 1')).toContainText('3220, 3228')
+    await dialog.screenshot({ path: info.outputPath('course.png') })
+    await review()
+    await expect(dialog).toContainText('scope=temp')
+    await dialog.screenshot({ path: info.outputPath('review.png') })
+    await save('checkpoint run')
+    // Install the island last to check the original berth and ID allocations
+    // are still available alongside both independent crossings.
+    await page.setViewportSize({ width: 1450, height: 900 })
+    const search = page.getByLabel('Area, square or X, Z')
+    await search.fill('m48_46')
+    await search.press('Enter')
+    await expect(page.locator('.status')).toContainText('m48_46')
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await page.getByRole('button', { name: 'Generate Island', exact: true }).click()
+    await click('Apply')
+    await page.getByRole('button', { name: 'Review & save', exact: true }).click()
+    await expect(dialog).toContainText('island_ferryman')
+    await click('Save all changes')
+    await idle()
+    if (!fs.existsSync('dist/engine289.mjs')) return
+    await page.getByText('Build', { exact: true }).click()
+    await page.getByText('Compile project · 289').click()
+    await idle()
+    await expect(dialog).toContainText('Verified 2136')
+    if (await page.locator('button.play').isDisabled()) return
+    const cwd = await dialog.locator('code.filepath').innerText()
+    execFileSync(process.execPath, [path.resolve('tests/gameplay-world.mjs')], { cwd, timeout: 45000 })
   } finally {
     await close()
   }

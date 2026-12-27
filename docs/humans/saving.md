@@ -25,6 +25,8 @@ Map edits stay in memory until you save. Saving writes directly to your open Con
 
 [New script](scripts-and-spells.md#create-a-runescript-file) includes pending map edits and linked files in the same review. **Discard all changes** drops the entire batch. To abandon only the new file, choose **Cancel**, then **Close** in the editor and confirm. A successful script save reloads the project and clears undo history.
 
+[Gameplay designs](gameplay.md#pick-tiles-and-review-files) use a separate review for linked files. **Keep draft** retains the design for this project until you exit or switch projects or revisions.
+
 If the review appeared while creating a square, opening an existing source file, switching projects or revisions, reloading, building or starting Play, choose what to do with the draft and then repeat your original action.
 
 For a [generated island](islands.md), **Save all changes** includes the map label and any NPC, script and Port Sarim changes in the review. Saving this batch reloads the project. Undo the draft before saving if you want to remove the island.

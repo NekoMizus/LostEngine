@@ -89,13 +89,16 @@ export function scriptTarget(root: string, file: string) {
   return creationTarget(root, file)
 }
 
-// Configuration creation is only available to the worker's quest transaction.
+// Configuration creation is only available to the worker's reviewed transactions.
 export function creationTarget(root: string, file: string) {
   const split = file.lastIndexOf('/')
   const name = file.slice(split + 1)
   if (
     split < 0 ||
     (!/^scripts\/general\/configs\/quest_[a-z][a-z0-9_]{0,39}\.varp$/.test(file) &&
+      !/^scripts\/general\/configs\/(?:(?:travel|cutscene|patrol)_[a-z][a-z0-9_]{0,23}\.npc|patrol_[a-z][a-z0-9_]{0,23}\.varn|course_[a-z][a-z0-9_]{0,23}\.(?:loc|varp))$/.test(
+        file,
+      ) &&
       scriptFilename(name) !== name)
   )
     throw Error('Invalid creation target.')

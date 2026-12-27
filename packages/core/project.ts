@@ -3,6 +3,8 @@ import { shopScripts, type ShopScript } from '../formats/shop.ts'
 import { npcHandlers, type NpcHandler } from '../formats/npc.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import type { Gameplay } from './gameplay.ts'
+import { prepareGameplay } from './create-gameplay.ts'
 import { prepareQuest } from './create-quest.ts'
 import type { QuestOptions } from '../formats/quest.ts'
 import { prepareSquare, writeSquare } from './create-square.ts'
@@ -260,6 +262,33 @@ export class Workspace {
       throw Error('Unknown project source')
     return readText(this.root, file)
   }
+  private gameplay?: { options: Gameplay; reviewId: string; batch: ReturnType<typeof prepareGameplay> }
+  previewGameplay(options: Gameplay) {
+    this.gameplay = undefined
+    const batch = prepareGameplay(this, options)
+    const reviewId = randomUUID()
+    this.gameplay = { options: structuredClone(options), reviewId, batch }
+    const { file, patches, warnings } = batch
+    return structuredClone({ reviewId, file, patches, warnings })
+  }
+  createGameplay(reviewId: string) {
+    const pending = this.gameplay
+    if (!pending || reviewId !== pending.reviewId) throw Error('Review this design again.')
+    this.gameplay = undefined
+    const current = prepareGameplay(this, pending.options)
+    if (!isDeepStrictEqual(current, pending.batch))
+      throw Error('Project changed outside LostEngine. Review this design again.')
+    const ids = mapIds(this.root)
+    for (const patch of current.patches) {
+      if (patch.file === 'pack/npc.pack' || patch.file === 'pack/loc.pack') {
+        const kind = patch.file === 'pack/npc.pack' ? 'npc' : 'loc'
+        ids[kind] = new Set(parseIds(patch.after, kind).values())
+      }
+    }
+    this.publish(current.patches, current.inputs)
+    this.ids = ids
+    return current.file
+  }
   private quest?: { options: QuestOptions; review: QuestReview }
   previewQuest(options: QuestOptions) {
     this.quest = undefined
@@ -363,11 +392,13 @@ export class Workspace {
     this.publish([...staged.values()])
     this.ids = ids
   }
-  private publish(patches: Patch[]) {
+  private publish(patches: Patch[], inputs?: ReadonlyMap<string, string>) {
     const sources = patches.filter((p) => p.create || this.files.includes(p.file))
     saveBatch(this.root, patches, () => {
       for (const p of patches)
         if (readText(this.root, p.file) !== p.after) throw Error(p.file + ' changed during save.')
+      for (const [file, text] of inputs ?? [])
+        if (readText(this.root, file) !== text) throw Error(file + ' changed during save.')
       if (!sources.length) return
       this.index.exec('BEGIN')
       try {

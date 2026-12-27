@@ -1,3 +1,4 @@
+import { activities, type Activity } from '../../packages/core/gameplay.ts'
 import { findRoute } from '../../packages/core/route.ts'
 import { buildCollisionIndex } from '../../packages/core/collision.ts'
 import { projectRoom } from '../../packages/core/room.ts'
@@ -40,6 +41,7 @@ import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
 import {
   useStudio,
   closeQuest,
+  designGameplay,
   cancelPending,
   startSculpt,
   startArea,
@@ -133,10 +135,11 @@ function diff(patches: Patch[]) {
   )
 }
 function Modal() {
-  const { panel, review, result, project } = useStudio()
+  const { panel, review, result, project, activity } = useStudio()
   if (!panel) return null
   const title = {
     review: 'Review changes',
+    gameplay: activity ? activities[activity] : 'Gameplay',
     quest: 'Quest designer',
     square: 'Create square',
     island: 'Generate Island',
@@ -167,6 +170,9 @@ function Modal() {
           )}
         </header>
         <Suspense>
+          {panel === 'gameplay' && project && activity && (
+            <GameplayEditor project={project} activity={activity} diff={diff} />
+          )}
           {panel === 'quest' && project && <QuestEditor project={project} diff={diff} />}
           {panel === 'square' && project && <SquareEditor project={project} close={close} />}
           {panel === 'island' && <IslandEditor />}
@@ -297,6 +303,11 @@ function Menu() {
       ['Rotate selection', () => rotate(), !!selected(s)],
       ['Delete placement', remove, !!selected(s)],
     ],
+    Gameplay: (Object.keys(activities) as Activity[]).map((kind) => [
+      activities[kind] + (s.gameDrafts[kind] ? ' · Draft' : ''),
+      () => designGameplay(kind),
+      maps && s.project?.revision === 289,
+    ]),
     View: [
       ['Frame selection', () => set({ focus: { ...s.selection } }), maps],
       ['Reset camera', () => set({ focus: { ...s.selection, reset: true } }), maps],
@@ -476,6 +487,7 @@ function Split({ name, flip = false }: { name: string; flip?: boolean }) {
     />
   )
 }
+const GameplayEditor = lazy(() => import('../../packages/editors/gameplay.tsx'))
 const QuestEditor = lazy(() =>
   import('../../packages/editors/quest.tsx').then((m) => ({ default: m.QuestEditor })),
 )
@@ -668,8 +680,8 @@ function App() {
     return () => window.removeEventListener('keydown', keys)
   }, [])
   useEffect(() => {
-    window.studio.dirty(changed || !!s.sourceDirty)
-  }, [changed, s.sourceDirty])
+    window.studio.dirty(changed || !!s.sourceDirty || !!Object.keys(s.gameDrafts).length)
+  }, [changed, s.sourceDirty, s.gameDrafts])
   useEffect(() => {
     if (s.message) {
       const id = setTimeout(() => set({ message: '' }), 4500)

@@ -10,6 +10,8 @@
 
 [Make a first edit](humans/getting-started.md), [find a tile](humans/navigation.md) or [edit a definition](humans/definitions.md). Paint floors, collision and scenery across existing map squares in one stroke. Move or paste a group across a boundary and undo the whole change in one step. **Save file** or **Save all changes** writes directly to the open project. [Review changes and recover from conflicts](humans/saving.md) before switching projects.
 
+Use **Gameplay** in revision 289 to [connect travel destinations](humans/gameplay.md#connect-two-destinations), [draw a patrol](humans/gameplay.md#draw-an-npc-patrol), [direct a cutscene](humans/gameplay.md#direct-a-cutscene) or [create a timed checkpoint course](humans/gameplay.md#create-a-timed-checkpoint-run).
+
 [Make a revision 289 item](humans/definitions.md#design-an-item), compare bonuses with the original and test a two-handed weapon in Play.
 
 [Configure monster combat](humans/definitions.md#configure-monster-combat), inspect AI handlers and preview an attack before saving.
