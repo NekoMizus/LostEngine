@@ -28,6 +28,8 @@ import {
   type AreaLayers,
 } from './tools.ts'
 import { create } from 'zustand'
+import { sessionChanged, usePlay } from './play-session.ts'
+import type { PlayDraft } from './playtest.ts'
 import type { Project, Region, Patch } from './api.ts'
 import {
   emptyTile,
@@ -141,6 +143,7 @@ type State = {
   review?: Review
   result?: BuildResult
   busy: string
+  cancelPlay?: boolean
   error: string
   message: string
 }
@@ -433,15 +436,15 @@ export function notice(message: string) {
 export function report(e: unknown) {
   set({ error: String(e instanceof Error ? e.message : e).replace(/^.*?Error: /, ''), message: '' })
 }
-export async function task(label: string, fn: () => Promise<void>) {
+export async function task(label: string, fn: () => Promise<void>, options?: { cancelPlay: boolean }) {
   if (get().busy) return
-  set({ busy: label, error: '', message: '' })
+  set({ busy: label, error: '', message: '', cancelPlay: options?.cancelPlay })
   try {
     await fn()
   } catch (e) {
     report(e)
   } finally {
-    set({ busy: '' })
+    set({ busy: '', cancelPlay: undefined })
   }
 }
 function ready() {
@@ -566,6 +569,7 @@ async function loadProject(mode: 'default' | 'choose' | 'reload' | number, targe
     return
   }
   if (target && !project.maps.includes(target)) throw Error('Missing ' + target)
+  if (project.root !== get().project?.root || project.revision !== get().project?.revision) sessionChanged()
   const keepView = mode === 'reload' || typeof mode === 'number'
   const current = keepView ? get().map : 'm50_50'
   const previous = get().selection
@@ -1325,9 +1329,8 @@ export function rotate(delta = 1) {
 export function remove() {
   placeScenery([], group())
 }
-export function review(patch?: Patch) {
+export function draftPatches(patch?: Patch) {
   const s = get()
-  if (!patch && !dirty(s)) return
   const maps = Object.entries(s.drafts).map(([name, { before }]) => ({
     file: 'maps/' + name + '.jm2',
     before,
@@ -1335,6 +1338,11 @@ export function review(patch?: Patch) {
   }))
   const patches = [...s.related, ...maps]
   if (patch) patches.push(patch)
+  return patches
+}
+export function review(patch?: Patch) {
+  if (!patch && !dirty()) return
+  const patches = draftPatches(patch)
   set({ panel: 'review', review: { kind: patch ? 'source' : 'maps', patches } })
 }
 export async function save() {
@@ -1416,11 +1424,32 @@ export function build(all: boolean | 'full' | 'clean' = false) {
     set({ result, panel: 'build' })
   })
 }
-export function play(muted = false) {
-  if (!ready()) return
-  return task('Compiling and starting a local world', async () => {
-    const result = await window.studio.play(muted)
-    set({ result })
-    notice('Local world running. Close the playtest window to stop it.')
-  })
+export function playDraft(patch?: Patch) {
+  const s = get()
+  if (s.pending) return report('Finish the current edit before testing.')
+  const patches = structuredClone(s.review?.patches ?? draftPatches(patch))
+  const files = [
+    ...s.related.map((p) => p.file),
+    ...Object.keys(s.drafts).map((name) => 'maps/' + name + '.jm2'),
+  ]
+  if (s.review?.kind === 'source') files.push(s.review.patches.at(-1)!.file)
+  else if (patch) files.push(patch.file)
+  return play(true, { patches, files })
+}
+export function play(muted = false, draft?: PlayDraft, debug = false) {
+  if (!draft && !ready()) return
+  const controls = usePlay.getState().controls
+  return task(
+    draft ? 'Compiling a temporary draft' : 'Compiling and starting a local world',
+    async () => {
+      const result = await window.studio.play(muted, { draft, controls, debug })
+      if (!draft) set({ result })
+      notice(
+        draft
+          ? 'Temporary draft running · Close all clients to discard the build.'
+          : 'Local world running · Use Playtest tools to manage clients.',
+      )
+    },
+    { cancelPlay: true },
+  )
 }

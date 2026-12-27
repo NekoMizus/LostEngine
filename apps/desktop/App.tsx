@@ -5,6 +5,8 @@ import { buildCollisionIndex } from '../../packages/core/collision.ts'
 import { projectRoom } from '../../packages/core/room.ts'
 import type { Patch } from '../../packages/core/api.ts'
 import { ScriptDialog, SourceEditor } from '../../packages/editors/source.tsx'
+import { DebugStop, PlayPanel, TestButton, reloadScripts } from '../../packages/editors/playtest.tsx'
+import { sessionChanged, showPlay, usePlay } from '../../packages/core/play-session.ts'
 import { CacheBrowser } from '../../packages/editors/cache.tsx'
 import { createRoot } from 'react-dom/client'
 import { lazy, Suspense, useState, useEffect, useMemo } from 'react'
@@ -60,6 +62,7 @@ import {
   get,
   open,
   play,
+  playDraft,
   save,
   review,
   discard,
@@ -200,6 +203,11 @@ function Modal() {
               <button className="right" onClick={close}>
                 Cancel
               </button>
+              {project?.canPlay && (
+                <button title="Test this review muted, without saving" onClick={() => playDraft()}>
+                  Play draft
+                </button>
+              )}
               <button className="primary" onClick={save}>
                 <Save />
                 {review.patches.length > 1 ? 'Save all changes' : 'Save file'}
@@ -291,6 +299,7 @@ function Menu() {
   const [menu, show] = useState('')
   const s = useStudio()
   const maps = !!s.map
+  const session = usePlay((view) => view.status)
   const groups: Record<string, [string, () => unknown, boolean?][]> = {
     File: [
       ['Browse cache', () => set({ panel: 'cache' })],
@@ -334,6 +343,13 @@ function Menu() {
       ['Clean compile', () => build('clean'), !!s.project?.canCompile],
       ['Playtest', play, !!s.project?.canPlay],
       ['Play muted', () => play(true), !!s.project?.canPlay],
+      ['Play draft', () => playDraft(), !!s.project?.canPlay && dirty(s) && !s.pending],
+      ['Playtest tools', () => showPlay({ open: true }), !!s.project?.canPlay],
+      [
+        'Reload scripts',
+        () => reloadScripts(session!.id),
+        !!session && !session.draft && !session.debug && !session.unavailable,
+      ],
     ],
     Help: [['Viewport controls', () => set({ panel: 'help' })]],
   }
@@ -467,6 +483,17 @@ function Toolbar() {
         <VolumeX />
         <span className="playMutedLabel">Play muted</span>
       </button>
+      {s.project?.canPlay && dirty(s) && (
+        <button
+          disabled={!!s.pending}
+          className="draftButton"
+          title="Test all pending changes muted"
+          onClick={() => playDraft()}
+        >
+          Play draft
+        </button>
+      )}
+      {s.project?.canPlay && <TestButton />}
       <button className="primary" onClick={() => build()}>
         <Package />
         Pack map
@@ -518,6 +545,7 @@ const CollisionInspector = lazy(() => import('../../packages/editors/collision.t
 const RoomInspector = lazy(() => import('../../packages/editors/room.tsx'))
 
 function Workspace() {
+  const testing = usePlay((s) => s.open)
   const {
     project,
     selection,
@@ -569,7 +597,7 @@ function Workspace() {
     <AssetContext.Provider value={assets}>
       <Toolbar />
       <div
-        className="workspace"
+        className={'workspace' + (testing ? ' testing' : '')}
         ref={(el) => {
           if (el)
             for (const name of ['left', 'bottom', 'right']) {
@@ -586,7 +614,9 @@ function Workspace() {
         <Split name="left" />
         <World roomPlan={plan} collision={projected} result={result} />
         <Split name="right" flip />
-        {tool === 'Collision' && collisionMode === 'Route' && collision ? (
+        {testing && project?.canPlay ? (
+          <PlayPanel />
+        ) : tool === 'Collision' && collisionMode === 'Route' && collision ? (
           <Suspense fallback={<aside className="inspector" />}>
             <RouteInspector index={collision} result={result} />
           </Suspense>
@@ -690,9 +720,16 @@ function App() {
   const s = useStudio(),
     changed = dirty(s)
   useEffect(() => {
+    const off = window.studio.onPlay((status, error) => {
+      sessionChanged(status)
+      if (error) report(error)
+    })
     void open('default')
     window.addEventListener('keydown', keys)
-    return () => window.removeEventListener('keydown', keys)
+    return () => {
+      off()
+      window.removeEventListener('keydown', keys)
+    }
   }, [])
   useEffect(() => {
     window.studio.dirty(changed || !!s.sourceDirty || !!Object.keys(s.gameDrafts).length)
@@ -745,6 +782,9 @@ function App() {
         <div className="scrim busy">
           <LoaderCircle />
           {s.busy}
+          {s.cancelPlay && (
+            <button onClick={() => window.studio.cancelPlay().catch(report)}>Cancel playtest</button>
+          )}
         </div>
       )}
       {(s.error || s.message) && (
@@ -756,6 +796,7 @@ function App() {
           </IconButton>
         </div>
       )}
+      <DebugStop />
     </>
   )
 }

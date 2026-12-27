@@ -399,7 +399,7 @@ export class Workspace {
     return current.name
   }
   // Stage related definitions, ID allocations and maps in memory before writing any file.
-  save(input: Patch | Patch[]) {
+  checkPatches(input: Patch | Patch[]) {
     const patches = Array.isArray(input) ? input : [input]
     const staged = new Map<string, Patch>()
     const packs = new Map<string, Map<string, number>>()
@@ -463,7 +463,11 @@ export class Workspace {
     for (const { file, after } of staged.values()) {
       if (file.endsWith('.jm2') && file.startsWith('maps/')) mapCodec(this.revision).parse(after, ids)
     }
-    this.publish([...staged.values()])
+    return { patches: [...staged.values()], ids }
+  }
+  save(input: Patch | Patch[]) {
+    const { patches, ids } = this.checkPatches(input)
+    this.publish(patches)
     this.ids = ids
   }
   private publish(patches: Patch[], inputs?: ReadonlyMap<string, string>, art?: ArtBatch) {

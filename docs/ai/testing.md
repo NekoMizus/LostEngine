@@ -16,6 +16,9 @@ npm run test:desktop -- --output="$TMPDIR/results"
 | `tests/spawns.test.ts` | Row identity, stale targets, item bytes, capacity, fishing banks and undo |
 | `tests/art.test.ts` | OBJ, OB2, animation masks and delays, layouts, icon projection, PNG frames, synth and MIDI bounds, links, stale reviews and binary rollback |
 | `tests/item.test.ts` | Item row preservation, changes by occurrence, weights, offsets, slot conflicts, references and typed parameters |
+| `tests/playtest.test.mjs`, `tests/session.test.mjs` | World commands, quest dependencies, generation handles, reload rollback, failed launches, stale replies and client cleanup |
+| `tests/melee.test.ts` | Inclusive rolls, equipment slots, defaults, caps and repeatable combat trials |
+| `tests/playtest.spec.ts`, `tests/playtest-world.mjs` | Drafts and cancellation, muted clients, trade, console, live entities, Cook dialogue and journal, script reload, paused loops, combat rolls and trial worker |
 | `tests/combat.test.ts` | Combat row grouping, source preservation, defaults, typed references, constants, numeric bounds and AI precedence |
 | `tests/shop.test.ts` | Sparse slots, stock limits, row preservation, timing, owners, direct calls and prices |
 | `tests/recipe.test.ts` | Gem table identity, schema variants, source preservation, input uniqueness, rate pairs, messages and rewards |

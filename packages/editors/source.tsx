@@ -1,4 +1,5 @@
 import { DialogueEditor } from './dialogue.tsx'
+import { SourcePlay } from './playtest.tsx'
 import { InterfaceEditor } from './interface.tsx'
 import { componentAtLine, interfaceLayout } from '../formats/interface.ts'
 import { dialogues, editDialogue, greeting, type Scene } from '../formats/dialogue.ts'
@@ -28,6 +29,7 @@ import { dropTables, editDrops, type DropEdit } from '../formats/drops.ts'
 import { ItemEditor } from './item.tsx'
 import { itemIssues } from '../formats/item.ts'
 import { CombatEditor } from './combat.tsx'
+import { Simulator, loadout } from './simulate.tsx'
 import { baseDefaults, combatIssues } from '../formats/combat.ts'
 import { NpcEditor } from './npc.tsx'
 import { npcNumberError } from '../formats/npc.ts'
@@ -35,7 +37,7 @@ import { sourceDefinitions } from '../formats/definitions.ts'
 import { sectionText, definitionCopy, fieldUpdate, setField, record, type Field } from '../formats/records.ts'
 import type { ScriptOptions } from '../core/api.ts'
 import { scriptFilename, scriptTemplate } from '../core/script.ts'
-import { useStudio, dirty, report, review, set, task } from '../core/store.ts'
+import { useStudio, dirty, report, review, set, task, playDraft } from '../core/store.ts'
 
 function EditorField({ field, change }: { field: Field; change: (v: string) => void }) {
   const { name, value } = field
@@ -248,7 +250,8 @@ export function SourceEditor() {
   const [symbol, rename] = useState(''),
     [copy, duplicate] = useState(false),
     [raw, rawMode] = useState(false),
-    [combat, showCombat] = useState(false)
+    [combat, showCombat] = useState<false | 'edit' | 'simulate'>(false)
+  const [settings, configure] = useState(loadout)
   const ref = useRef<HTMLTextAreaElement>(null)
   const kind = file.split('.').at(-1)!
   const tables = useMemo(
@@ -271,6 +274,7 @@ export function SourceEditor() {
   const drops = mode === 'drops' && tables.length > 0
   const [pendingScenes, editScenes] = useState<Scene[]>()
   const [target, jump] = useState(line)
+  const [cursorLine, cursor] = useState(line)
   const [draft, update] = useState<DropEdit[]>()
   const table = tables.findLast((t) => t.line <= target) ?? tables[0]
   const graph = graphs.findLast((g) => g.sections[0].header.row < target) ?? graphs[0]
@@ -471,18 +475,19 @@ export function SourceEditor() {
     set({ sourceDirty: changed })
     return () => set({ sourceDirty: false })
   }, [changed])
-  function submit() {
+  function submit(test = false) {
     if (!changed || pending || warning || original === undefined) return
+    const send = test ? playDraft : review
     try {
-      if (creating) review({ file, before: '', after: text, create: true })
-      else if (!copy) review({ file, after: sourceText, before: original })
+      if (creating) send({ file, before: '', after: text, create: true })
+      else if (!copy) send({ file, after: sourceText, before: original })
       else {
         if (project!.catalog[kind].some((d) => d.symbol === symbol))
           throw Error('This symbol already exists.')
         const after = isolated
           ? definitionCopy(text, 1, symbol, original)
           : original + definitionCopy(text, line, symbol).slice(text.trimEnd().length)
-        review({
+        send({
           file,
           before: original,
           after,
@@ -666,14 +671,26 @@ export function SourceEditor() {
           </button>
           {npc && (
             <button
-              className={combat && !raw ? 'active' : ''}
+              className={combat === 'edit' && !raw ? 'active' : ''}
               onClick={() => {
                 rawMode(false)
-                showCombat(true)
+                showCombat('edit')
               }}
             >
               <Swords />
               Combat
+            </button>
+          )}
+          {npc && (
+            <button
+              className={combat === 'simulate' && !raw ? 'active' : ''}
+              onClick={() => {
+                rawMode(false)
+                showCombat('simulate')
+              }}
+            >
+              <Dices />
+              Simulate
             </button>
           )}
           <button
@@ -757,6 +774,9 @@ export function SourceEditor() {
           wrap="off"
           value={sourceText.slice(bodyStart)}
           readOnly={!!wood?.changed}
+          onSelect={(e) =>
+            cursor(e.currentTarget.value.slice(0, e.currentTarget.selectionStart).split('\n').length)
+          }
           onChange={(e) => {
             const value = e.target.value
             rawMode(true)
@@ -808,6 +828,15 @@ export function SourceEditor() {
           issues={issues}
           change={change}
         />
+      ) : npc && combat === 'simulate' ? (
+        <Simulator
+          project={project!}
+          saved={npc}
+          text={text}
+          line={currentLine}
+          settings={settings}
+          update={configure}
+        />
       ) : npc && combat ? (
         <CombatEditor
           original={npc}
@@ -856,6 +885,16 @@ export function SourceEditor() {
         </div>
       )}
       <footer>
+        {project?.canPlay && (
+          <SourcePlay
+            file={file}
+            text={sourceText}
+            line={showSource && !dialogue && !drops ? cursorLine : undefined}
+            changed={changed}
+            disabled={pending || !!warning || original === undefined}
+            onDraft={() => submit(true)}
+          />
+        )}
         <button
           onClick={() => {
             if (!changed || confirm('Discard source edits?'))
@@ -864,7 +903,7 @@ export function SourceEditor() {
         >
           Close
         </button>
-        <button className="primary" disabled={!changed || pending || !!warning} onClick={submit}>
+        <button className="primary" disabled={!changed || pending || !!warning} onClick={() => submit()}>
           Review changes
         </button>
       </footer>

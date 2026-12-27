@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Patch } from '../packages/core/api.ts'
 import { Workspace } from '../packages/core/project.ts'
+import { applyDraft } from '../apps/desktop/play-build.ts'
 import { sourceProfiles } from '../packages/revisions/index.ts'
 
 let root: string, ws: Workspace
@@ -62,6 +63,21 @@ it('indexes complete dialogue expressions and refreshes label locations on reloa
     expressions: new Set(['neutral']),
     labels: [{ trigger: 'label', target: 'shop_talk', file: existing.file, line: 2 }],
   })
+})
+
+it('plays a new script in an empty folder exclusively in the private copy', () => {
+  setup()
+  const patch = ws.prepareScript(options)
+  const draft = { patches: [patch], files: [patch.file] }
+  const copy = full('stage')
+  fs.mkdirSync(copy)
+  expect(() => applyDraft(ws, root, draft)).toThrow(/private copy/)
+  applyDraft(ws, copy, draft)
+  expect(read('stage/' + patch.file)).toBe(patch.after)
+  expect(ws.files).not.toContain(patch.file)
+  expect(fs.existsSync(full(patch.file))).toBe(false)
+  fs.writeFileSync(full(patch.file), '// external')
+  expect(() => applyDraft(ws, copy, draft)).toThrow(/exists/)
 })
 
 it('rejects unsafe names, paths, malformed create requests and collisions before writing', () => {

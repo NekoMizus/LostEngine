@@ -9,7 +9,8 @@ mapNames(root: string): string[]
 packMap(square: Square): Record<'m' | 'l' | 'n' | 'o', Uint8Array>
 new MapBuild(root: string, revision?: number)
 run(names: string[], output?: string, crcFile?: string): BuildResult
-fullBuild(root: string, output: string, dist: string, revision?: number, previous?: string): BuildResult
+fullBuild(root: string, output: string, dist: string, revision?: number, previous?: string,
+          options?: { prepare?: (copy: string) => void, signal?: AbortSignal }): Promise<BuildResult>
 verifyStore(src: string, file: string): BuildResult
 type BuildResult = {
   squares: number; streams: number; bytes: number; verified: number
@@ -33,5 +34,7 @@ Writes individual streams, `server/maps`, `manifest.json` (size, signed CRC32, o
 ## fullBuild
 
 289 + `dist/engine289.mjs`. Private `project-*` stage, copied Content and optional previous `data/pack` if `.build/state` exists there. Worker resets reuse on root/revision change. `clean` skips reuse.
+
+Await the build. The optional synchronous `prepare(copy)` sees the copied Content directory before compilation. [Playtesting](playtesting.md) uses it to check drafts and saved inputs. Cancellation stops the compiler and waits for exit before deleting the stage. The bundled RuneScript compiler runs in a worker thread of that process.
 
 Compiler timeout 240 s. `verifyStore` replays append/delete records and compares all four streams per square against fresh JM2 encoding. Success → `full: true`, `data/pack`, `build.log`. Failure removes stage.

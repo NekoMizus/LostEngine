@@ -37,7 +37,7 @@ Verify that you have revision 289 Content and the [Engine setup](building-and-pl
 
 ## My change doesn't appear in the game
 
-Save the file. Close the old playtest and click **Play** to load a fresh build. **Pack map** only exports map data. If a script fails to compile, check the reported file and the last change you made.
+For unsaved edits, start a new [Play draft](playtesting.md#try-an-unsaved-edit). For a saved dialogue change, try [Reload scripts](playtesting.md#reload-a-saved-script). Otherwise save the file and click **Play** to load a fresh build. **Pack map** only exports map data. If a script fails to compile, check the reported file and the last change you made.
 
 ## A historical checksum doesn't match
 

@@ -2,9 +2,9 @@
 import { build } from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
-export async function runtime(engine) {
+export async function runtime(engine, debug = false) {
   const root = path.join(engine, 'src')
-  const outdir = path.resolve('dist/runtime')
+  const outdir = path.resolve(debug ? 'dist/runtime-debug' : 'dist/runtime')
   const entries = fs
     .readdirSync(root, { recursive: true })
     .filter((f) => f.endsWith('.ts'))
@@ -28,6 +28,29 @@ export async function runtime(engine) {
                 "fs.readFileSync('data/config/private.pem',",
                 'fs.readFileSync(process.env.LOSTENGINE_LOCAL_KEY,',
               )
+            if (debug && file === path.join(root, 'engine/script/ScriptRunner.ts')) {
+              const at = 'state.opcount++;'
+              code = code.includes(at)
+                ? code.replace(at, 'globalThis.lostDebug?.before(state); ' + at)
+                : "throw Error('This Engine has no supported instruction hook.')\n" + code
+            }
+            if (debug && file === path.join(root, 'engine/World.ts')) {
+              // Exclude time spent paused from tick scheduling. No catch-up burst on resume.
+              const start = /const start: number = Date\.now\(\);(?=\s+const drift:)/
+              const tick = 'this.currentTick++;'
+              if (!start.test(code) || !code.includes(tick))
+                code = "throw Error('This Engine has no supported debug clock.')\n" + code
+              else
+                code = code.replace(start, 'let start: number = Date.now();').replace(
+                  tick,
+                  `
+                  const delay = globalThis.lostDebug?.takeDelay() ?? 0;
+                  this.nextTick += delay;
+                  start += delay;
+                  this.currentTick++;
+                `,
+                )
+            }
             if (file === path.join(root, 'web.ts')) {
               // Keep the client's routes, omit the management listener and restrict the bind address.
               code = code

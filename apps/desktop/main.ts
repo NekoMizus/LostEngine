@@ -1,4 +1,4 @@
-import { play, stopPlay } from './playtest.ts'
+import { Playtests } from './playtest.ts'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,9 +8,10 @@ import type { Project } from '../../packages/core/api.ts'
 app.setName('LostEngine')
 app.whenReady().then(() => {
   const output = path.join(app.getPath('userData'), 'builds')
+  const temporary = fs.mkdtempSync(path.join(app.getPath('temp'), 'lostengine-play-'))
   fs.mkdirSync(output, { recursive: true })
   const worker = new Worker(path.join(__dirname, 'worker.cjs'), {
-    workerData: { output, prefabs: path.join(app.getPath('userData'), 'prefabs.sqlite') },
+    workerData: { output, temporary, prefabs: path.join(app.getPath('userData'), 'prefabs.sqlite') },
   })
   let number = 0,
     failed = '',
@@ -29,13 +30,16 @@ app.whenReady().then(() => {
     for (const call of pending.values()) call.reject(Error(failed))
     pending.clear()
   })
-  function send(op: string, arg: unknown) {
+  function send(op: string, arg: unknown, signal?: AbortSignal) {
     if (failed) throw Error(failed)
+    signal?.throwIfAborted()
+    const id = ++number
+    const cancel = () => worker.postMessage({ op: 'cancel', arg: id })
+    signal?.addEventListener('abort', cancel, { once: true })
     return new Promise<unknown>((resolve, reject) => {
-      const id = ++number
       pending.set(id, { resolve, reject })
       worker.postMessage({ op, arg, id })
-    })
+    }).finally(() => signal?.removeEventListener('abort', cancel))
   }
   const window = new BrowserWindow({
     width: 1540,
@@ -54,6 +58,13 @@ app.whenReady().then(() => {
   window.setMenu(null)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (e) => e.preventDefault())
+  const play = new Playtests(send, (status, error) => {
+    if (!window.isDestroyed()) window.webContents.send('playStatus', status, error)
+  })
+  window.webContents.on('render-process-gone', () => play.stop())
+  window.webContents.on('did-start-navigation', (_, _url, inPlace, main) => {
+    if (main && !inPlace) play.stop()
+  })
   window.on('close', (e) => {
     if (
       dirty &&
@@ -67,9 +78,26 @@ app.whenReady().then(() => {
     )
       e.preventDefault()
   })
-  window.on('closed', () => {
-    stopPlay()
-    void worker.terminate()
+  let drained = false
+  app.on('will-quit', (e) => {
+    if (!drained) e.preventDefault()
+  })
+  window.on('closed', async () => {
+    worker.postMessage({ op: 'cancel' })
+    try {
+      await play.shutdown()
+      await send('shutdown', null)
+    } catch (e) {
+      console.error(e)
+    } finally {
+      try {
+        await worker.terminate()
+        await fs.promises.rm(temporary, { recursive: true, force: true, maxRetries: 3 })
+      } finally {
+        drained = true
+        app.quit()
+      }
+    }
   })
   const recent = path.join(app.getPath('userData'), 'last-project.txt')
   let revision: number | undefined
@@ -95,6 +123,10 @@ app.whenReady().then(() => {
         } else if (!fs.existsSync(root)) return null
         const preferred = typeof arg === 'number' ? arg : arg === 'reload' ? revision : undefined
         const project = (await send('open', { root, revision: preferred })) as Project
+        if (current !== project.root || revision !== project.revision) {
+          play.stop()
+          latest = ''
+        }
         project.canCompile = project.revision === 289 && fs.existsSync(path.join(__dirname, 'engine289.mjs'))
         project.canPlay =
           project.canCompile &&
@@ -134,11 +166,26 @@ app.whenReady().then(() => {
       return chosen.canceled ? null : send(op, chosen.filePaths[0])
     }
     if (op === 'play') {
-      const result = (await send('build', 'full')) as BuildResult
-      latest = result.output!
-      await play(latest, arg === true)
+      if (revision !== 289) throw Error('Play requires revision 289.')
+      const result = await play.start(arg.muted === true, arg.options)
+      if (result.output) latest = result.output
       return result
     }
+    if (op === 'playControl') return play.control(arg.id, arg.request)
+    if (op === 'cancelPlay') return play.stop()
+    if (
+      [
+        'playBuild',
+        'reloadBuild',
+        'acceptScripts',
+        'checkBreakpoint',
+        'dropStage',
+        'closePlay',
+        'shutdown',
+        'cancel',
+      ].includes(op)
+    )
+      throw Error('Private worker operation.')
     if (op === 'reveal') {
       if (latest) await shell.openPath(latest)
       return
@@ -149,4 +196,5 @@ app.whenReady().then(() => {
   })
   window.loadFile(path.join(__dirname, 'ui/index.html'))
 })
-app.on('window-all-closed', () => app.quit())
+// The editor close handler drains the worker and its compiler before quitting.
+app.on('window-all-closed', () => {})

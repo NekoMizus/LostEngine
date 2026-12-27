@@ -3012,3 +3012,385 @@ kbd {
     max-width: clamp(170px, 36vh, 264px);
   }
 }
+
+/* Local playtest */
+.workspace.testing {
+  grid-template-columns: var(--left) 1px minmax(0, 1fr) 1px max(275px, var(--right));
+}
+.toolbar .testButton {
+  padding-inline: 6px;
+  gap: 4px;
+}
+.testButton span,
+.worldLabel {
+  color: #88dfaa;
+}
+.toolbar .draftButton {
+  color: var(--accent);
+}
+@media (max-width: 1420px) {
+  .toolbar:has(.draftButton) .playMutedLabel {
+    display: none;
+  }
+  .toolbar:has(.draftButton) button {
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 1160px) {
+  .toolbar:has(.testButton) {
+    gap: 1px;
+    padding-inline: 6px;
+  }
+  .toolbar:has(.testButton) button {
+    padding-inline: 4px;
+    gap: 4px;
+  }
+  .toolbar:has(.draftButton) i {
+    margin-inline: 2px;
+  }
+}
+@media (max-width: 1070px) {
+  .toolbar:has(.draftButton) button:not(.icon, .play, .primary, .testButton) svg {
+    display: none;
+  }
+  .toolbar:has(.draftButton) button[aria-label='Play muted'] svg {
+    display: block;
+  }
+}
+.playPanel {
+  font-size: 12px;
+}
+.playPanel p,
+.debugStop p {
+  line-height: 1.55;
+  margin: 0;
+}
+.playPanel .panelTitle {
+  font-size: 13px;
+}
+.testGroup,
+.liveDetail,
+.testGroup label,
+.testHistory {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.testGroup {
+  padding: 13px;
+}
+.testGroup h3 {
+  font-size: 13px;
+  margin: 4px 0 1px;
+}
+.testGroup input,
+.testGroup select,
+.testGroup button {
+  min-width: 0;
+  font-size: 12px;
+}
+.testGroup label {
+  gap: 5px;
+}
+.testGroup label.testCheck {
+  flex-direction: row;
+  align-items: center;
+}
+.testGroup details {
+  color: var(--muted);
+  line-height: 1.55;
+}
+.testGroup summary {
+  color: var(--text);
+  cursor: pointer;
+}
+.testGroup details p {
+  margin-top: 6px;
+}
+.testGroup .testError {
+  color: #ffaf98;
+}
+.testGroup > button:not(.primary),
+.testActions button:not(.primary),
+.debugStop button:not(.primary) {
+  border-color: #454a55;
+}
+.testGroup small,
+.debugStop small {
+  line-height: 1.5;
+}
+.testHistory {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.testHeading,
+.testActions,
+.sourcePlay,
+.debugStop header,
+.testTabs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.testActions,
+.sourcePlay {
+  flex-wrap: wrap;
+}
+.sourcePlay {
+  margin-right: auto;
+}
+.testActions button {
+  flex: 1 0 auto;
+  padding-inline: 7px;
+}
+.testTabs {
+  border-block: 1px solid var(--border);
+  padding: 6px 10px;
+  gap: 3px;
+}
+.testTabs button {
+  flex: 1;
+  padding-inline: 5px;
+}
+.liveDetail {
+  padding: 10px;
+  background: var(--input);
+  border-radius: 6px;
+  gap: 5px;
+}
+.liveDetail .testActions {
+  margin-top: 5px;
+}
+.testLink {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.liveList button {
+  width: 100%;
+  text-align: left;
+  justify-content: start;
+  padding: 7px 4px;
+  gap: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.liveList button small:last-child {
+  display: block;
+}
+.liveKind {
+  font-size: 10px;
+  text-transform: uppercase;
+  min-width: 43px;
+  letter-spacing: 0.3px;
+  text-align: center;
+  color: #72d8ff;
+}
+.liveKind.player {
+  color: #88dfaa;
+}
+.breakDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid #ff8774;
+}
+.active .breakDot {
+  background: #ff8774;
+}
+.debugStop {
+  position: fixed;
+  z-index: 45;
+  right: 20px;
+  bottom: 44px;
+  width: min(610px, 86vw);
+  border: 1px solid #ba8552;
+  box-shadow: 0 16px 45px #000a;
+  background: var(--panel);
+  border-radius: 9px;
+  padding: 14px;
+  display: grid;
+  gap: 11px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.debugStop header {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.debugCode,
+.debugInfo > div {
+  background: var(--input);
+  border-radius: 4px;
+  overflow: auto;
+  padding: 10px;
+  user-select: text;
+}
+.debugCode {
+  max-height: 25vh;
+}
+.debugCode pre {
+  margin: 0;
+  line-height: 1.6;
+  width: max-content;
+  min-width: 100%;
+}
+.debugCode > code {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.debugInfo {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 8px;
+}
+.debugInfo > div {
+  max-height: 21vh;
+}
+.debugInfo code {
+  display: block;
+  margin: 5px 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.toast.error {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.modal.source:has(.simulation) {
+  width: min(970px, 96vw);
+  max-height: 94vh;
+}
+.simulation {
+  display: grid;
+  grid-template-columns: minmax(228px, 1fr) minmax(425px, 2.15fr);
+  min-height: 0;
+  height: min(640px, 69vh);
+  gap: 14px;
+  overflow: auto;
+}
+.simInputs,
+.simOutput {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-radius: 7px;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  overflow: auto;
+}
+.simInputs label,
+.trialPair > div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.simInputs label.simCheck,
+.simLinks,
+.simGear,
+.estimate > div:first-child {
+  display: flex;
+  flex-direction: row;
+  gap: 6px;
+  align-items: center;
+}
+.simInputs input,
+.simInputs select {
+  min-width: 0;
+}
+.simGear > *:first-child {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.simGear button,
+.simLinks button,
+.estimate > div > button:not(.primary) {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 5px 7px;
+}
+.simLinks {
+  flex-wrap: wrap;
+}
+.simLinks button {
+  color: var(--accent);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.simLevels,
+.trialPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.simulation small {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.simulation table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.simulation th:first-child {
+  text-align: left;
+  width: 29%;
+}
+.simulation th,
+.simulation td {
+  padding: 5px 6px;
+}
+.simulation tbody th {
+  font-weight: 450;
+  color: var(--muted);
+}
+.simulation th[colspan] {
+  text-align: center;
+}
+.simulation tr:nth-child(even),
+.trialPair > div {
+  background: var(--panel);
+}
+.simulation td:nth-child(4),
+.simulation th:nth-child(4),
+.simulation th[colspan]:last-child {
+  border-left: 1px solid var(--border);
+}
+.simulation td.delta,
+.simulation summary {
+  color: var(--accent);
+}
+.simulation summary {
+  cursor: pointer;
+  margin-bottom: 6px;
+}
+.simulation [role='alert'] {
+  color: #ffab98;
+}
+.estimate > div:first-child {
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.trialPair > div {
+  padding: 10px;
+  border-radius: 6px;
+}
+.trialPair b {
+  font-size: 16px;
+  color: #8bdfb6;
+}
+.simulation thead {
+  position: sticky;
+  top: -14px;
+  background: var(--bg);
+}

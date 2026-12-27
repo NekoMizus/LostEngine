@@ -8,6 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Point, Placement } from '../formats/map.ts'
 import { origin, squareName } from '../formats/map.ts'
 import { type Region } from '../core/api.ts'
+import type { LiveEntity } from '../core/playtest.ts'
 import type { Corner } from '../core/sculpt.ts'
 import type { Selection, Layer } from '../core/store.ts'
 import { Landscape } from './terrain.ts'
@@ -78,6 +79,7 @@ export class Viewport {
   surfaces = new T.Group()
   objects = new T.Group()
   markers = new T.Group()
+  live = new T.Group()
   highlight = new T.Group()
   route = new T.Group()
   cursor = new T.Group()
@@ -133,7 +135,15 @@ export class Viewport {
     this.sun.shadow.normalBias = 0.025
     this.sun.shadow.bias = -0.00015
     this.sun.shadow.intensity = 0.7
-    this.scene.add(this.ground, this.objects, this.markers, this.highlight, this.route, this.cursor)
+    this.scene.add(
+      this.ground,
+      this.objects,
+      this.markers,
+      this.live,
+      this.highlight,
+      this.route,
+      this.cursor,
+    )
     // Orthographic size is independent of distance. Leave depth for shallow, wide views.
     this.camera.position.set(23, 34, 38).setLength(600)
     this.controls = new OrbitControls(this.camera, canvas)
@@ -383,6 +393,28 @@ export class Viewport {
       mesh.renderOrder = 3
       markers.add(mesh)
     }
+  }
+  // Live rings never join the pickable spawn batches.
+  showLive(entities: LiveEntity[], tracking?: string) {
+    drop(this.live)
+    const visible = entities.filter((e) => e.level === this.level && this.region[squareName(e.x, e.z)])
+    if (visible.length) {
+      const rings = new T.InstancedMesh(
+        new T.RingGeometry(0.31, 0.46, 24),
+        new T.MeshBasicMaterial({ transparent: true, depthWrite: false, depthTest: false }),
+        visible.length,
+      )
+      const matrix = new T.Matrix4()
+      rings.renderOrder = 10
+      visible.forEach((e, i) => {
+        const tracked = e.handle === tracking
+        matrix.makeRotationX(-Math.PI / 2).scale(v.setScalar(tracked ? 1.45 : 1))
+        rings.setMatrixAt(i, matrix.setPosition(e.x + 0.5, this.land.center(e) + 0.2, -e.z - 0.5))
+        rings.setColorAt(i, new T.Color(tracked ? 0xffb35c : e.kind === 'player' ? 0x78ffaf : 0x63d6ff))
+      })
+      this.live.add(rings)
+    }
+    this.draw()
   }
   select(p: Selection) {
     drop(this.highlight)
@@ -667,7 +699,15 @@ export class Viewport {
     this.observer.disconnect()
     this.controls.dispose()
     for (const id of this.chunks.keys()) this.removeChunk(id)
-    for (const g of [this.objects, this.ground, this.highlight, this.markers, this.route, this.cursor])
+    for (const g of [
+      this.objects,
+      this.ground,
+      this.highlight,
+      this.markers,
+      this.live,
+      this.route,
+      this.cursor,
+    ])
       drop(g)
     this.sun.shadow.dispose()
     this.gl.dispose()

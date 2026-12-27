@@ -1,6 +1,6 @@
 # Pack, compile or play
 
-Save your work first. Pick the action that matches what you want to check.
+Save first for packing, compilation and normal Play. Choose [Play draft](playtesting.md#try-an-unsaved-edit) to keep experimenting without saving.
 
 | Goal | Control | Result |
 | --- | --- | --- |
@@ -9,6 +9,7 @@ Save your work first. Pick the action that matches what you want to check.
 | Check scripts and build the game data | **Build → Compile project · 289** | A game cache and server data |
 | Try your changes in the game | **Play** | A local game window |
 | Test without sound | **Play muted** | A local game window with all audio muted |
+| Try a pending map or source edit | **Play draft** | A temporary, muted copy of the world |
 
 ## Find your map files
 
@@ -33,9 +34,9 @@ When you see **Project build complete**, choose **Show files**. The game data is
 
 1. Click **Play** for normal sound or **Play muted** for silence. On a narrow toolbar, **Play muted** is the crossed-out speaker next to **Play**. You can also choose **Build → Play muted**. LostEngine compiles the saved project and opens a local world on this computer.
 2. Choose **Existing User**. Use throwaway details such as `preview` and `local`. Keep personal passwords out of playtests.
-3. Check your changes in the game. Close the playtest window to stop the world. Its player saves stay with that build.
+3. Check your changes in the game. Use [Playtest tools](playtesting.md) to inspect the world or open another client. Closing the last client stops the world. Player saves from saved Play stay with that build.
 
-Muting applies only to that playtest window, starting before the game loads. It leaves your system volume unchanged. To play with sound again, close the window and click **Play**.
+All clients in the world share the launch sound setting. Muting begins before the game loads and leaves system volume unchanged. Click **Play** for a new world with sound.
 
 The editor stores exports under `builds` in its user data folder. A full build can use about 190 MB. Use **Show files** to locate the folder. Keep any exports and player saves you want before removing old builds.
 

@@ -26,6 +26,7 @@ const useEngine =
 if (useEngine) {
   const { runtime } = await import('./runtime.mjs')
   await runtime(engine)
+  await runtime(engine, true)
   await build({
     stdin: {
       contents: `
@@ -53,6 +54,28 @@ if (useEngine) {
       {
         name: 'static-pipeline',
         setup(builder) {
+          // Keep the script compiler isolated but in the packer's process tree. Electron's
+          // fork can lose the final IPC close event, and killing a packer would orphan it.
+          builder.onLoad({ filter: /\/script\/Compiler\.ts$/ }, ({ path }) => {
+            const code = fs.readFileSync(path, 'utf8')
+            if (!code.includes('fork(fileURLToPath(import.meta.url)')) return
+            return {
+              loader: 'ts',
+              contents:
+                "import {Worker, parentPort, workerData} from 'node:worker_threads'\n" +
+                code
+                  .replace(
+                    /if \(process\.env\.PACK_COMPILER === '1' && process\.send\) \{[\s\S]*?\n\}/,
+                    "if (process.env.PACK_COMPILER === '1') parentPort.postMessage(compile(workerData))",
+                  )
+                  .replace(
+                    /const child = fork\(fileURLToPath\(import\.meta\.url\).*?;/,
+                    "const child = new Worker(new URL(import.meta.url), { workerData: task, stdout: true, stderr: true, env: { ...process.env, PACK_COMPILER: '1' } });",
+                  )
+                  .replace("child.once('close'", "child.once('exit'")
+                  .replace('child.send(task);', ''),
+            }
+          })
           builder.onLoad({ filter: /\/core\/Packer\.ts$/ }, ({ path }) => ({
             loader: 'ts',
             contents:
@@ -72,3 +95,11 @@ if (useEngine) {
   console.log('Standalone mode. Full compilation and play require .ai/LostCity/Engine revision 289.')
 }
 fs.copyFileSync('apps/desktop/play.mjs', 'dist/play.mjs')
+await build({
+  entryPoints: ['apps/desktop/controls.mjs'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node24',
+  outfile: 'dist/controls.mjs',
+})

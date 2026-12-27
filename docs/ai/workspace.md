@@ -9,6 +9,7 @@ region(name: string): Region
 squares(names: string[]): Region
 source(file: string): string
 find(symbol: string): Match[]
+checkPatches(patch: Patch | Patch[]): { patches: Patch[], ids: ReturnType<typeof mapIds> }
 save(patch: Patch | Patch[]): void
 build(name: string, output: string): BuildResult
 

@@ -23,7 +23,10 @@ interface ContentProvider extends ArtProvider {
 interface Desktop extends ContentProvider {
   listPrefabs(): Promise<Library>
   editPrefab(change: PrefabChange): Promise<Library>
-  play(muted?: boolean): Promise<BuildResult>
+  play(muted?: boolean, options?: PlayOptions): Promise<BuildResult>
+  playControl(id: number, request: PlayRequest): Promise<PlayReply>
+  onPlay(listener: (status?: PlayStatus, error?: string) => void): () => void
+  cancelPlay(): Promise<void>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
   inspect(archive: number, id: number): Promise<CacheFile[]>
@@ -46,7 +49,9 @@ interface Desktop extends ContentProvider {
 | `source / save / find` | Project-relative script paths. Revision 289 also permits `source('pack/synth.pack')` for read-only sound links. Map text via `region`, map saves via `Patch`. |
 | `build` | Square name → one. Empty string → all. `full` → reuse eligible previous output. `clean` → fresh. [BuildResult](packing.md) |
 | `listPrefabs / editPrefab` | [Prefab storage](#prefab-storage) scoped to the active project and revision. |
-| `play(muted?)` | Full build → fork local world → playtest window. Only `true` mutes the new window via `webContents.setAudioMuted` before navigation. Defaults to unmuted on each launch. Closing the window stops the child. |
+| `play` | [Local 289 playtest](playtesting.md). Replaces the previous world. Only `true` mutes all of its windows before navigation. Draft results omit the export path. |
+| `onPlay / playControl` | Subscribe before starting. Use the current status ID for every command. Dispose the subscription on unmount. Only the editor main frame may issue these calls. |
+| `cancelPlay` | Abort the active launch and stop the current world. For a running session prefer the ID-scoped `stop` command. |
 | `cacheOpen` | true + latest output → `data/pack` under it. Otherwise picker, cancel → null. Call before [groups/inspect](cache.md). |
 | `reveal()` | Opens latest output folder if present. |
 | `dirty` | Synchronous notification controlling close confirmation. |

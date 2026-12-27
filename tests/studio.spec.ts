@@ -2,11 +2,11 @@ import { thresholds } from '../packages/formats/progression.ts'
 import { execFileSync, fork } from 'node:child_process'
 import { once } from 'node:events'
 import { baseHeight } from '../packages/core/height.ts'
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { diff, Jimp } from 'jimp'
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
+import { launchStudio, playMuted, openMutedClient, isMuted } from './desktop.ts'
 import { MapBuild } from '../packages/packer/build.ts'
 import { readMap, origin, key, modify } from '../packages/formats/map.ts'
 import { packMap } from '../packages/packer/maps.ts'
@@ -16,86 +16,6 @@ import { pulse, pyramid, silentMidi } from './art-fixtures.ts'
 import { DiskCache } from '../packages/cache/disk.ts'
 import { jagFiles } from '../packages/cache/container.ts'
 import { gunzipSync } from 'node:zlib'
-const content = path.resolve(process.env.LOSTENGINE_CONTENT || '.ai/LostCity/Content')
-async function isMuted(app: ElectronApplication, page: Page) {
-  const window = await app.browserWindow(page)
-  return window.evaluate((win) => win.webContents.isAudioMuted())
-}
-
-async function playMuted(app: ElectronApplication, page: Page) {
-  const popup = app.waitForEvent('window', { timeout: 55000 }).catch(() => undefined)
-  await page.getByRole('button', { name: 'Play muted' }).click()
-  await expect(page.locator('.busy')).toHaveCount(0, { timeout: 55000 })
-  if (await page.locator('.toast.error').count()) throw Error(await page.locator('.toast.error').innerText())
-  const client = await popup
-  if (!client) throw Error('No playtest window')
-  await expect(client.locator('canvas#canvas')).toBeVisible()
-  expect(await isMuted(app, client)).toBe(true)
-  expect(await isMuted(app, page)).toBe(false)
-  return client
-}
-
-async function openMutedClient(app: ElectronApplication, address: string, partition: string) {
-  expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-  const popup = app.waitForEvent('window')
-  await app.evaluate(
-    async ({ BrowserWindow }, { url, partition }) => {
-      const win = new BrowserWindow({
-        width: 980,
-        height: 720,
-        webPreferences: { sandbox: true, partition },
-      })
-      win.webContents.setAudioMuted(true)
-      await win.loadURL(url)
-    },
-    { url: address + '/rs2.cgi', partition },
-  )
-  const client = await popup
-  await expect(client.locator('canvas#canvas')).toBeVisible()
-  expect(await isMuted(app, client)).toBe(true)
-  return client
-}
-
-async function launchStudio(prepare?: (map: string) => void) {
-  test.skip(!fs.existsSync(content), 'Requires local revision 289 Content')
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lostengine-'))
-  const root = path.join(tmp, 'LostCity/Content')
-  fs.cpSync(content, root, { recursive: true, filter: (p) => !p.includes('/.git') })
-  const map = path.join(root, 'maps', 'm50_50.jm2')
-  prepare?.(map)
-  const before = fs.readFileSync(map, 'utf8')
-  const launch = () =>
-    electron.launch({
-      args: [
-        '--user-data-dir=' + tmp + '/user',
-        '--disable-dev-shm-usage',
-        '--enable-unsafe-swiftshader',
-        '.',
-      ],
-      env: {
-        ...process.env,
-        LOSTENGINE_CONTENT: root,
-        XDG_CONFIG_HOME: tmp + '/config',
-        XDG_CACHE_HOME: tmp + '/cache',
-      },
-    })
-  let app = await launch()
-  async function stop() {
-    await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
-    await app.close().catch(() => {})
-  }
-  async function restart() {
-    await stop()
-    app = await launch()
-    return app.firstWindow()
-  }
-  async function close() {
-    await stop()
-    fs.rmSync(tmp, { recursive: true, force: true })
-  }
-  return { app, close, restart, map, root, before }
-}
-
 test('Compass turns the viewport north from the starting perspective', async ({}, info) => {
   const { app, close } = await launchStudio()
   try {
@@ -572,6 +492,31 @@ test('Codexia preview, ferry and fishing setup, sculpting and linked save', asyn
     await expect(modal).toContainText('island_freshfish')
     await expect(modal).toContainText('island_ferryman')
     await expect(modal).toContainText('=Codexia,3104,2976,1')
+    if (await page.locator('button.play').isEnabled()) {
+      const ids = read('pack/npc.pack')
+      const tmp = await app.evaluate(({ app }) => app.getPath('temp'))
+      const folder = path.join(
+        tmp,
+        fs.readdirSync(tmp).find((n) => n.startsWith('lostengine-play-'))!,
+      )
+      const popup = app.waitForEvent('window', { timeout: 55000 }).catch(() => undefined)
+      await modal.getByText('Play draft').click()
+      await expect(page.locator('.busy')).toHaveCount(0, { timeout: 55000 })
+      if (await page.locator('.toast.error').count())
+        throw Error(await page.locator('.toast.error').innerText())
+      const win = (await popup)!
+      expect(await isMuted(app, win)).toBe(true)
+      const copy = path.join(folder, fs.readdirSync(folder)[0], 'content')
+      const staged = (file: string) => fs.readFileSync(path.join(copy, file), 'utf8')
+      expect(staged('pack/npc.pack')).toContain('=island_ferryman')
+      expect(staged('maps/labels.txt')).toContain('=Codexia,3104,2976,1')
+      const island = readMap(staged(file))
+      expect(island.npcs.size).toBe(7)
+      expect(readMap(staged('maps/m47_50.jm2')).npcs.get(19 * 64 + 10)).toEqual(island.npcs.get(32 * 64 + 6))
+      await win.close()
+      await expect.poll(() => fs.readdirSync(folder)).toHaveLength(0)
+      expect(read('pack/npc.pack')).toBe(ids)
+    }
     expect(read(file)).toBe(original)
     expect(read('maps/m47_50.jm2')).toBe(port)
     await modal.getByRole('button', { name: 'Save all changes' }).click()

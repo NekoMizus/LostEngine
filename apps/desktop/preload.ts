@@ -12,7 +12,16 @@ const studio: Desktop = {
   saveArt: (id) => call('saveArt', id),
   listPrefabs: () => call('listPrefabs'),
   editPrefab: (change) => call('editPrefab', change),
-  play: (muted) => call('play', muted),
+  play: (muted, options) => call('play', { muted, options }),
+  playControl: (id, request) => call('playControl', { id, request }),
+  onPlay: (listener) => {
+    const update = (_: Electron.IpcRendererEvent, ...args: Parameters<typeof listener>) => listener(...args)
+    ipcRenderer.on('playStatus', update)
+    return () => {
+      ipcRenderer.removeListener('playStatus', update)
+    }
+  },
+  cancelPlay: () => call('cancelPlay'),
   cacheOpen: (last) => call('cacheOpen', last),
   groups: (archive) => call('groups', archive),
   inspect: (archive, id) => call('inspect', [archive, id]),

@@ -1,4 +1,5 @@
 import type { RouteResult } from '../core/route.ts'
+import { usePlay } from '../core/play-session.ts'
 import { neighbor, type CollisionIndex } from '../core/collision.ts'
 import type { RoomPlan } from '../core/room.ts'
 import { savePrefab } from './prefabs.tsx'
@@ -350,6 +351,8 @@ export function World({
   result?: RouteResult
 }) {
   const assets = useContext(AssetContext)
+  const markers = usePlay((s) => s.markers)
+  const tracking = usePlay((s) => s.tracking)
   const {
     region,
     selection,
@@ -463,6 +466,9 @@ export function World({
   useEffect(() => {
     view.current!.update(region, layers, selection)
   }, [region, layers, selection.level, assets])
+  useEffect(() => {
+    view.current!.showLive(markers, tracking)
+  }, [markers, tracking, region, selection.level, assets])
   useEffect(() => {
     view.current!.setCollision(collision, channel)
   }, [collision, channel, assets])

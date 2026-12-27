@@ -1,21 +1,91 @@
+import path from 'node:path'
 import { prefabLibrary } from '../../packages/core/prefab-library.ts'
 import { fullBuild } from '../../packages/packer/full.ts'
 import { parentPort, workerData } from 'node:worker_threads'
 import { Workspace } from '../../packages/core/project.ts'
 import { pickedAsset } from '../../packages/core/media.ts'
 import { DiskCache } from '../../packages/cache/disk.ts'
+import { applyDraft, PlayInputs, removeStage } from './play-build.ts'
 let ws: Workspace
 let cache: DiskCache
 let previous: string | undefined
+let world: PlayInputs | undefined
+const builds = new Map<number, AbortController>()
 // Keep project swaps and reviewed writes ordered across asynchronous PNG decoding.
 let queue = Promise.resolve()
 parentPort!.on('message', (request) => {
+  if (request.op === 'cancel') {
+    for (const [id, job] of builds) if (!request.arg || id === request.arg) job.abort()
+    return
+  }
+  if (['playBuild', 'reloadBuild', 'build'].includes(request.op))
+    builds.set(request.id, new AbortController())
   queue = queue.then(() => processRequest(request))
 })
 async function processRequest({ id, op, arg }: { id: number; op: string; arg: any }) {
   try {
     let value
+    const signal = builds.get(id)?.signal
+    signal?.throwIfAborted()
     switch (op) {
+      case 'shutdown':
+        ws?.index.close()
+        break
+      case 'dropStage':
+        removeStage(arg, workerData.temporary)
+        break
+      case 'closePlay':
+        if (world?.id === arg) world = undefined
+        break
+      case 'playBuild': {
+        world = undefined
+        const draft = arg.draft
+        value = await fullBuild(
+          ws.root,
+          draft ? workerData.temporary : workerData.output,
+          __dirname,
+          ws.revision,
+          draft ? undefined : previous,
+          {
+            signal,
+            prepare(copy) {
+              if (draft) applyDraft(ws, copy, draft)
+              else world = new PlayInputs(arg.session, copy)
+            },
+          },
+        )
+        if (!draft) previous = value.output
+        break
+      }
+      case 'reloadBuild': {
+        const running = world
+        if (!running || running.id !== arg) throw Error('Restart saved Play to reload scripts.')
+        const result = await fullBuild(ws.root, workerData.temporary, __dirname, ws.revision, undefined, {
+          signal,
+          prepare: (copy) => running.prepare(copy),
+        })
+        try {
+          running.verify(ws.root, path.join(result.output!, 'content'))
+          value = result.output
+        } catch (e) {
+          removeStage(result.output!, workerData.temporary)
+          throw e
+        }
+        break
+      }
+      case 'acceptScripts':
+        if (!world || world.id !== arg) throw Error('Expired playtest.')
+        world.accept()
+        break
+      case 'checkBreakpoint':
+        if (
+          !world ||
+          world.id !== arg.session ||
+          !world.matches(arg.file, arg.source) ||
+          ws.source(arg.file) !== arg.source
+        )
+          throw Error('Source differs from the running build. Save and restart debugging.')
+        break
       case 'pickAsset':
         value = await pickedAsset(arg[0], arg[1])
         break
@@ -58,7 +128,10 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
           next.index.close()
           throw e
         }
-        if (ws?.root !== next.root || ws.revision !== next.revision) previous = undefined
+        if (ws?.root !== next.root || ws.revision !== next.revision) {
+          previous = undefined
+          world = undefined
+        }
         ws?.index.close()
         ws = next
         break
@@ -108,12 +181,13 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         break
       case 'build':
         if (arg === 'full' || arg === 'clean') {
-          value = fullBuild(
+          value = await fullBuild(
             ws.root,
             workerData.output,
             __dirname,
             ws.revision,
             arg === 'full' ? previous : undefined,
+            { signal },
           )
           previous = value.output
         } else value = ws.build(arg, workerData.output)
@@ -124,5 +198,7 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
     parentPort!.postMessage({ id, value })
   } catch (e) {
     parentPort!.postMessage({ id, error: (e as Error).message })
+  } finally {
+    builds.delete(id)
   }
 }

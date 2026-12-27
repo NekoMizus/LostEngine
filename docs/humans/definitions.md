@@ -55,6 +55,8 @@ In revision 289, **Fields**, **Combat** and **Source** share one draft. Editing 
 4. Under **Defense**, change **Slash defense** from 15 to 20. The comparison should list two changes. Leave **Damage style** at `^slash_style`. This changes the animation while retaining slash damage.
 5. Choose **Review changes**. Check that only the two intended parameter values changed. Choose **Save file**, then [compile and play](building-and-playing.md). Attack a warrior in Al-Kharid and watch for the stabbing motion when it retaliates.
 
+Before saving, open [Simulate](playtesting.md#compare-melee-fights) to compare the saved and draft monster against one player loadout. Trials use revision 289 basic melee.
+
 ### Read a combat definition
 
 - **Base levels**, **Offense** and **Timing and behavior** show levels, bonuses, attack range in tiles and delays in ticks. One tick is 0.6 seconds. A default appears as a hint until you enter an override. Remove the override with **×**. If a key repeats, the last row takes effect. Removing it exposes the previous value.

@@ -18,4 +18,4 @@ apps/desktop/App.tsx → React editors → Zustand store
 | `packages/packer/` | `maps.ts` encoding, `build.ts` map export, `full.ts` 289 compile, `cli.ts` and `full-cli.ts` |
 | `packages/cache/` | `disk.ts` sectors, `container.ts` unpacking, `definitions.ts` opcode readers |
 
-Renderer file operations use [Desktop](desktop-api.md). Extend interface → preload → main routing → worker → provider. Keep Node I/O outside React. Vite builds `dist/ui`. `build.mjs` bundles Electron entries and optional 289 integration. `runtime.mjs` builds the playtest runtime.
+Renderer file operations use [Desktop](desktop-api.md). Extend interface → preload → main routing → worker → provider. Keep Node I/O outside React. Vite builds `dist/ui`. `build.mjs` bundles Electron entries and optional 289 integration. `runtime.mjs` builds separate normal and instrumented [playtest runtimes](playtesting.md).

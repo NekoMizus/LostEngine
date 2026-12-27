@@ -20,6 +20,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | JAG, JS5 | [Cache](cache.md) |
 | Detect versions | [Revisions](revisions.md) |
 | Encode, compile | [Packing](packing.md) |
+| Draft builds, live controls, script reload, debugging and combat trials | [Playtesting](playtesting.md) |
 | CLI, environment | [Commands](commands.md) |
 | Verify changes | [Tests](testing.md) |
 
@@ -43,6 +44,7 @@ rendering
 cache
 revisions
 packing
+playtesting
 commands
 testing
 ```

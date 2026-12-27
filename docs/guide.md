@@ -50,6 +50,8 @@ Open [Art](humans/art.md) in revision 289 to import and reshape models, animate 
 
 [Pack a map or run a local playtest with or without sound](humans/building-and-playing.md). Full compilation and play require the revision 289 integration. [Inspect pack outputs](ai/packing.md) for file names and verification rules.
 
+[Play a draft, run several clients, inspect NPCs, change a quest stage or debug RuneScript](humans/playtesting.md) from the editor. [Compare melee fights](humans/playtesting.md#compare-melee-fights) from an NPC definition, even without a local Engine.
+
 ## Command line
 
 See [Commands and environment](ai/commands.md) for setup, launch and both packers. To check an edited project without exporting, replace `.ai/LostCity/Content` with the path to your Content folder. Keep the final dash.

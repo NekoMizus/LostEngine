@@ -1,4 +1,5 @@
 import type { Gameplay } from './gameplay.ts'
+import type { PlayOptions, PlayReply, PlayRequest, PlayStatus } from './playtest.ts'
 import type { ArtProvider } from './art.ts'
 import type { QuestOptions } from '../formats/quest.ts'
 import type { DialogueIndex } from '../formats/dialogue.ts'
@@ -72,7 +73,10 @@ export interface ContentProvider extends ArtProvider {
 export interface Desktop extends ContentProvider {
   listPrefabs(): Promise<Library>
   editPrefab(change: PrefabChange): Promise<Library>
-  play(muted?: boolean): Promise<BuildResult>
+  play(muted?: boolean, options?: PlayOptions): Promise<BuildResult>
+  playControl(id: number, request: PlayRequest): Promise<PlayReply>
+  onPlay(listener: (status?: PlayStatus, error?: string) => void): () => void
+  cancelPlay(): Promise<void>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
   inspect(archive: number, id: number): Promise<CacheFile[]>

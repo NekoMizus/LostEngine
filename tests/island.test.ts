@@ -1,4 +1,5 @@
 import type { Project } from '../packages/core/api.ts'
+import { applyDraft } from '../apps/desktop/play-build.ts'
 import {
   get,
   set,
@@ -199,6 +200,22 @@ it('preflights linked saves, including stale files, chained ID allocations and b
         { file: 'maps/m1_1.jm2', before: map, after: map + '==== NPC ====\n0 1 1: 1' },
       ]
       const second = { file: 'maps/m2_2.jm2', before: map, after: map + '==== NPC ====\n0 1 1: 2' }
+      const complete = [...patches, second]
+      const files = complete.map((p) => p.file)
+      const copy = path.join(root, 'stage')
+      for (const name of ['pack', 'maps', 'scripts'])
+        fs.cpSync(path.join(root, name), path.join(copy, name), { recursive: true })
+      expect(() => applyDraft(ws, copy, { patches, files })).toThrow(/Incomplete/)
+      expect(() => applyDraft(ws, copy, { patches: complete, files: files.toReversed() })).toThrow(
+        /Incomplete/,
+      )
+      expect(() =>
+        applyDraft(ws, copy, { patches: [...patches, { ...second, before: 'stale' }], files }),
+      ).toThrow(/changed outside/)
+      expect(read('stage/pack/npc.pack')).toBe('0=old\r\n')
+      applyDraft(ws, copy, { patches: complete, files })
+      expect(read('stage/pack/npc.pack')).toBe('0=old\r\n1=a\r\n2=b\r\n')
+      expect(read('stage/' + second.file)).toBe(second.after)
       expect(() => ws.save([...patches, { ...second, before: 'stale' }])).toThrow(/changed outside/)
       expect(() => ws.save([...patches, { ...second, after: second.after + '9' }])).toThrow(/Unknown NPC/)
       expect(read(file)).toEqual('[old]')
