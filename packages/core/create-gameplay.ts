@@ -3,7 +3,7 @@ import path from 'node:path'
 import { sourceDefinitions, type Catalog, type Definition } from '../formats/definitions.ts'
 import { maskComments } from '../formats/dialogue.ts'
 import { key, modify, type MapChange, type SpawnRow } from '../formats/map.ts'
-import { idMap, mapIds, mapNames, parseIds } from '../packer/build.ts'
+import { idMap, mapIds, mapNames } from '../packer/build.ts'
 import { mapCodec } from '../revisions/index.ts'
 import type { Patch, Region } from './api.ts'
 import { creationTarget, readText, walk } from './files.ts'
@@ -19,30 +19,12 @@ import {
   stationaryNpc,
   tile,
   type Gameplay,
+  type Design,
 } from './gameplay.ts'
 import { gameplayScript } from './gameplay-scripts.ts'
 import type { Workspace } from './project.ts'
-
-function allocate(root: string, kind: string, symbols: string[], patches: Patch[]) {
-  const file = 'pack/' + kind + '.pack'
-  const before = readText(root, file)
-  const pack = parseIds(before, kind)
-  const id = Math.max(-1, ...pack.values()) + 1
-  // The 289 client reads an 11-bit type in the NPC info packet.
-  const capacity = kind === 'npc' ? 2048 : 32767
-  if (id + symbols.length > capacity) throw Error('No available ' + kind + ' IDs.')
-  if (symbols.some((s) => pack.has(s))) throw Error('A ' + kind + ' symbol is already registered.')
-  const nl = before.includes('\r\n') ? '\r\n' : '\n'
-  patches.push({
-    file,
-    before,
-    after:
-      before +
-      (before && !before.endsWith('\n') ? nl : '') +
-      symbols.map((s, i) => id + i + '=' + s + nl).join(''),
-  })
-  return id
-}
+import { allocate } from './design.ts'
+import { prepareBoss } from './create-boss.ts'
 
 function sources(root: string, g: Gameplay) {
   const catalog: Catalog = {}
@@ -160,8 +142,9 @@ function variant(g: Gameplay, base: Definition, { symbol, name }: { symbol: stri
   return rows.join('\n') + '\n'
 }
 
-export function prepareGameplay(ws: Workspace, g: Gameplay) {
+export function prepareGameplay(ws: Workspace, g: Design) {
   if (ws.revision !== 289) throw Error('Gameplay design requires revision 289.')
+  if (g.kind === 'boss') return prepareBoss(ws, g)
   const error = gameplayError(g)
   if (error) throw Error(error)
   const { root } = ws,

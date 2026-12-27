@@ -1,4 +1,4 @@
-import type { Activity, Gameplay } from './gameplay.ts'
+import type { Activity, Design } from './gameplay.ts'
 import type { ArtReview, ArtSelection, ArtLink } from './art.ts'
 import { projectSpawn, spawnPoint, type SpawnDraft, type SpawnTarget } from './spawns.ts'
 import { routeMaps, type Route, type RouteOptions } from './route.ts'
@@ -152,7 +152,7 @@ type State = {
   artReview?: ArtReview
   sourceDirty?: boolean
   activity?: Activity
-  gameDrafts: Partial<Record<Activity, Gameplay>>
+  gameDrafts: Partial<{ [K in Activity]: Extract<Design, { kind: K }> }>
   review?: Review
   result?: BuildResult
   game?: Awaited<ReturnType<typeof window.studio.previewGame>>

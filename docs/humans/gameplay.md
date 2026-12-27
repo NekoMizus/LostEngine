@@ -1,6 +1,6 @@
-# Design gameplay on the map
+# Design gameplay
 
-Open a [practice copy](installation.md) of revision 289 Content. Save or discard pending map edits first. The **Gameplay** menu creates linked scripts, definitions and map edits. Each tool has its own map and a review before anything is written.
+Open a [practice copy](installation.md) of revision 289 Content. Save or discard pending map edits first. The **Gameplay** menu creates linked scripts and definitions. Routes, patrols, cutscenes and checkpoint runs include a map for choosing tiles. For a [boss encounter](#design-a-two-phase-boss), place the new NPC after creation. Every tool has a review before anything is written.
 
 ## Pick tiles and review files
 
@@ -61,3 +61,13 @@ The sequence holds player control during its delays. A change of player position
 5. To stop a test run, use **Abandon** on any course pillar. Timeout and logout clear progress too. Tagging Start again during a run leaves the clock running.
 
 Use 1–15 checkpoints, one plane and 1–6000 ticks. The map arrows show order. Check walking access around the pillars in Play. Each marker has a dedicated copy of the agility arena ticket pillar. Timing and progress are individual. There are no teams or prizes.
+
+## Design a two-phase boss
+
+1. Choose **Gameplay → Boss encounter**. Name the boss `Night Warden` and use `guard1` for **Base NPC**. Choose an attackable NPC without a timer or competing combat script. For example, `guard2` already has its own ranged handlers.
+2. Set **Max HP** to 100 and **Below (%)** to 50. Choose **Stab**, a melee cooldown of 5 ticks, **Steel arrow** and a ranged cooldown of 3 ticks. Selecting a projectile sets a suggested ranged animation. Change either animation by sequence symbol and use the play button or frame slider to check it on your NPC. Equipment stays part of the model.
+3. Enter a **Transition message**. Click **At 50 HP**. The boss still uses melee. Click **Below · 49 HP** to see the line and the ranged attack. **Heal** restores health and keeps phase two. **Defeat** stops attacks. **Respawn** starts a fresh life in melee. For a fractional threshold, the two buttons use the nearest living HP totals on either side.
+4. Choose **Review files**. Check the new NPC ID, inherited drop script, linked animations and the four changes. Choose **Create boss encounter**. Original monsters, other guards and existing map placements stay unchanged.
+5. In **Assets → NPCs**, search for `boss_night_warden` and [place two copies](objects-and-spawns.md) on open ground. Save, compile the project and try **Play muted**. Damage one until it changes phase. The other should still start in melee. A lethal hit skips the transition. Each kill uses the normal credit and drop rules.
+
+The boss stands still until attacked and can chase a target. Switching attacks respects the previous cooldown. One tick lasts 0.6 seconds. Set the ranged distance to 2–10 tiles and each cooldown to 1–100 ticks. The preview shows the phase and animation at a chosen HP. Test accuracy, line of sight, timing and loot in Play. A sequence can exist but fit a different skeleton.

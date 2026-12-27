@@ -8,7 +8,7 @@ import { prepareArt, verifyAssets, type ArtBatch } from './create-art.ts'
 import { loadSheet, pngSize, sprites } from './images.ts'
 import { listMedia, mediaFile, mediaReferences } from './media.ts'
 import { isDeepStrictEqual } from 'node:util'
-import type { Gameplay } from './gameplay.ts'
+import type { Design } from './gameplay.ts'
 import { prepareGameplay } from './create-gameplay.ts'
 import { prepareQuest } from './create-quest.ts'
 import type { QuestOptions } from '../formats/quest.ts'
@@ -34,6 +34,7 @@ import type {
   SquareOptions,
   SquareReview,
   QuestReview,
+  GameplayReview,
 } from './api.ts'
 
 export class Workspace {
@@ -360,14 +361,14 @@ export class Workspace {
       throw Error('Unknown project source')
     return readText(this.root, file)
   }
-  private gameplay?: { options: Gameplay; reviewId: string; batch: ReturnType<typeof prepareGameplay> }
-  previewGameplay(options: Gameplay) {
+  private gameplay?: { options: Design; reviewId: string; batch: ReturnType<typeof prepareGameplay> }
+  previewGameplay(options: Design): GameplayReview {
     this.gameplay = undefined
     const batch = prepareGameplay(this, options)
     const reviewId = randomUUID()
     this.gameplay = { options: structuredClone(options), reviewId, batch }
-    const { file, patches, warnings } = batch
-    return structuredClone({ reviewId, file, patches, warnings })
+    const { inputs, ...review } = batch
+    return structuredClone({ reviewId, ...review })
   }
   createGameplay(reviewId: string) {
     const pending = this.gameplay
@@ -506,7 +507,7 @@ export class Workspace {
     this.publish(patches)
     this.ids = ids
   }
-  private publish(patches: Patch[], inputs?: ReadonlyMap<string, string>, art?: ArtBatch) {
+  private publish(patches: Patch[], inputs?: ReadonlyMap<string, string | Uint8Array>, art?: ArtBatch) {
     const sources = patches.filter((p) => p.create || this.files.includes(p.file))
     backedSave(this.backups, this, patches, art?.asset, (finish) =>
       saveBatch(
@@ -515,8 +516,13 @@ export class Workspace {
         () => {
           for (const p of patches)
             if (readText(this.root, p.file) !== p.after) throw Error(p.file + ' changed during save.')
-          for (const [file, text] of inputs ?? [])
-            if (readText(this.root, file) !== text) throw Error(file + ' changed during save.')
+          for (const [file, input] of inputs ?? []) {
+            const same =
+              typeof input === 'string'
+                ? readText(this.root, file) === input
+                : readAsset(filePath(this.root, file)).equals(input)
+            if (!same) throw Error(file + ' changed during save.')
+          }
           if (art) verifyAssets(this.root, art)
           if (!sources.length) return finish()
           this.index.exec('BEGIN')

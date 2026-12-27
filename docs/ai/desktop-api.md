@@ -10,7 +10,7 @@ interface ContentProvider extends ArtProvider {
   scriptFolders(): Promise<string[]>
   prepareScript(options: ScriptOptions): Promise<NewScript>
   source(file: string): Promise<string>
-  previewGameplay(options: Gameplay): Promise<GameplayReview>
+  previewGameplay(options: Design): Promise<GameplayReview>
   createGameplay(reviewId: string): Promise<string>
   previewQuest(options: QuestOptions): Promise<QuestReview>
   createQuest(reviewId: string): Promise<string>
@@ -87,7 +87,7 @@ interface Desktop extends ContentProvider {
 | `squares(['m50_50'])` | Reads only requested project squares. Returns a Region keyed by unique name. Unknown names reject. |
 | `pickAsset / previewArt / saveArt` | [Art review](art.md) for revision 289. The worker holds the binary and consumes one review ID on save. |
 | `spriteList / sheet / media / audio / references` | [Media](media.md) paths, frame pixels, library entries, selected audio and links. |
-| `previewGameplay / createGameplay` | [Gameplay design](gameplay.md) returns warnings and a linked review for revision 289. Submit the ID once to create the activity and receive the script path. |
+| `previewGameplay / createGameplay` | [Gameplay design](gameplay.md) accepts map activities and [boss encounters](boss.md). Returns warnings, optional links and file diffs for revision 289. Submit the ID once to create the activity and receive the script path. |
 | `previewQuest / createQuest` | [Quest creation](workspace.md#create-a-quest) reviews every file and ID for a 289 delivery quest. Submit its ID once to write and receive the script path. |
 | `previewSquare / createSquare` | [Workspace creation](workspace.md#create-a-square) returns the complete review. Submit its ID once to write and receive the new name. |
 | `scriptFolders / prepareScript` | List existing folders and prepare a [new script](workspace.md#create-a-script) without writing. Submit the edited creation patch via `save`. |

@@ -103,7 +103,7 @@ export function creationTarget(root: string, file: string) {
     split < 0 ||
     (!/^scripts\/general\/configs\/quest_[a-z][a-z0-9_]{0,39}\.varp$/.test(file) &&
       !/^scripts\/general\/configs\/motion_[a-z][a-z0-9_]{0,39}\.seq$/.test(file) &&
-      !/^scripts\/general\/configs\/(?:(?:travel|cutscene|patrol)_[a-z][a-z0-9_]{0,23}\.npc|patrol_[a-z][a-z0-9_]{0,23}\.varn|course_[a-z][a-z0-9_]{0,23}\.(?:loc|varp))$/.test(
+      !/^scripts\/general\/configs\/(?:(?:travel|cutscene|patrol|boss)_[a-z][a-z0-9_]{0,23}\.npc|(?:patrol|boss)_[a-z][a-z0-9_]{0,23}\.varn|course_[a-z][a-z0-9_]{0,23}\.(?:loc|varp))$/.test(
         file,
       ) &&
       scriptFilename(name) !== name)

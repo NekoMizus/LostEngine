@@ -1,7 +1,7 @@
 import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowUp, ArrowDown, Plus, Trash2, Play, Pause, RotateCcw } from 'lucide-react'
 import type { GameplayReview, Project, Patch, Region } from '../core/api.ts'
-import { createGameplay, discardGameplay, get, report, set, task } from '../core/store.ts'
+import { get, report, set, task } from '../core/store.ts'
 import {
   activities,
   gameplayError,
@@ -21,43 +21,17 @@ import {
 } from '../core/gameplay.ts'
 import { key, origin, type Point, type SpawnRow } from '../formats/map.ts'
 import { AssetContext, IconButton } from '../ui/widgets.tsx'
+import { BossEditor } from './boss.tsx'
+import { NumberInput, DesignReview, DesignActions } from './gameplay-controls.tsx'
 import { GameplayMap } from './gameplay-map.tsx'
 
-const help: Record<Activity, string> = {
+const help: Record<Gameplay['kind'], string> = {
   travel: 'Place a Travel NPC and an adjacent arrival at each end. The fare applies in both directions.',
   patrol:
     'Select a stationary NPC from the list or pick a green spawn marker. Click more tiles to add stops.',
   cutscene: 'Place a Watch NPC, then a camera and look target for each shot. Heights use 128 units per tile.',
   course:
     'Tag Start, the numbered pillars in order, then Finish. Use Abandon on any pillar to stop. The return tile stays clear.',
-}
-
-function NumberInput({
-  label,
-  value,
-  min = 0,
-  max,
-  change,
-}: {
-  label: string
-  value: number
-  min?: number
-  max: number
-  change: (n: number) => void
-}) {
-  return (
-    <label>
-      {label}
-      <input
-        type="number"
-        aria-label={label}
-        min={min}
-        max={max}
-        value={Number.isNaN(value) ? '' : value}
-        onChange={(e) => change(e.target.valueAsNumber)}
-      />
-    </label>
-  )
 }
 
 function Timeline({
@@ -136,15 +110,12 @@ function Timeline({
   )
 }
 
-export default function GameplayEditor({
-  project,
-  activity,
-  diff,
-}: {
-  project: Project
-  activity: Activity
-  diff: (patches: Patch[]) => ReactNode
-}) {
+export type DesignProps = { project: Project; diff: (patches: Patch[]) => ReactNode }
+export default function GameplayEditor({ activity, ...props }: DesignProps & { activity: Activity }) {
+  if (activity === 'boss') return <BossEditor {...props} />
+  return <MapEditor {...props} activity={activity} />
+}
+function MapEditor({ project, activity, diff }: DesignProps & { activity: Gameplay['kind'] }) {
   const assets = useContext(AssetContext)
   const [g, change] = useState(() => get().gameDrafts[activity] ?? newGameplay(activity))
   const [review, show] = useState<GameplayReview>()
@@ -358,32 +329,7 @@ export default function GameplayEditor({
   }
   if (review)
     return (
-      <>
-        <strong>
-          {g.name} · {review.patches.length} files
-        </strong>
-        <p>{help[activity]}</p>
-        {!!review.warnings.length && (
-          <div className="gameWarnings">
-            {review.warnings.map((w) => (
-              <div key={w}>{w}</div>
-            ))}
-          </div>
-        )}
-        {diff(review.patches)}
-        <footer>
-          <button onClick={() => show(undefined)}>Back to design</button>
-          <button
-            className="primary"
-            onClick={() => {
-              show(undefined)
-              void createGameplay(review.reviewId)
-            }}
-          >
-            Create {activities[activity].toLowerCase()}
-          </button>
-        </footer>
-      </>
+      <DesignReview g={g} review={review} back={() => show(undefined)} help={help[activity]} diff={diff} />
     )
   return (
     <>
@@ -566,23 +512,14 @@ export default function GameplayEditor({
           )}
         </div>
       </div>
-      <footer>
-        <button className="danger" onClick={discardGameplay}>
-          Discard design
-        </button>
-        <button onClick={() => set({ panel: null, error: '' })}>Keep draft</button>
-        <small className="right">{error || 'Closing keeps this draft in the open project.'}</small>
-        <button
-          className="primary"
-          disabled={!!error || legs.some((l) => l.error)}
-          onClick={() => {
-            reset()
-            void task('Checking maps and scripts', async () => show(await window.studio.previewGameplay(g)))
-          }}
-        >
-          Review files
-        </button>
-      </footer>
+      <DesignActions
+        error={error}
+        disabled={legs.some((l) => l.error)}
+        review={() => {
+          reset()
+          void task('Checking maps and scripts', async () => show(await window.studio.previewGameplay(g)))
+        }}
+      />
     </>
   )
 }

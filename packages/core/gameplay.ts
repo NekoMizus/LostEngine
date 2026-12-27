@@ -4,14 +4,17 @@ import type { NpcHandler } from '../formats/npc.ts'
 import { buildCollisionIndex, inspectStep, terrainAt, type CollisionCatalog } from './collision.ts'
 import { findRoute } from './route.ts'
 import type { Region } from './api.ts'
+import type { Boss } from './boss.ts'
 
 export const activities = {
   travel: 'Travel route',
   patrol: 'NPC patrol',
   cutscene: 'Cutscene',
   course: 'Checkpoint run',
+  boss: 'Boss encounter',
 }
 export type Activity = keyof typeof activities
+export type Design = Gameplay | Boss
 export type Shot = { height: number; aim: number; duration: number; delay: number; line: string }
 export type Gameplay = { name: string; points: Point[] } & (
   | { kind: 'travel'; members: boolean; coins: number }
@@ -25,7 +28,7 @@ export type Gameplay = { name: string; points: Point[] } & (
   | { kind: 'course'; limit: number; message: string; checkpoints: number }
 )
 export const newShot = (): Shot => ({ height: 480, aim: 120, duration: 5, delay: 0, line: '' })
-export function newGameplay(kind: Activity): Gameplay {
+export function newGameplay(kind: Gameplay['kind']): Gameplay {
   const base = { name: '', points: [] }
   switch (kind) {
     case 'travel':
@@ -55,7 +58,7 @@ export function pointLabels(g: Gameplay) {
       ]
   }
 }
-export function gameSymbol(g: Gameplay) {
+export function gameSymbol(g: Design) {
   return g.kind + '_' + g.name.toLowerCase().replace(/[ -]+/g, '_')
 }
 export function coursePillars(g: Extract<Gameplay, { kind: 'course' }>) {
@@ -73,16 +76,21 @@ export const tile = (p: Point) => ({ x: p.x & 63, z: p.z & 63, level: p.level })
 export function sceneLength(shots: Shot[]) {
   return shots.reduce((sum, s) => sum + s.duration + s.delay, 0)
 }
-function whole(n: number, min: number, max: number) {
+export function whole(n: number, min: number, max: number) {
   return Number.isInteger(n) && n >= min && n <= max
 }
-function plain(s: string) {
+export function plain(s: string) {
   return typeof s === 'string' && s.length <= 80 && !/[^\x20-\x7e]|[<>@|]/.test(s)
+}
+export function designName(name: string) {
+  if (typeof name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9 -]{0,23}$/.test(name) || name !== name.trim())
+    return 'Use 1–24 letters, digits, spaces or hyphens, starting with a letter.'
+  return ''
 }
 export function gameplayError(g: Gameplay) {
   if (typeof g.kind !== 'string' || !Object.hasOwn(activities, g.kind)) return 'Unknown activity.'
-  if (typeof g.name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9 -]{0,23}$/.test(g.name) || g.name !== g.name.trim())
-    return 'Use 1–24 letters, digits, spaces or hyphens, starting with a letter.'
+  const error = designName(g.name)
+  if (error) return error
   const pts = g.points
   if (!Array.isArray(pts) || pts.length > 18) return 'Too many targets.'
   for (const p of pts)

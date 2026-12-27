@@ -3437,3 +3437,77 @@ kbd {
 .cacheIssue {
   user-select: text;
 }
+
+.designLinks {
+  font-size: 12px;
+  line-height: 1.6;
+  overflow: auto;
+  max-height: 24vh;
+  user-select: text;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.bossDesign {
+  display: grid;
+  grid-template-columns: minmax(217px, 1fr) minmax(300px, 1.65fr) minmax(217px, 1fr);
+  flex: 1;
+  min-height: 0;
+  gap: 12px;
+  overflow: auto;
+}
+.bossDesign .designFields {
+  padding-right: 4px;
+  overflow-wrap: anywhere;
+}
+.bossDesign input,
+.bossDesign select {
+  min-width: 0;
+}
+.bossDesign strong svg,
+.bossSpeech {
+  color: var(--accent);
+}
+.bossLife {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  gap: 10px;
+  min-height: 320px;
+  padding: 5px;
+}
+.bossLife .designRow {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.bossLife .designRow:first-child {
+  font-size: 15px;
+  justify-content: space-between;
+}
+.bossLife .preview.large,
+.bossLife .animation {
+  width: 100%;
+  margin: 0;
+}
+.bossLife .preview.large {
+  min-height: 80px;
+}
+.bossLife .animation select {
+  display: none;
+}
+.bossHealth {
+  position: relative;
+  display: flex;
+}
+.bossHealth input {
+  width: 100%;
+  accent-color: #91d9c2;
+  padding: 0;
+  margin: 0;
+}
+.bossHealth i {
+  position: absolute;
+  pointer-events: none;
+  height: 100%;
+  width: 2px;
+  background: var(--accent);
+}

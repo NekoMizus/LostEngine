@@ -9,12 +9,15 @@ type Gameplay = { name: string; points: Point[] } & (
   | { kind: 'cutscene'; shots: { height: number; aim: number; duration: number; delay: number; line: string }[] }
   | { kind: 'course'; checkpoints: number; limit: number; message: string }
 )
-type GameplayReview = { reviewId: string; file: string; patches: Patch[]; warnings: string[] }
-newGameplay(kind: Activity): Gameplay
+type Design = Gameplay | Boss
+type GameplayReview = { reviewId: string; file: string; patches: Patch[]; warnings: string[]; links?: string[] }
+newGameplay(kind: Gameplay['kind']): Gameplay
 gameplayError(g: Gameplay): string
-previewGameplay(options: Gameplay): GameplayReview
+previewGameplay(options: Design): GameplayReview
 createGameplay(reviewId: string): string
 ```
+
+For a design without map points, see [boss encounters](boss.md).
 
 Use world X/Z 0–16383 and plane 0–3. Start the name with a letter, up to 24 ASCII letters, digits, spaces or hyphens. Prefix with kind and underscore, lowercase and collapse runs of spaces and hyphens to underscores. Scripts go under `scripts/general/scripts`, configs under `scripts/general/configs`. Both folders must exist.
 
@@ -29,6 +32,6 @@ Use world X/Z 0–16383 and plane 0–3. Start the name with a letter, up to 24 
 
 1. Gate on a clean map. Keep unfinished forms in `gameDrafts` by kind for the active root and revision. No map history changes. Preview using `window.studio.previewGameplay(g)`. Display `warnings` and all file diffs.
 2. [Workspace](workspace.md) validates disk sources and ownership, map bounds, occupancy, collision and assets. Include neighboring squares with overlapping scenery. Group edits by filename and reparse with proposed pack IDs. NPC IDs must fit 11 bits. Patrol and course variable names also check other variable kinds.
-3. Pass only the latest review ID to `window.studio.createGameplay`. The worker consumes it, regenerates and compares the batch including read-only map inputs, then publishes with guarded rollback and indexing. Never submit this review through ordinary `save`. Success returns the script path. Clear this draft and reload. On failure retain the form and request a fresh review.
+3. Pass only the latest review ID to `window.studio.createGameplay`. The worker consumes it, regenerates and compares the batch including read-only map, source and binary inputs, then publishes with guarded rollback and indexing. Never submit this review through ordinary `save`. Success returns the script path. Clear this draft and reload. On failure retain the form and request a fresh review.
 
 Example using the [two-way route](../humans/gameplay.md#connect-two-destinations) points in order, set `kind: 'travel'`, `name: 'Swift'`, `members: true`, `coins: 12`. Expect one map patch, `pack/npc.pack`, `travel_swift.npc` and `travel_swift.rs2`.

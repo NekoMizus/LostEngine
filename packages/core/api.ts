@@ -6,7 +6,7 @@ import type { GitChanges, GitFile, GitDiff } from './git.ts'
 import type { ExternalChanges } from './shared.ts'
 import type { MergeReview } from './merge.ts'
 import type { Extensions, ExtensionChange } from './extensions.ts'
-import type { Gameplay } from './gameplay.ts'
+import type { Design } from './gameplay.ts'
 import type { PlayOptions, PlayReply, PlayRequest, PlayStatus } from './playtest.ts'
 import type { ArtProvider } from './art.ts'
 import type { QuestOptions } from '../formats/quest.ts'
@@ -69,9 +69,9 @@ export type SquareOptions = { x: number; z: number; preset: 'grass' | 'ocean'; l
 export type SquareReview = { reviewId: string; name: string; patches: Patch[] }
 type FileReview = { reviewId: string; file: string; patches: Patch[] }
 export type QuestReview = FileReview
-export type GameplayReview = FileReview & { warnings: string[] }
+export type GameplayReview = FileReview & { warnings: string[]; links?: string[] }
 export interface ContentProvider extends ArtProvider {
-  previewGameplay(options: Gameplay): Promise<GameplayReview>
+  previewGameplay(options: Design): Promise<GameplayReview>
   createGameplay(reviewId: string): Promise<string>
   previewQuest(options: QuestOptions): Promise<QuestReview>
   createQuest(reviewId: string): Promise<string>
