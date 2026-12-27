@@ -1,3 +1,4 @@
+import { treeSchema, treeTable } from '../formats/progression.ts'
 import { gemSchema, gemTable } from '../formats/recipe.ts'
 import { SpawnInspector } from './spawn.tsx'
 import { Prefabs } from './prefabs.tsx'
@@ -282,6 +283,7 @@ const kinds: Record<string, string> = {
   inv: 'Inventories',
   dbtable: 'Tables',
   recipe: 'Recipes',
+  woodcutting: 'Woodcutting',
   dbrow: 'Rows',
   varp: 'Variables',
   param: 'Parameters',
@@ -300,7 +302,7 @@ export function Browser() {
   const scroll = useRef<HTMLDivElement>(null)
   const current = selected(get())
   const { catalog } = project!
-  const defs = useMemo(() => {
+  const defs = useMemo<Definition[]>(() => {
     if (kind === 'files')
       return project!.files.map((file) => ({
         kind,
@@ -312,6 +314,7 @@ export function Browser() {
         id: -1,
       }))
     if (kind === 'recipe') return catalog.dbrow?.filter((d) => d.fields.table === gemTable) ?? []
+    if (kind === 'woodcutting') return catalog.dbrow?.filter((d) => d.fields.table === treeTable) ?? []
     const list = catalog[kind] ?? []
     if (kind !== 'loc') return list
     const scores = new Map(featured.map((id, i) => [id, i]))
@@ -337,7 +340,11 @@ export function Browser() {
   }, [q, kind, project])
   const filtered = useMemo(() => {
     const paths = defs.filter(
-      (d) => !q || (d.name + ' ' + d.symbol).toLowerCase().includes(q.toLowerCase()) || String(d.id) === q,
+      (d) =>
+        !q ||
+        (kind === 'woodcutting' && d.fields.tree?.toLowerCase().includes(q.toLowerCase())) ||
+        (d.name + ' ' + d.symbol).toLowerCase().includes(q.toLowerCase()) ||
+        String(d.id) === q,
     )
     if (kind !== 'files' || !matches.length) return paths
     const lines = new Map(matches.map((m) => [m.file, m.line] as const).reverse())
@@ -401,6 +408,7 @@ export function Browser() {
             >
               {Object.entries(kinds)
                 .filter(([k]) => k !== 'recipe' || (project!.revision === 289 && gemSchema(catalog)))
+                .filter(([k]) => k !== 'woodcutting' || (project!.revision === 289 && treeSchema(catalog)))
                 .map(([k, v]) => (
                   <option key={k} value={k}>
                     {v}

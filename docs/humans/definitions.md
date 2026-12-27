@@ -124,3 +124,21 @@ Open `red_topaz_cutting`. At level 16, 122 of the 256 possible rolls succeed. A 
 - **Below-level name** and **Product name** change the wording in the level check and cutting messages. Omitted names come from the output item. These controls and success rates appear only for compatible table columns.
 - **Recipe**, **Fields** and **Source** share one draft. Edit just the selected row. Each input must be unique across the gem table. Use the suggested packed items and sequences, and fix new errors before review.
 - The preview follows the standard crafting script at 1× XP. Membership restrictions, custom scripts and server multipliers can affect actual results. Adding a new input to the table alone won't make it usable with a chisel. Check the cases in [RuneScript](scripts-and-spells.md#find-a-script) in `uncut_gem.rs2`. Other recipe formats use the general source editor.
+
+## Balance Woodcutting progression
+
+Use the **Progression** worksheet in revision 289 to compare how many successful chops it takes to reach a level. Use a practice copy of Content for the example.
+
+1. Under **Assets → Woodcutting**, search for `normal_tree_table` or a scenery symbol such as `lighttree2`. Select the result and choose **Edit definition**. You can also open the same definition under **Rows**.
+2. Leave **Starting XP** at 0 and **Target level** at 2. Level 2 takes 83 XP. At 25 XP per chop, normal trees need four successful chops. Enter 120 in **Successful chops/hour** to see a two-minute estimate.
+3. Expand **28 scenery symbols** to check which trees share the reward. In the original Content, changing this one row affects all 28. Change **Reward (tenths of XP)** from 250 to 325. The worksheet now shows 32.5 XP per chop, three successful chops and 1m 30s.
+4. Choose the line number under **Source** to check the edited row. Return to **Progression** and choose **Review changes**. Only `data=productexp,250` should change to `data=productexp,325` under `[normal_tree_table]`.
+5. Choose **Save file**, then [compile and play](building-and-playing.md). Take an axe and leave inventory space for logs. At the standard XP rate, two successful normal chops should give two logs and 65 Woodcutting XP. The client displays whole XP totals.
+
+### Read the comparison
+
+- **Starting XP** accepts up to one decimal place, from 0 to 200 million. Choose a target from level 1 to 99. The worksheet finds the starting level and rounds the remaining chops up. If you already reached the target, it shows zero chops.
+- Each row assumes you use that tree for the whole interval. **Locked** means your starting level is too low. **No XP** means the reward is zero. **Unknown** means the worksheet cannot determine the value. Select another row by clicking its symbol.
+- Enter a measured rate of successful, XP-awarding chops per hour. The same rate applies to every tree. Leave it blank to compare counts alone. The worksheet assumes 1× XP, unboosted levels and access to the tree. Membership, quest access, equipment, custom scripts and special rewards such as maple donations on Miscellania can change actual results.
+- Changing the starting XP, target or rate only updates the preview. **Required level** and **Reward** edit Content. Level 0 allows a level 1 player to start. Jungle trees use a quest script that ignores this field, so their level control is disabled.
+- Only existing, unique decimal literals are editable. Save or **Reset edits** before switching trees. During a worksheet edit, **Source** is a read-only preview. With no pending worksheet edit, use **Fields** or **Source** for general editing. Finish those edits before returning to **Progression**.

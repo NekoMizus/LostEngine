@@ -1,3 +1,4 @@
+import { thresholds } from '../packages/formats/progression.ts'
 import { execFileSync, fork } from 'node:child_process'
 import { once } from 'node:events'
 import { baseHeight } from '../packages/core/height.ts'
@@ -2667,6 +2668,103 @@ test('Gem recipes preserve neighbors and enforce the new Crafting level in a pri
       timeout: 45000,
       env: { ...process.env, NODE_XPRATE: '1' },
     })
+  } finally {
+    await close()
+  }
+})
+
+test('Woodcutting progression matches a successful chop in a private world', async ({}, info) => {
+  test.setTimeout(160000)
+  const { app, root, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const file = path.join(root, 'scripts/skill_woodcutting/configs/trees.dbrow')
+    const read = () => fs.readFileSync(file, 'utf8')
+    const before = read()
+    const modal = page.getByRole('dialog')
+    const button = (name: string) => modal.getByRole('button', { name, exact: true })
+    const field = (name: string) => modal.getByLabel(name, { exact: true })
+    const normal = modal.getByRole('row').filter({ hasText: 'normal_tree_table' })
+    async function open() {
+      await expect(page.locator('.busy')).toHaveCount(0)
+      await page.getByLabel('Asset category').selectOption('woodcutting')
+      await page.getByPlaceholder('Search woodcutting').fill('lighttree2')
+      await page.locator('.asset[title^="normal_tree_table"]').click()
+      await page.getByText('Edit definition').click()
+      await expect(button('Progression')).toBeVisible()
+    }
+    await page.setViewportSize({ width: 1200, height: 900 })
+    await open()
+    await expect(normal.getByRole('cell', { name: '4', exact: true })).toBeVisible()
+    await expect(normal).toContainText('25 XP')
+    await field('Successful chops/hour').fill('120')
+    await expect(normal).toContainText('2m')
+    await field('Starting XP').fill('82.9')
+    await expect(normal).toContainText('30s')
+    await field('Starting XP').fill('83')
+    await expect(normal).toContainText('Target reached')
+    await field('Starting XP').fill('0')
+    await button('jungle_tree_table').click()
+    await expect(field('Required level')).toBeDisabled()
+    await button('Source for oak_tree_table').click()
+    await expect(field('Source')).toHaveValue(before)
+    await button('Progression').click()
+    await expect(field('Required level')).toHaveValue('15')
+    await button('normal_tree_table').click()
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Required level').fill('2')
+    await expect(normal).toContainText('Locked')
+    await button('Reset edits').click()
+    await field('Reward (tenths of XP)').fill('-1')
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Reward (tenths of XP)').fill('0')
+    await expect(normal).toContainText('No XP')
+    await field('Reward (tenths of XP)').fill('325')
+    await expect(normal).toContainText('32.5 XP')
+    await expect(normal).toContainText('1m 30s')
+    await expect(button('oak_tree_table')).toBeDisabled()
+    await modal.screenshot({ path: info.outputPath('training.png') })
+    const after = before.replace('productexp,250', 'productexp,325')
+    await button('Source').click()
+    await expect(field('Source')).toHaveValue(after)
+    await expect(field('Source')).not.toBeEditable()
+    await button('Progression').click()
+    await button('Review changes').click()
+    await expect(modal.locator('.add')).toHaveText('+data=productexp,325')
+    await button('Cancel').click()
+    expect(read()).toBe(before)
+    await expect(normal).toContainText('1m 30s')
+    await button('Review changes').click()
+    fs.writeFileSync(file, before + '// conflict')
+    await button('Save file').click()
+    await expect(page.locator('.toast.error')).toContainText('changed outside')
+    fs.writeFileSync(file, before)
+    await button('Save file').click()
+    await expect(modal).toHaveCount(0)
+    expect(read()).toBe(after)
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await open()
+    await expect(field('Reward (tenths of XP)')).toHaveValue('325')
+    await modal.screenshot({ path: info.outputPath('compact.png') })
+    await button('Close').click()
+    if (!fs.existsSync('dist/engine289.mjs')) return
+    await page.getByText('Build', { exact: true }).click()
+    await page.getByText('Compile project · 289').click()
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 60000 })
+    if (await page.locator('.toast.error').count())
+      throw Error(await page.locator('.toast.error').innerText())
+    await expect(modal).toContainText('Verified 2136')
+    if (await page.locator('button.play').isDisabled()) return
+    const cwd = await modal.locator('code.filepath').innerText()
+    execFileSync(
+      process.execPath,
+      [path.resolve('tests/progression-world.mjs'), JSON.stringify(thresholds)],
+      {
+        cwd,
+        timeout: 45000,
+        env: { ...process.env, NODE_XPRATE: '1' },
+      },
+    )
   } finally {
     await close()
   }

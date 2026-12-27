@@ -2301,3 +2301,82 @@ kbd {
     margin-top: 6px;
   }
 }
+
+.sourceBody:has(.progression) .filepath {
+  margin: 0;
+}
+.progression {
+  overflow: auto;
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.trainingInputs,
+.treeSettings {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.25fr 1.6fr;
+  gap: 12px;
+  align-items: center;
+}
+.treeSettings {
+  background: var(--input);
+  border: 1px solid var(--border);
+  padding: 12px;
+  border-radius: 6px;
+  grid-template-columns: 1.5fr 1fr 1.3fr 1.25fr;
+  align-items: start;
+}
+.progression label,
+.trainingInputs > div,
+.treeSettings > div {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.progression input {
+  min-width: 0;
+  width: 100%;
+}
+.progression strong,
+.progression [role='alert'],
+.progression tr[aria-selected='true'] {
+  color: var(--accent);
+}
+.progression small,
+.progression summary,
+.progression th {
+  color: var(--muted);
+  font-size: 12px;
+}
+.progression summary {
+  cursor: pointer;
+}
+.progression code {
+  user-select: text;
+}
+.progression table {
+  border-collapse: collapse;
+  text-align: right;
+}
+.progression tr {
+  border-bottom: 1px solid var(--border);
+}
+.progression tr[aria-selected='true'] {
+  background: var(--tint);
+}
+.progression th,
+.progression td {
+  padding: 2px 8px;
+}
+.progression th:first-child,
+.progression td:first-child {
+  text-align: left;
+}
+.progression button {
+  padding: 4px;
+}
+.progression td button:disabled {
+  opacity: 0.8;
+}

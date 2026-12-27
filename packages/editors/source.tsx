@@ -1,7 +1,9 @@
 import { RecipeEditor } from './recipe.tsx'
+import { ProgressionEditor } from './progression.tsx'
+import { treeMethods, treeDraft, type TreeEdits } from '../formats/progression.ts'
 import { recipeDraft } from '../formats/recipe.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Dices, Gem, Store, FileCode2, List, Swords } from 'lucide-react'
+import { Copy, Dices, Gem, Store, FileCode2, List, Swords, TreePine } from 'lucide-react'
 import { ShopEditor } from './shop.tsx'
 import { stocked, shopStock } from '../formats/shop.ts'
 import { DropEditor } from './drops.tsx'
@@ -235,6 +237,21 @@ export function SourceEditor() {
   )
   const recipe = gem?.recipe
   const showRecipe = recipe && recipeTab && !raw
+  const methods = useMemo(
+    () =>
+      kind === 'dbrow' && project?.revision === 289 ? treeMethods(project.catalog, project.itemIndex!) : [],
+    [project, kind],
+  )
+  const tree = methods.find((m) => m.row.file === file && m.row.line === line)
+  const [progression, showProgression] = useState(true)
+  const [trainingInputs, calculate] = useState({ start: '0', target: '2', rate: '' })
+  const [treeEdits, editTree] = useState<TreeEdits>({})
+  const wood = useMemo(
+    () => (tree && original ? treeDraft(original, tree, treeEdits) : undefined),
+    [original, tree, treeEdits],
+  )
+  const showTrees = wood && progression && !raw
+  const sourceText = wood?.changed ? wood.after : text
   const currentLine = isolated ? 1 : (recipe?.row.line ?? currentInventory?.line ?? line)
   const form = useMemo(
     () => (/\.(rs2|constant)$/.test(file) ? undefined : record(text, currentLine)),
@@ -255,7 +272,7 @@ export function SourceEditor() {
   const baseline = useMemo(() => (visual ? record(original!, line)!.fields : []), [visual, original, line])
   const issues =
     visual && form ? (item ? itemIssues : combatIssues)(form.fields, project!.itemIndex!, baseline) : []
-  let warning = gem?.warning ?? ''
+  let warning = gem?.warning ?? (showTrees || wood?.changed ? wood?.warning : '') ?? ''
   if (shop && currentInventory) {
     const malformed = Object.keys(currentInventory.fields).find(
       (key) => key.startsWith('stock') && !/^stock\d+$/.test(key),
@@ -328,7 +345,7 @@ export function SourceEditor() {
   useEffect(() => {
     const el = ref.current
     if (el && original !== undefined) {
-      const index = text
+      const index = sourceText
         .replaceAll('\r\n', '\n')
         .split('\n')
         .slice(0, target - 1)
@@ -340,7 +357,8 @@ export function SourceEditor() {
       el.focus()
     }
   }, [original, showSource, moving, drops])
-  const changed = creating || !!draft || (original !== undefined && (copy || text !== original))
+  const changed =
+    creating || !!draft || !!wood?.changed || (original !== undefined && (copy || text !== original))
   useEffect(() => {
     set({ sourceDirty: changed })
     return () => set({ sourceDirty: false })
@@ -349,7 +367,7 @@ export function SourceEditor() {
     if (!changed || draft || warning || original === undefined) return
     try {
       if (creating) review({ file, before: '', after: text, create: true })
-      else if (!copy) review({ file, after: text, before: original })
+      else if (!copy) review({ file, after: sourceText, before: original })
       else {
         if (project!.catalog[kind].some((d) => d.symbol === symbol))
           throw Error('This symbol already exists.')
@@ -421,6 +439,19 @@ export function SourceEditor() {
       )}
       {form && (
         <div className="formatBar">
+          {wood && (
+            <button
+              className={showTrees ? 'active' : ''}
+              disabled={text !== original}
+              onClick={() => {
+                rawMode(false)
+                showProgression(true)
+              }}
+            >
+              <TreePine />
+              Progression
+            </button>
+          )}
           {recipe && (
             <button
               className={showRecipe ? 'active' : ''}
@@ -446,13 +477,14 @@ export function SourceEditor() {
             </button>
           )}
           <button
-            disabled={copy && !visual}
-            className={!raw && !combat && !showRecipe && !showShop ? 'active' : ''}
+            disabled={(copy && !visual) || wood?.changed}
+            className={!raw && !combat && !showRecipe && !showShop && !showTrees ? 'active' : ''}
             onClick={() => {
               rawMode(false)
               showCombat(false)
               chooseShop(false)
               chooseRecipe(false)
+              showProgression(false)
             }}
           >
             <List />
@@ -470,10 +502,15 @@ export function SourceEditor() {
               Combat
             </button>
           )}
-          <button disabled={copy && !visual} className={raw ? 'active' : ''} onClick={() => rawMode(true)}>
+          <button
+            disabled={(copy && !visual) || (wood?.changed && !!wood.warning)}
+            className={raw ? 'active' : ''}
+            onClick={() => rawMode(true)}
+          >
             <FileCode2 />
             Source
           </button>
+          {wood?.changed && raw && <small>Read-only · Return to Progression to edit</small>}
           {(!raw || isolated) && ['npc', 'loc', 'obj'].includes(kind) && (
             <button className={'right ' + (copy ? 'active' : '')} onClick={toggleCopy}>
               <Copy />
@@ -525,7 +562,8 @@ export function SourceEditor() {
           spellCheck={false}
           ref={ref}
           wrap="off"
-          value={text.slice(bodyStart)}
+          value={sourceText.slice(bodyStart)}
+          readOnly={!!wood?.changed}
           onChange={(e) => {
             const value = e.target.value
             rawMode(true)
@@ -533,6 +571,27 @@ export function SourceEditor() {
               text.slice(0, bodyStart) +
                 (original?.includes('\r\n') ? value.replaceAll('\n', '\r\n') : value),
             )
+          }}
+        />
+      ) : showTrees && tree ? (
+        <ProgressionEditor
+          methods={methods}
+          selected={tree}
+          draft={wood}
+          inputs={trainingInputs}
+          calculate={calculate}
+          edit={editTree}
+          select={({ row }, source) => {
+            if (row.file !== file) {
+              load(undefined)
+              change('')
+            }
+            if (row.file !== file || row.line !== line) {
+              editTree({})
+              set({ modalSource: { file: row.file, line: row.line } })
+            }
+            jump(row.line)
+            rawMode(source)
           }}
         />
       ) : showRecipe && recipe ? (

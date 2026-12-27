@@ -18,6 +18,8 @@
 
 [Edit a gem recipe](humans/definitions.md#edit-a-gem-recipe) and check Crafting requirements, success chances and XP in revision 289.
 
+[Balance Woodcutting progression](humans/definitions.md#balance-woodcutting-progression) and compare successful chops and training time in revision 289.
+
 [Edit weighted drops](humans/scripts-and-spells.md#edit-weighted-drops) and check exact odds before saving a revision 289 script.
 
 [Design a revision 289 NPC](humans/definitions.md#design-an-npc), preview a new outfit and check which actions have scripts before placing a spawn.
