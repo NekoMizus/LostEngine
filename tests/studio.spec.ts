@@ -16,6 +16,40 @@ async function isMuted(app: ElectronApplication, page: Page) {
   return window.evaluate((win) => win.webContents.isAudioMuted())
 }
 
+async function playMuted(app: ElectronApplication, page: Page) {
+  const popup = app.waitForEvent('window', { timeout: 55000 }).catch(() => undefined)
+  await page.getByRole('button', { name: 'Play muted' }).click()
+  await expect(page.locator('.busy')).toHaveCount(0, { timeout: 55000 })
+  if (await page.locator('.toast.error').count()) throw Error(await page.locator('.toast.error').innerText())
+  const client = await popup
+  if (!client) throw Error('No playtest window')
+  await expect(client.locator('canvas#canvas')).toBeVisible()
+  expect(await isMuted(app, client)).toBe(true)
+  expect(await isMuted(app, page)).toBe(false)
+  return client
+}
+
+async function openMutedClient(app: ElectronApplication, address: string, partition: string) {
+  expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+  const popup = app.waitForEvent('window')
+  await app.evaluate(
+    async ({ BrowserWindow }, { url, partition }) => {
+      const win = new BrowserWindow({
+        width: 980,
+        height: 720,
+        webPreferences: { sandbox: true, partition },
+      })
+      win.webContents.setAudioMuted(true)
+      await win.loadURL(url)
+    },
+    { url: address + '/rs2.cgi', partition },
+  )
+  const client = await popup
+  await expect(client.locator('canvas#canvas')).toBeVisible()
+  expect(await isMuted(app, client)).toBe(true)
+  return client
+}
+
 async function launchStudio(prepare?: (map: string) => void) {
   test.skip(!fs.existsSync(content), 'Requires local revision 289 Content')
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lostengine-'))
@@ -269,16 +303,7 @@ test('Lumbridge → rotate → undo/redo → save → pack', async ({}, info) =>
     await page.waitForTimeout(600)
     await page.screenshot({ path: info.outputPath('compact.png') })
     if (fs.existsSync('dist/engine289.mjs')) {
-      const popup = app.waitForEvent('window', { timeout: 55000 }).catch(() => undefined)
-      await page.getByRole('button', { name: 'Play muted' }).click()
-      await expect(page.locator('.busy')).toHaveCount(0, { timeout: 50000 })
-      if (await page.locator('.toast.error').count())
-        throw Error(await page.locator('.toast.error').innerText())
-      const client = await popup
-      if (!client) throw Error('No playtest window')
-      await expect(client.locator('canvas#canvas')).toBeVisible()
-      expect(await isMuted(app, client)).toBe(true)
-      expect(await isMuted(app, page)).toBe(false)
+      const client = await playMuted(app, page)
       await client.waitForTimeout(4000)
       await client.screenshot({ path: info.outputPath('play.png') })
       const canvas = client.locator('canvas#canvas')
@@ -2021,16 +2046,8 @@ inv_setslot(worn, ^wearpos_lhand, wooden_shield, 1);
 buildappearance(worn);`,
       ),
     )
-    const popup = app.waitForEvent('window', { timeout: 55000 }).catch(() => undefined)
-    await page.getByTitle('Playtest').click()
-    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 55000 })
-    if (await page.locator('.toast.error').count())
-      throw Error(await page.locator('.toast.error').innerText())
-    const client = await popup
-    if (!client) throw Error('No playtest window')
+    const client = await playMuted(app, page)
     const canvas = client.locator('canvas#canvas')
-    await expect(canvas).toBeVisible()
-    expect(await isMuted(app, client)).toBe(false)
     await client.waitForTimeout(4000)
     await canvas.click({ position: { x: 462, y: 291 } })
     await client.waitForTimeout(250)
@@ -2194,19 +2211,8 @@ p_opnpc(2);
         if (typeof m === 'object' && m && 'seq' in m) events.push(m as (typeof events)[number])
       })
       const [address] = await once(world, 'message', { signal: AbortSignal.timeout(45000) })
-      expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-      const popup = app.waitForEvent('window')
-      await app.evaluate(async ({ BrowserWindow }, url) => {
-        const win = new BrowserWindow({
-          width: 980,
-          height: 720,
-          webPreferences: { sandbox: true, partition: 'combat-test' },
-        })
-        await win.loadURL(url)
-      }, address + '/rs2.cgi')
-      const client = await popup
+      const client = await openMutedClient(app, address, 'combat-test')
       const canvas = client.locator('canvas#canvas')
-      await expect(canvas).toBeVisible()
       await client.waitForTimeout(4000)
       await canvas.click({ position: { x: 462, y: 291 } })
       await client.waitForTimeout(250)
@@ -2517,19 +2523,8 @@ p_opnpc(3);
         if (typeof m === 'object' && m && 'count' in m) events.push(m as (typeof events)[number])
       })
       const [address] = await once(world, 'message', { signal: AbortSignal.timeout(45000) })
-      expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
-      const popup = app.waitForEvent('window')
-      await app.evaluate(async ({ BrowserWindow }, url) => {
-        const win = new BrowserWindow({
-          width: 980,
-          height: 720,
-          webPreferences: { sandbox: true, partition: 'shop-test' },
-        })
-        await win.loadURL(url)
-      }, address + '/rs2.cgi')
-      const client = await popup
+      const client = await openMutedClient(app, address, 'shop-test')
       const canvas = client.locator('canvas#canvas')
-      await expect(canvas).toBeVisible()
       await client.waitForTimeout(4000)
       await canvas.click({ position: { x: 462, y: 291 } })
       await client.waitForTimeout(250)
