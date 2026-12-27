@@ -19,7 +19,7 @@ interface ContentProvider {
 interface Desktop extends ContentProvider {
   listPrefabs(): Promise<Library>
   editPrefab(change: PrefabChange): Promise<Library>
-  play(): Promise<BuildResult>
+  play(muted?: boolean): Promise<BuildResult>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
   inspect(archive: number, id: number): Promise<CacheFile[]>
@@ -38,7 +38,7 @@ interface Desktop extends ContentProvider {
 | `source / save / find` | Project-relative script paths. Map text via `region`, map saves via `Patch`. |
 | `build` | Square name → one. Empty string → all. `full` → reuse eligible previous output. `clean` → fresh. [BuildResult](packing.md) |
 | `listPrefabs / editPrefab` | [Prefab storage](#prefab-storage) scoped to the active project and revision. |
-| `play()` | Full build → fork local world → playtest window. Closing window stops child. |
+| `play(muted?)` | Full build → fork local world → playtest window. Only `true` mutes the new window via `webContents.setAudioMuted` before navigation. Defaults to unmuted on each launch. Closing the window stops the child. |
 | `cacheOpen` | true + latest output → `data/pack` under it. Otherwise picker, cancel → null. Call before [groups/inspect](cache.md). |
 | `reveal()` | Opens latest output folder if present. |
 | `dirty` | Synchronous notification controlling close confirmation. |

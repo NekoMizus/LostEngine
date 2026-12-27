@@ -1,7 +1,7 @@
 import { execFileSync, fork } from 'node:child_process'
 import { once } from 'node:events'
 import { baseHeight } from '../packages/core/height.ts'
-import { test, expect, _electron as electron } from '@playwright/test'
+import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 import { diff, Jimp } from 'jimp'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -10,6 +10,11 @@ import { MapBuild } from '../packages/packer/build.ts'
 import { readMap, origin, key } from '../packages/formats/map.ts'
 import { packMap } from '../packages/packer/maps.ts'
 const content = path.resolve(process.env.LOSTENGINE_CONTENT || '.ai/LostCity/Content')
+async function isMuted(app: ElectronApplication, page: Page) {
+  const window = await app.browserWindow(page)
+  return window.evaluate((win) => win.webContents.isAudioMuted())
+}
+
 async function launchStudio(prepare?: (map: string) => void) {
   test.skip(!fs.existsSync(content), 'Requires local revision 289 Content')
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lostengine-'))
@@ -131,6 +136,7 @@ test('Lumbridge → rotate → undo/redo → save → pack', async ({}, info) =>
     await expect(page.locator('.identity')).toContainText('1278', { timeout: 15000 })
     if (!fs.existsSync('dist/engine289.mjs')) {
       await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeDisabled()
+      await expect(page.getByRole('button', { name: 'Play muted' })).toBeDisabled()
       await page.getByText('Build', { exact: true }).click()
       await expect(page.getByText('Compile project · 289')).toBeDisabled()
       await page.getByText('Build', { exact: true }).click()
@@ -263,13 +269,15 @@ test('Lumbridge → rotate → undo/redo → save → pack', async ({}, info) =>
     await page.screenshot({ path: info.outputPath('compact.png') })
     if (fs.existsSync('dist/engine289.mjs')) {
       const popup = app.waitForEvent('window', { timeout: 55000 }).catch(() => undefined)
-      await page.getByTitle('Playtest').click()
+      await page.getByRole('button', { name: 'Play muted' }).click()
       await expect(page.locator('.busy')).toHaveCount(0, { timeout: 50000 })
       if (await page.locator('.toast.error').count())
         throw Error(await page.locator('.toast.error').innerText())
       const client = await popup
       if (!client) throw Error('No playtest window')
       await expect(client.locator('canvas#canvas')).toBeVisible()
+      expect(await isMuted(app, client)).toBe(true)
+      expect(await isMuted(app, page)).toBe(false)
       await client.waitForTimeout(4000)
       await client.screenshot({ path: info.outputPath('play.png') })
       const canvas = client.locator('canvas#canvas')
@@ -2021,6 +2029,7 @@ buildappearance(worn);`,
     if (!client) throw Error('No playtest window')
     const canvas = client.locator('canvas#canvas')
     await expect(canvas).toBeVisible()
+    expect(await isMuted(app, client)).toBe(false)
     await client.waitForTimeout(4000)
     await canvas.click({ position: { x: 462, y: 291 } })
     await client.waitForTimeout(250)

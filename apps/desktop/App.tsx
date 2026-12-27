@@ -9,6 +9,7 @@ import { lazy, Suspense, useState, useEffect, useMemo } from 'react'
 import { structuredPatch } from 'diff'
 import {
   Play,
+  VolumeX,
   FolderOpen,
   Undo2,
   Redo2,
@@ -301,6 +302,7 @@ function Menu() {
       ['Compile project · 289', () => build('full'), !!s.project?.canCompile],
       ['Clean compile', () => build('clean'), !!s.project?.canCompile],
       ['Playtest', play, !!s.project?.canPlay],
+      ['Play muted', () => play(true), !!s.project?.canPlay],
     ],
     Help: [['Viewport controls', () => set({ panel: 'help' })]],
   }
@@ -363,6 +365,9 @@ function selectTool(name: Tool) {
 }
 function Toolbar() {
   const s = useStudio()
+  const playUnavailable = s.project?.canPlay
+    ? undefined
+    : 'Requires revision 289 Content and a local 289 Engine with client and key'
   return (
     <div className="toolbar">
       <IconButton title="Undo (Ctrl Z)" disabled={!s.undoStack.length} click={() => undo()}>
@@ -415,16 +420,21 @@ function Toolbar() {
       <i />
       <button
         disabled={!s.project?.canPlay}
-        title={
-          s.project?.canPlay
-            ? 'Playtest'
-            : 'Requires revision 289 Content and a local 289 Engine with client and key'
-        }
+        title={playUnavailable ?? 'Playtest'}
         className="play"
-        onClick={play}
+        onClick={() => play()}
       >
         <Play />
         Play
+      </button>
+      <button
+        disabled={!s.project?.canPlay}
+        title={playUnavailable ?? 'Play muted'}
+        aria-label="Play muted"
+        onClick={() => play(true)}
+      >
+        <VolumeX />
+        <span className="playMutedLabel">Play muted</span>
       </button>
       <button className="primary" onClick={() => build()}>
         <Package />

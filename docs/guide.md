@@ -36,7 +36,7 @@
 
 ## Build and play
 
-[Pack a map or run a local playtest](humans/building-and-playing.md). Full compilation and play require the revision 289 integration. [Inspect pack outputs](ai/packing.md) for file names and verification rules.
+[Pack a map or run a local playtest with or without sound](humans/building-and-playing.md). Full compilation and play require the revision 289 integration. [Inspect pack outputs](ai/packing.md) for file names and verification rules.
 
 ## Command line
 

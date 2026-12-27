@@ -9,7 +9,7 @@ export function stopPlay() {
   child = undefined
   playWindow = undefined
 }
-export async function play(stage: string) {
+export async function play(stage: string, muted: boolean) {
   stopPlay()
   const worker = (child = fork(path.join(__dirname, 'play.mjs'), [], {
     cwd: stage,
@@ -51,6 +51,7 @@ export async function play(stage: string) {
       },
     }))
     win.setMenu(null)
+    win.webContents.setAudioMuted(muted)
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     win.webContents.on('will-navigate', (e) => e.preventDefault())
     win.on('closed', () => {

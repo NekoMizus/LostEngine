@@ -4,7 +4,7 @@ const call = (op: string, arg?: unknown) => ipcRenderer.invoke('studio', op, arg
 const studio: Desktop = {
   listPrefabs: () => call('listPrefabs'),
   editPrefab: (change) => call('editPrefab', change),
-  play: () => call('play'),
+  play: (muted) => call('play', muted),
   cacheOpen: (last) => call('cacheOpen', last),
   groups: (archive) => call('groups', archive),
   inspect: (archive, id) => call('inspect', [archive, id]),

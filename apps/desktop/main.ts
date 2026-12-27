@@ -120,7 +120,7 @@ app.whenReady().then(() => {
     if (op === 'play') {
       const result = (await send('build', 'full')) as BuildResult
       latest = result.output!
-      await play(latest)
+      await play(latest, arg === true)
       return result
     }
     if (op === 'reveal') {

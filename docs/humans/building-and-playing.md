@@ -8,6 +8,7 @@ Save your work first. Pick the action that matches what you want to check.
 | Export every area | **Build → Pack all maps** | All project squares |
 | Check scripts and build the game data | **Build → Compile project · 289** | A game cache and server data |
 | Try your changes in the game | **Play** | A local game window |
+| Test without sound | **Play muted** | A local game window with all audio muted |
 
 ## Find your map files
 
@@ -30,9 +31,11 @@ When you see **Project build complete**, choose **Show files**. The game data is
 
 ## Try the game
 
-1. Click **Play**. LostEngine compiles the saved project and opens a local world on this computer.
+1. Click **Play** for normal sound or **Play muted** for silence. On a narrow toolbar, **Play muted** is the crossed-out speaker next to **Play**. You can also choose **Build → Play muted**. LostEngine compiles the saved project and opens a local world on this computer.
 2. Choose **Existing User**. Use throwaway details such as `preview` and `local`. Keep personal passwords out of playtests.
 3. Check your changes in the game. Close the playtest window to stop the world. Its player saves stay with that build.
+
+Muting applies only to that playtest window, starting before the game loads. It leaves your system volume unchanged. To play with sound again, close the window and click **Play**.
 
 The editor stores exports under `builds` in its user data folder. A full build can use about 190 MB. Use **Show files** to locate the folder. Keep any exports and player saves you want before removing old builds.
 

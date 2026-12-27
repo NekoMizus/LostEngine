@@ -1304,10 +1304,10 @@ export function build(all: boolean | 'full' | 'clean' = false) {
     set({ result, panel: 'build' })
   })
 }
-export function play() {
+export function play(muted = false) {
   if (!ready()) return
   return task('Compiling and starting a local world', async () => {
-    const result = await window.studio.play()
+    const result = await window.studio.play(muted)
     set({ result })
     notice('Local world running. Close the playtest window to stop it.')
   })

@@ -60,7 +60,7 @@ export interface ContentProvider {
 export interface Desktop extends ContentProvider {
   listPrefabs(): Promise<Library>
   editPrefab(change: PrefabChange): Promise<Library>
-  play(): Promise<BuildResult>
+  play(muted?: boolean): Promise<BuildResult>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
   inspect(archive: number, id: number): Promise<CacheFile[]>
