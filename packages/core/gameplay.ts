@@ -1,7 +1,7 @@
 import { key, origin, squareName, type Point } from '../formats/map.ts'
 import type { Definition } from '../formats/definitions.ts'
 import type { NpcHandler } from '../formats/npc.ts'
-import { buildCollisionIndex, inspectStep, terrainAt, type CollisionCatalog } from './collision.ts'
+import { buildCollisionIndex, inspectStep, neighbor, terrainAt, type CollisionCatalog } from './collision.ts'
 import { findRoute } from './route.ts'
 import type { Region } from './api.ts'
 import type { Boss } from './boss.ts'
@@ -12,11 +12,23 @@ export const activities = {
   cutscene: 'Cutscene',
   course: 'Checkpoint run',
   boss: 'Boss encounter',
+  skill: 'Custom skill',
 }
 export type Activity = keyof typeof activities
 export type Design = Gameplay | Boss
 export type Shot = { height: number; aim: number; duration: number; delay: number; line: string }
 export type Gameplay = { name: string; points: Point[] } & (
+  | {
+      kind: 'skill'
+      symbol: string
+      thresholds: number[]
+      training: string
+      xp: number
+      unlock: number
+      advanced: string
+      advancedXp: number
+      ticks: number
+    }
   | { kind: 'travel'; members: boolean; coins: number }
   | {
       kind: 'patrol'
@@ -27,10 +39,26 @@ export type Gameplay = { name: string; points: Point[] } & (
   | { kind: 'cutscene'; shots: Shot[] }
   | { kind: 'course'; limit: number; message: string; checkpoints: number }
 )
+export type Skill = Extract<Gameplay, { kind: 'skill' }>
+export const maxSkillXp = 2147483647
 export const newShot = (): Shot => ({ height: 480, aim: 120, duration: 5, delay: 0, line: '' })
 export function newGameplay(kind: Gameplay['kind']): Gameplay {
   const base = { name: '', points: [] }
   switch (kind) {
+    case 'skill':
+      return {
+        kind,
+        name: 'Surveying',
+        symbol: 'surveying',
+        points: [],
+        thresholds: [0, 10, 20, 35, 50],
+        training: 'Survey',
+        xp: 10,
+        ticks: 3,
+        unlock: 3,
+        advanced: 'Triangulate',
+        advancedXp: 30,
+      }
     case 'travel':
       return { ...base, kind, members: false, coins: 0 }
     case 'patrol':
@@ -43,6 +71,8 @@ export function newGameplay(kind: Gameplay['kind']): Gameplay {
 }
 export function pointLabels(g: Gameplay) {
   switch (g.kind) {
+    case 'skill':
+      return ['Landmark']
     case 'travel':
       return ['A · Travel NPC', 'A · Arrival', 'B · Travel NPC', 'B · Arrival']
     case 'patrol':
@@ -59,6 +89,7 @@ export function pointLabels(g: Gameplay) {
   }
 }
 export function gameSymbol(g: Design) {
+  if (g.kind === 'skill') return 'skill_' + g.symbol
   return g.kind + '_' + g.name.toLowerCase().replace(/[ -]+/g, '_')
 }
 export function coursePillars(g: Extract<Gameplay, { kind: 'course' }>) {
@@ -87,10 +118,44 @@ export function designName(name: string) {
     return 'Use 1–24 letters, digits, spaces or hyphens, starting with a letter.'
   return ''
 }
+export function skillError(g: Skill) {
+  if (typeof g.symbol !== 'string' || !/^[a-z][a-z0-9_]{0,23}$/.test(g.symbol))
+    return 'Use up to 24 lowercase letters, digits or underscores, starting with a letter.'
+  const levels = g.thresholds
+  if (!Array.isArray(levels) || !whole(levels.length, 2, 99) || levels[0] !== 0)
+    return 'Use 2–99 levels starting at 0 XP.'
+  for (let i = 1; i < levels.length; i++)
+    if (!whole(levels[i], levels[i - 1] + 1, maxSkillXp))
+      return 'Level ' + (i + 1) + ' needs a higher whole XP total, up to ' + maxSkillXp + '.'
+  if (!whole(g.unlock, 2, levels.length)) return 'Unlock the second action at level 2–' + levels.length + '.'
+  if (!whole(g.ticks, 1, 100)) return 'Choose 1–100 ticks per action.'
+  if (!whole(g.xp, 1, maxSkillXp) || !whole(g.advancedXp, 1, maxSkillXp))
+    return 'Use 1–' + maxSkillXp + ' whole XP per action.'
+  const names = new Set(['hidden', 'progress', 'examine', 'walk here', 'cancel'])
+  for (const action of [g.training, g.advanced]) {
+    if (typeof action !== 'string' || !/^[a-zA-Z][a-zA-Z -]{0,15}$/.test(action) || action !== action.trim())
+      return 'Use 1–16 letters, spaces or hyphens per action, starting with a letter.'
+    if (names.has(action.toLowerCase())) return 'Use two distinct, unreserved action names.'
+    names.add(action.toLowerCase())
+  }
+  return ''
+}
+
+export function skillProgress(g: Skill, total: number) {
+  const cap = g.thresholds.at(-1)!
+  const xp = Math.min(total, cap)
+  const level = g.thresholds.findLastIndex((threshold) => xp >= threshold) + 1
+  return { xp, cap, level, next: g.thresholds[level], unlocked: level >= g.unlock }
+}
+
 export function gameplayError(g: Gameplay) {
   if (typeof g.kind !== 'string' || !Object.hasOwn(activities, g.kind)) return 'Unknown activity.'
   const error = designName(g.name)
   if (error) return error
+  if (g.kind === 'skill') {
+    const issue = skillError(g)
+    if (issue) return issue
+  }
   const pts = g.points
   if (!Array.isArray(pts) || pts.length > 18) return 'Too many targets.'
   for (const p of pts)
@@ -279,13 +344,28 @@ export function gameplayMap(g: Gameplay, region: Region, catalog: CollisionCatal
     const border = [-1, 0, 1].some((dx) => [-1, 0, 1].some((dz) => !region[squareName(p.x + dx, p.z + dz)]))
     if (ground.at.level !== p.level || rows.some((r) => r.unknown) || bare || border)
       warnings.add(label + ' has uncertain collision or floor height. Check it in Play.')
-    if (g.kind === 'course' && i < g.points.length - 1 && ground.at.level !== p.level)
+    if (
+      (g.kind === 'skill' || (g.kind === 'course' && i < g.points.length - 1)) &&
+      ground.at.level !== p.level
+    )
       throw Error(label + ' cannot place a pillar on a bridge link.')
     if (
       (g.kind !== 'patrol' || i !== 0) &&
       (occupied.has(coord(p)) || square.locs.some((l) => key(l) === key(ground.at)))
     )
       throw Error(label + ' is occupied.')
+    if (g.kind === 'skill') {
+      // A solid shape 10 landmark needs a walkable face for the client's operation.
+      const sides = [0, 2, 4, 6].map((d) => {
+        const side = neighbor(p, d)
+        if (!whole(side.x, 0, 16383) || !whole(side.z, 0, 16383)) return 'Blocked'
+        const adjacent = terrainAt(index, side.x, side.z)
+        if (p.level && adjacent && !adjacent.tile.u && !adjacent.tile.o) return 'Blocked'
+        return inspectStep(index, p, side).movement
+      })
+      if (sides.every((s) => s === 'Blocked')) throw Error(label + ' needs a walkable side.')
+      if (!sides.includes('Open')) warnings.add(label + ' has uncertain access. Check it in Play.')
+    }
     if (g.kind === 'travel' && i % 2) {
       const step = inspectStep(index, g.points[i - 1], p)
       if (step.movement === 'Blocked') throw Error(label + ' is separated from the NPC by a blocked step.')

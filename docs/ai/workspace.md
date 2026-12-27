@@ -63,7 +63,7 @@ prepareScript(options: ScriptOptions): NewScript
 
 ## Create gameplay
 
-[Gameplay design](gameplay.md) covers the shared `previewGameplay` and `createGameplay` transaction for travel routes, patrols, cutscenes, checkpoint courses and [boss encounters](boss.md) in revision 289.
+[Gameplay design](gameplay.md) covers the shared `previewGameplay` and `createGameplay` transaction for travel routes, patrols, cutscenes, checkpoint courses, [boss encounters](boss.md) and [custom skills](skill.md) in revision 289.
 
 ## Create a quest
 

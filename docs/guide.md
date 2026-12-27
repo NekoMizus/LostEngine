@@ -14,7 +14,7 @@ Use **File** to [restore a saved batch](humans/saving.md#restore-a-saved-batch),
 
 [Make a first edit](humans/getting-started.md), [find a tile](humans/navigation.md) or [edit a definition](humans/definitions.md). Paint floors, collision and scenery across existing map squares in one stroke. Move or paste a group across a boundary and undo the whole change in one step. **Save file** or **Save all changes** writes directly to the open project. [Review changes and recover from conflicts](humans/saving.md) before switching projects.
 
-Use **Gameplay** in revision 289 to [connect travel destinations](humans/gameplay.md#connect-two-destinations), [draw a patrol](humans/gameplay.md#draw-an-npc-patrol), [direct a cutscene](humans/gameplay.md#direct-a-cutscene), [create a timed checkpoint course](humans/gameplay.md#create-a-timed-checkpoint-run) or [design a two-phase boss](humans/gameplay.md#design-a-two-phase-boss).
+Use **Gameplay** in revision 289 to [connect travel destinations](humans/gameplay.md#connect-two-destinations), [draw a patrol](humans/gameplay.md#draw-an-npc-patrol), [direct a cutscene](humans/gameplay.md#direct-a-cutscene), [create a timed checkpoint course](humans/gameplay.md#create-a-timed-checkpoint-run), [design a two-phase boss](humans/gameplay.md#design-a-two-phase-boss) or [create a custom skill](humans/gameplay.md#create-a-custom-skill).
 
 Open [Art](humans/art.md) in revision 289 to import and reshape models, [assign animation labels](humans/art.md#assign-animation-labels), animate an NPC, paint textures and sprites, frame item icons, lay out interfaces or manage local sound and MIDI files. Review the binary and its related registrations together before choosing **Save asset**.
 

@@ -1,10 +1,10 @@
 # Design gameplay
 
-Open a [practice copy](installation.md) of revision 289 Content. Save or discard pending map edits first. The **Gameplay** menu creates linked scripts and definitions. Routes, patrols, cutscenes and checkpoint runs include a map for choosing tiles. For a [boss encounter](#design-a-two-phase-boss), place the new NPC after creation. Every tool has a review before anything is written.
+Open a [practice copy](installation.md) of revision 289 Content. Save or discard pending map edits first. The **Gameplay** menu creates linked scripts and definitions. Routes, patrols, cutscenes, checkpoint runs and [custom skills](#create-a-custom-skill) include a map for choosing tiles. For a [boss encounter](#design-a-two-phase-boss), place the new NPC after creation. Every tool has a review before anything is written.
 
 ## Pick tiles and review files
 
-1. Choose a tool and enter a unique name. Start with a letter and use up to 24 letters, digits, spaces or hyphens. Within a tool, `Night Boat` and `night-boat` use the same filename.
+1. Choose a tool and enter a unique name. Start with a letter and use up to 24 letters, digits, spaces or hyphens. Within a tool, `Night Boat` and `night-boat` use the same filename. Custom skills use a separate **Skill symbol** for filenames.
 2. Click tiles in the highlighted order. Drag to pan, right-drag to orbit and scroll to zoom. For a precise position, enter world **X** and **Z**, select the plane and click **Set tile**. **Go** only moves the view. Select a filled row to replace that point. **P0** means plane 0.
 3. Choose **Review files**. Check the map rows, ID allocations, new definitions, script and any collision warnings. **Back to design** returns to the controls. Choose **Create** for the displayed activity to write the whole batch and reload the project. This clears map undo history.
 4. Use [**Build → Compile project · 289** or **Play muted**](building-and-playing.md). Map packing alone leaves scripts and definitions out. To inspect the result later, look for the displayed filename under **Assets → Source files**.
@@ -71,3 +71,19 @@ Use 1–15 checkpoints, one plane and 1–6000 ticks. The map arrows show order.
 5. In **Assets → NPCs**, search for `boss_night_warden` and [place two copies](objects-and-spawns.md) on open ground. Save, compile the project and try **Play muted**. Damage one until it changes phase. The other should still start in melee. A lethal hit skips the transition. Each kill uses the normal credit and drop rules.
 
 The boss stands still until attacked and can chase a target. Switching attacks respects the previous cooldown. One tick lasts 0.6 seconds. Set the ranged distance to 2–10 tiles and each cooldown to 1–100 ticks. The preview shows the phase and animation at a chosen HP. Test accuracy, line of sight, timing and loot in Play. A sequence can exist but fit a different skeleton.
+
+## Create a custom skill
+
+Use **Gameplay → Custom skill** in revision 289. The Surveying example puts a new landmark in your world. Each player keeps their own XP in a permanent player variable. Choose **Progress** on the landmark to see the level, total XP, next threshold and unlock. The native Skills tab stays unchanged.
+
+1. Keep the name `Surveying` and symbol `surveying`. Put the landmark at `3221, 3218` on plane 0 in the standard Lumbridge map, or choose another open tile with a walkable side.
+2. In the preview, choose **Survey +10** twice. The level goes from 1 to 3 and **Triangulate +30** becomes available. Try it to reach level 5. Use **Reset preview** or choose a level to try another starting point. The preview changes no player saves.
+3. Choose **Review files**. Check the new scenery and player variable IDs, two definitions, map placement and `skill_surveying.rs2`. Choose **Create custom skill**, then [**Play muted**](building-and-playing.md).
+4. Reach the marker. Right-click it and try **Triangulate** at level 1. It requires level 3. Start **Survey**, then walk away immediately. **Progress** should still show 0 XP. Complete two surveys by standing still for three ticks each. Check for 20 XP and the unlock.
+5. Log out and back in with the same throwaway name in the same world. Expect level 3. Try [another client](playtesting.md#share-one-world-between-clients) with a different name to see level 1. On the first player, **Triangulate** gives coordinates and reaches 50 XP. Further readings still give coordinates at the cap.
+
+For another skill, choose a unique symbol starting with a lowercase letter. Use up to 24 lowercase letters, digits or underscores. Set two different action labels of 1–16 letters, spaces or hyphens, starting with a letter. **Progress**, **Hidden**, **Examine**, **Walk here** and **Cancel** are reserved. Both actions use the same delay of 1–100 ticks. One tick lasts 0.6 seconds. New interactions, combat, moving and logging out can interrupt training.
+
+Use **Add level** and **Remove last level** for 2–99 levels. Level 1 always starts at 0 XP. Enter increasing totals for subsequent levels and choose an unlock from level 2 onward. Use whole numbers from 1 to 2,147,483,647 for positive thresholds and awards. XP stops at the final threshold even if one action crosses several levels.
+
+The landmark uses the ticket pillar model. [Place more copies](objects-and-spawns.md) of `skill_surveying` for additional training sites. They share progress for the same player. The wizard only creates new files. To customize existing code, open the generated script under **Assets → Source files**. Keep the player variable ID stable so existing saves keep their XP. Starting a new Play build uses its own saves.

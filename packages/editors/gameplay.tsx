@@ -22,10 +22,12 @@ import {
 import { key, origin, type Point, type SpawnRow } from '../formats/map.ts'
 import { AssetContext, IconButton } from '../ui/widgets.tsx'
 import { BossEditor } from './boss.tsx'
+import { SkillFields, SkillPreview } from './skill.tsx'
 import { NumberInput, DesignReview, DesignActions } from './gameplay-controls.tsx'
 import { GameplayMap } from './gameplay-map.tsx'
 
 const help: Record<Gameplay['kind'], string> = {
+  skill: 'Each player keeps their XP. Use Progress at the landmark. The native Skills tab stays unchanged.',
   travel: 'Place a Travel NPC and an adjacent arrival at each end. The fare applies in both directions.',
   patrol:
     'Select a stationary NPC from the list or pick a green spawn marker. Click more tiles to add stops.',
@@ -347,6 +349,7 @@ function MapEditor({ project, activity, diff }: DesignProps & { activity: Gamepl
             load={load}
             time={time === duration ? undefined : time}
           />
+          {g.kind === 'skill' && <SkillPreview key={g.thresholds.join(',')} g={g} />}
           {g.kind === 'cutscene' && (
             <Timeline
               shots={g.shots}
@@ -359,16 +362,28 @@ function MapEditor({ project, activity, diff }: DesignProps & { activity: Gamepl
           )}
         </div>
         <div className="designFields">
-          <label>
-            {activities[activity]} name
-            <input
-              autoFocus
-              maxLength={24}
-              placeholder="Choose a unique name"
-              value={g.name}
-              onChange={(e) => update({ ...g, name: e.target.value })}
-            />
-          </label>
+          <div className={g.kind === 'skill' ? 'designPair' : undefined}>
+            <label>
+              {activities[activity]} name
+              <input
+                autoFocus
+                maxLength={24}
+                placeholder="Choose a unique name"
+                value={g.name}
+                onChange={(e) => update({ ...g, name: e.target.value })}
+              />
+            </label>
+            {g.kind === 'skill' && (
+              <label>
+                Skill symbol
+                <input
+                  maxLength={24}
+                  value={g.symbol}
+                  onChange={(e) => update({ ...g, symbol: e.target.value })}
+                />
+              </label>
+            )}
+          </div>
           <small>{g.name ? gameSymbol(g) + '.rs2' : 'Revision 289 · New RuneScript'}</small>
           <p>{help[g.kind]}</p>
           {g.kind === 'travel' && (
@@ -502,6 +517,7 @@ function MapEditor({ project, activity, diff }: DesignProps & { activity: Gamepl
           ) : (
             labels.map(pointRow)
           )}
+          {g.kind === 'skill' && <SkillFields g={g} update={update} />}
           {legs.map(
             (leg, i) =>
               (leg.error || leg.warning) && (

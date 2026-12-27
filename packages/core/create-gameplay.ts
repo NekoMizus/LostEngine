@@ -25,8 +25,10 @@ import { gameplayScript } from './gameplay-scripts.ts'
 import type { Workspace } from './project.ts'
 import { allocate } from './design.ts'
 import { prepareBoss } from './create-boss.ts'
+import { skillSources } from './create-skill.ts'
 
-function sources(root: string, g: Gameplay) {
+function sources(root: string, g: Gameplay, patches: Patch[]) {
+  if (g.kind === 'skill') return skillSources(root, g, patches)
   const catalog: Catalog = {}
   const handlers: { trigger: string; target: string }[] = []
   const approaches = g.kind === 'course' ? ['aploc1', 'aploc2'] : g.kind === 'patrol' ? [] : ['apnpc1']
@@ -102,10 +104,50 @@ function sources(root: string, g: Gameplay) {
     if (!handlers.some((h) => h.target === 'npc_poison_timer' && h.trigger === 'proc'))
       throw Error('Missing standard NPC poison timer.')
   }
-  return { catalog, definition, handlers, variables, variants }
+  return {
+    catalog,
+    definition,
+    handlers,
+    variables,
+    variants,
+    inputs: new Map<string, string | Uint8Array>(),
+    models: idMap(root, 'model'),
+    links: undefined,
+  }
+}
+
+function checkAssets(root: string, base: Definition, models: Map<string, number>) {
+  const assets = Object.entries(base.fields).filter(([k]) => /^(model\d*|head\d+)$/.test(k))
+  const available = new Set(
+    walk(root, 'models')
+      .filter((f) => f.endsWith('.ob2'))
+      .map((f) => path.basename(f, '.ob2')),
+  )
+  if (
+    !assets.some(([k]) => k.startsWith('model')) ||
+    assets.some(([, s]) => !models.has(s) || !available.has(s))
+  )
+    throw Error('Missing model for ' + base.symbol)
+  const seq = idMap(root, 'seq')
+  for (const k of ['readyanim', 'walkanim'])
+    if (base.fields[k]?.split(',').some((s) => !seq.has(s)))
+      throw Error('Missing animation for ' + base.symbol)
 }
 
 function variant(g: Gameplay, base: Definition, { symbol, name }: { symbol: string; name: string }) {
+  if (g.kind === 'skill')
+    return `// LostEngine custom skill: ${symbol}
+[${symbol}]
+name=${name}
+model=${base.fields.model}
+active=yes
+blockrange=no
+forcedecor=yes
+op1=${g.training}
+op2=${g.advanced}
+op3=Progress
+desc=${g.advanced} unlocks at level ${g.unlock} ${g.name}.
+`
   const rows = ['[' + symbol + ']']
   for (const [field, values] of Object.entries(base.fields)) {
     if (g.kind === 'patrol') {
@@ -156,7 +198,11 @@ export function prepareGameplay(ws: Workspace, g: Design) {
     creationTarget(root, file)
     patches.push({ file, before: '', create: true, after })
   }
-  const { catalog, definition, handlers, variables, variants } = sources(root, g)
+  const { catalog, definition, handlers, variables, variants, inputs, models, links } = sources(
+    root,
+    g,
+    patches,
+  )
   const ids = mapIds(root),
     codec = mapCodec(289)
   const existing = new Set(mapNames(root))
@@ -165,7 +211,7 @@ export function prepareGameplay(ws: Workspace, g: Design) {
   const names = [...gameplayMaps(g, catalog.loc ?? [])].filter((m) => existing.has(m))
   const region: Region = {}
   for (const map of names) region[map] = codec.parse(readText(root, 'maps/' + map + '.jm2'), ids)
-  const kind = g.kind === 'course' ? 'loc' : 'npc'
+  const kind = g.kind === 'course' || g.kind === 'skill' ? 'loc' : 'npc'
   let before: SpawnRow | undefined
   let base: Definition
   if (g.kind === 'patrol') {
@@ -181,13 +227,14 @@ export function prepareGameplay(ws: Workspace, g: Design) {
     if (handlers.some((h) => patrolConflict(base, h)))
       throw Error('This NPC has a conflicting handler. Choose another stationary spawn.')
     config('varn', '[' + variables[0] + ']\ntype=int\n')
+  } else if (g.kind === 'skill') {
+    base = definition('loc', 'agility_ticketpillar')
   } else if (g.kind === 'course') {
     base = definition('loc', 'agility_ticketpillar')
     if (!base.fields.op1 || !base.fields.model) throw Error('Missing interactable ticket pillar.')
     allocate(root, 'varp', variables, patches)
     config('varp', variables.map((v) => '[' + v + ']\nscope=temp\n').join('\n'))
   } else base = definition('npc', 'seaman_lorris')
-  const models = idMap(root, 'model')
   const { legs, warnings } = gameplayMap(
     g,
     region,
@@ -197,21 +244,7 @@ export function prepareGameplay(ws: Workspace, g: Design) {
     },
     catalog.npc ?? [],
   )
-  const assets = Object.entries(base.fields).filter(([k]) => /^(model\d*|head\d+)$/.test(k))
-  const available = new Set(
-    walk(root, 'models')
-      .filter((f) => f.endsWith('.ob2'))
-      .map((f) => path.basename(f, '.ob2')),
-  )
-  if (
-    !assets.some(([k]) => k.startsWith('model')) ||
-    assets.some(([, s]) => !models.has(s) || !available.has(s))
-  )
-    throw Error('Missing model for ' + base.symbol)
-  const seq = idMap(root, 'seq')
-  for (const k of ['readyanim', 'walkanim'])
-    if (base.fields[k]?.split(',').some((s) => !seq.has(s)))
-      throw Error('Missing animation for ' + base.symbol)
+  if (g.kind !== 'skill') checkAssets(root, base, models)
   const id = allocate(
     root,
     kind,
@@ -247,7 +280,12 @@ export function prepareGameplay(ws: Workspace, g: Design) {
     throw Error('Generated file too large.')
   // Read-only destination and collision squares also need a final check
   // while every replacement can still be rolled back.
-  const inputs = new Map<string, string>()
   for (const map of names) if (!edits.has(map)) inputs.set('maps/' + map + '.jm2', region[map].source)
-  return { file: script.file, patches, warnings, inputs }
+  return {
+    file: script.file,
+    patches,
+    warnings,
+    inputs,
+    links,
+  }
 }

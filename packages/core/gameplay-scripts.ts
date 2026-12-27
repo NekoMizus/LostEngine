@@ -1,3 +1,4 @@
+import { skillScript } from './skill-script.ts'
 import { quote } from '../formats/dialogue.ts'
 import { coord, coursePillars, gameSymbol, type Gameplay, type Leg } from './gameplay.ts'
 
@@ -231,5 +232,7 @@ export function gameplayScript(g: Gameplay, legs: Leg[]) {
       return scene(g)
     case 'course':
       return course(g)
+    case 'skill':
+      return skillScript(g)
   }
 }

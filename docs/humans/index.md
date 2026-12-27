@@ -53,6 +53,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 - [Direct a cutscene](gameplay.md#direct-a-cutscene)
 - [Create a timed checkpoint run](gameplay.md#create-a-timed-checkpoint-run)
 - [Design a two-phase boss](gameplay.md#design-a-two-phase-boss)
+- [Create a custom skill](gameplay.md#create-a-custom-skill)
 - [Edit or duplicate a definition](definitions.md)
 - [Create and equip a new item](definitions.md#design-an-item)
 - [Configure monster combat](definitions.md#configure-monster-combat)

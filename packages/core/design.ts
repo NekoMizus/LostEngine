@@ -120,5 +120,5 @@ export function designSources(
     if (Buffer.byteLength(after) > 16 * 1024 * 1024) throw Error('Generated file too large.')
     patches.push({ file, before: '', create: true, after })
   }
-  return { inputs, pack, handlers, definition, constant, handler, asset, config }
+  return { inputs, pack, handlers, definition, constant, handler, asset, config, catalog }
 }

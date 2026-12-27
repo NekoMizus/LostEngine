@@ -17,6 +17,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Layer tools, spawn inspector, directional collision, walking routes, undo, area selection, prefabs, rooms, dungeons, biomes | [State](state.md) |
 | Travel routes, NPC patrols, cutscene timelines and timed checkpoint runs | [Gameplay](gameplay.md) |
 | Generate a dedicated two-phase NPC and check combat ownership | [Boss encounters](boss.md) |
+| Add persistent training and a level unlock to a landmark | [Custom skills](skill.md) |
 | Generate islands, sculpt terrain, install ferry and fishing | [Islands](islands.md) |
 | Read/write JM2 | [Maps](maps.md) |
 | Source syntax, IDs | [Content](content-formats.md) |
@@ -52,6 +53,7 @@ workspace
 state
 gameplay
 boss
+skill
 islands
 maps
 content-formats
