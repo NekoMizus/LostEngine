@@ -38,6 +38,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 **Create art and audio in revision 289**
 
 - [Import and reshape a model](art.md#import-a-model)
+- [Assign animation labels](art.md#assign-animation-labels)
 - [Make a gesture on a timeline](art.md#make-a-gesture)
 - [Paint a texture or sprite frame](art.md#paint-a-texture-or-sprite)
 - [Frame an inventory icon](art.md#frame-an-inventory-icon)

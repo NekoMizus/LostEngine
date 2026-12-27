@@ -16,7 +16,7 @@ Use **File** to [restore a saved batch](humans/saving.md#restore-a-saved-batch),
 
 Use **Gameplay** in revision 289 to [connect travel destinations](humans/gameplay.md#connect-two-destinations), [draw a patrol](humans/gameplay.md#draw-an-npc-patrol), [direct a cutscene](humans/gameplay.md#direct-a-cutscene) or [create a timed checkpoint course](humans/gameplay.md#create-a-timed-checkpoint-run).
 
-Open [Art](humans/art.md) in revision 289 to import and reshape models, animate an NPC, paint textures and sprites, frame item icons, lay out interfaces or manage local sound and MIDI files. Review the binary and its related registrations together before choosing **Save asset**.
+Open [Art](humans/art.md) in revision 289 to import and reshape models, [assign animation labels](humans/art.md#assign-animation-labels), animate an NPC, paint textures and sprites, frame item icons, lay out interfaces or manage local sound and MIDI files. Review the binary and its related registrations together before choosing **Save asset**.
 
 [Make a revision 289 item](humans/definitions.md#design-an-item), compare bonuses with the original and test a two-handed weapon in Play.
 

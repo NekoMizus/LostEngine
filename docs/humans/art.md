@@ -5,6 +5,7 @@ Open a [practice copy](installation.md) of revision **289** and choose **Art** i
 | To work on | Start in **Art** | What you save |
 | --- | --- | --- |
 | A new or existing 3D model | [Import model](#import-a-model) or [Edit mesh](#reshape-a-copy) | A separate model and ID |
+| A limb that needs to move | [Animation labels](#assign-animation-labels) | A model copy with one label per vertex |
 | An existing animation | [Animation timeline](#make-a-gesture) | A new set, frame IDs and sequence |
 | A texture or sprite | [Paint texture or Sprites](#paint-a-texture-or-sprite) | The existing PNG, with its current dimensions and references |
 | An item picture | [Inventory icons](#frame-an-inventory-icon) | Item definition fields |
@@ -33,6 +34,22 @@ Select a model and click **Edit mesh** in the Inspector, or use **Art → Edit m
 - Select **Vertex** or **Face**. Click in the preview or choose an index in the list. The readout uses whole game units, with positive Y pointing up.
 - To raise a peak, select its vertex, choose **Y**, set **Delta** to `8` and click **Move vertex**. **Snap** rounds the movement to the chosen interval. Moving a face also moves any adjoining faces sharing its vertices.
 - Choose **Face**, pick a color or enter the packed HSL value, then click **Recolor face**. **Undo** reverses one action. Saving creates a new model. Only a definition that you explicitly link to this copy will use it.
+
+## Assign animation labels
+
+Use **Art → Animation labels**, or click **Animation labels** in a model's Inspector. Start with a plain OB2 such as the [imported peak](#import-a-model). This tool also opens copies that already have vertex labels. The other mesh restrictions still apply.
+
+1. Choose `practice_peak` and animation set `anim_69` in the supplied 289 project. The list includes sequences that start in each set. Sets with unsupported transforms are disabled.
+2. Click **All visible**, choose **Label 0** and click **Assign 0**. The square markers turn into colored dots. Each vertex has one label. A single transform can affect several labels.
+3. In **Rest pose**, drag a box around the tip. Select label 1 in a transform row and click **Assign 1**. Scrub to frame 3384. Expect the tip to move while the base stays in place. Switch back to **Rest pose** to compare.
+4. To test a shared joint, search **Add preview part** for a labeled model and choose it from the results. The pivot uses matching vertices from every part. Click the crosshair in an active pivot row to mark the joint and see its packed X, Y and Z coordinates. Positive Y points down. Remove the extra part with its × button. Only the first model is editable.
+5. Name the copy `practice_peak_rig`, review the model and ID, then save. Reopen the copy in **Animation labels** and choose the same set to repeat the preview. Link it to a definition and sequence separately.
+
+Click a dot or use the vertex index and **Pick vertex** for an exact selection. A box selects through the mesh. Shift toggles membership. Right-drag or turn on **Orbit** to rotate. Use the eye button to hide the vertex markers and inspect the surface. Turn them back on to resume box selection. **Select label** picks the visible vertices with that ID. **Hide** and **Isolate** hide points and their adjoining faces while keeping their contribution to pivots. **Show all** restores visibility. **Undo** reverses assignment and visibility changes.
+
+**Clear** leaves square, unassigned vertices that stay still and contribute to no pivot. Label 0 is a real assignment. OB2 needs a byte from 0 to 255 for every vertex before saving. For a stationary part, choose an ID outside the current skeleton. Another set could use that ID. At least one ID on the edited model must match the chosen skeleton.
+
+Active rows show the frame's transform values. A dashed ID is missing across all preview parts. Empty movement groups have no effect. An empty pivot uses the origin plus any offset. An inferred pivot is supplied during playback. An unused group appears in the skeleton but no frame calls it. The combined preview supports up to 4,096 vertices and 4,096 faces. In a multipart preview, coincident vertices count once. The first part at a shared point supplies its label. Use the same part order in the game. Loose vertices outside the combined faces and texture axes do not contribute. Skeleton creation and weighted skinning are unavailable.
 
 ## Make a gesture
 

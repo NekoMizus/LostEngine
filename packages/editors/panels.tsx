@@ -518,9 +518,14 @@ function Properties({ d }: { d: Definition }) {
       {project?.revision === 289 && (
         <>
           {d.kind === 'model' && (
-            <button className="wide" onClick={() => openArt({ tool: 'mesh', symbol: d.symbol })}>
-              Edit mesh
-            </button>
+            <>
+              <button className="wide" onClick={() => openArt({ tool: 'mesh', symbol: d.symbol })}>
+                Edit mesh
+              </button>
+              <button className="wide" onClick={() => openArt({ tool: 'rig', symbol: d.symbol })}>
+                Animation labels
+              </button>
+            </>
           )}
           {d.kind === 'texture' && (
             <button className="wide" onClick={() => openArt({ tool: 'texture', symbol: d.symbol })}>

@@ -436,3 +436,91 @@
     max-height: 32px;
   }
 }
+
+.rigEditor .artStage {
+  position: relative;
+  overflow: hidden;
+}
+.artStage canvas.boxSelect,
+.artStage canvas.boxSelect:active {
+  cursor: crosshair;
+}
+.rigBox {
+  position: absolute;
+  border: 1px solid #ffb15c;
+  background: #ffb15c22;
+  pointer-events: none;
+}
+.rigParts {
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.rigParts button,
+.rigParts small {
+  white-space: nowrap;
+}
+.rigActions {
+  flex-wrap: wrap;
+}
+.rigActions > input[type='number'] {
+  flex: 0 1 70px;
+}
+.rigEditor button {
+  padding: 6px 8px;
+}
+.rigDot,
+.rigEmpty {
+  flex: none;
+  width: 10px;
+  height: 10px;
+}
+.rigDot {
+  border-radius: 50%;
+}
+.rigEmpty {
+  border: 2px solid #e1e5ed;
+}
+.rigFields {
+  gap: 9px;
+}
+.rigFields small {
+  overflow-wrap: anywhere;
+}
+.rigGroups {
+  min-height: 135px;
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.rigGroups section {
+  padding: 9px;
+  background: var(--panel);
+  border-left: 3px solid transparent;
+  font-size: 12px;
+}
+.rigGroups section.current {
+  border-left-color: var(--accent);
+  background: var(--tint);
+}
+.rigGroups section + section {
+  border-top: 1px solid var(--border);
+}
+.rigIds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0 3px;
+}
+.rigIds button {
+  background: var(--bg);
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.rigIds .absent {
+  border: 1px dashed #878e9d;
+}
+.rigIds .active {
+  border-color: var(--accent);
+  color: var(--accent);
+}

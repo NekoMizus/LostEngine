@@ -2,11 +2,22 @@ import * as T from 'three'
 import { lighting } from './scene.ts'
 import { hsl, type Assets, type Geometry } from './assets.ts'
 import type { Mesh, Selection } from '../formats/mesh.ts'
+import type { Model } from '../formats/model.ts'
 import { pose, type Frame } from '../formats/animation.ts'
 import { modelNames, type Definition } from '../formats/definitions.ts'
 
+export type RigView = {
+  parts: Model[]
+  posed: Model[]
+  pivot?: number[]
+  labels: (number | null)[]
+  hidden: Set<number>
+  selected: Set<number>
+}
 export type Subject =
-  { mesh: Mesh; selection?: Selection } | { actor: Definition; frame: Frame; labels: Uint8Array }
+  | { mesh: Mesh; selection?: Selection }
+  | { actor: Definition; frame: Frame; labels: Uint8Array }
+  | { rig: RigView }
 
 function point([x, y, z]: number[]) {
   return new T.Vector3(x, y, -z)
@@ -42,10 +53,25 @@ export function artScene(
   const scene = new T.Scene()
   lighting(scene)
   const edit = 'mesh' in subject
-  const geo = edit
-    ? staticGeometry(subject.mesh)
-    : assets.geometry(subject.actor, undefined, subject.frame, true)
-  if (!geo) return
+  const rig = 'rig' in subject ? subject.rig : undefined
+  const parts = rig?.posed
+  let geo: Geometry
+  if (rig && parts) {
+    const [first, ...others] = parts
+    // Visibility is applied after animation so hiding a joint cannot move its pivot.
+    const faces = first.faces.filter(
+      ({ a, b, c }) => !rig.hidden.has(a) && !rig.hidden.has(b) && !rig.hidden.has(c),
+    )
+    geo = assets.modelGeometry([{ ...first, faces }, ...others]) ?? {
+      geometry: new T.BufferGeometry(),
+      materials: [],
+    }
+  } else if ('actor' in subject) {
+    const actor = assets.geometry(subject.actor, undefined, subject.frame, true)
+    if (!actor) return
+    geo = actor
+  } else if (edit) geo = staticGeometry(subject.mesh)
+  else return
   const obj = new T.Mesh(geo.geometry, geo.materials)
   scene.add(obj)
   const tile = new T.GridHelper(5, 5, 0x646b78, 0x434a57)
@@ -61,9 +87,12 @@ export function artScene(
     new T.LineBasicMaterial({ color: 0xb58a57 }),
   )
   scene.add(tile, border)
-  const rest = edit ? undefined : assets.geometry(subject.actor)
-  const bounds = new T.Box3().setFromObject(rest ? new T.Mesh(rest.geometry, rest.materials) : obj)
-  if (edit) {
+  const rest = 'actor' in subject ? assets.geometry(subject.actor) : undefined
+  const bounds = new T.Box3()
+  if (rig) {
+    for (const model of rig.parts) for (const v of model.vertices) bounds.expandByPoint(point(v))
+  } else bounds.setFromObject(rest ? new T.Mesh(rest.geometry, rest.materials) : obj)
+  if (edit || rig) {
     bounds.expandByPoint(new T.Vector3(-0.5, 0, -0.5))
     bounds.expandByPoint(new T.Vector3(0.5, 0, 0.5))
   }
@@ -84,7 +113,9 @@ export function artScene(
   const vertices: T.Vector3[] = []
   if (edit) {
     for (const v of subject.mesh.vertices) vertices.push(point(v).divideScalar(128).project(camera))
-  } else {
+  } else if (parts) {
+    for (const v of parts[0].vertices) vertices.push(point(v).project(camera))
+  } else if ('actor' in subject) {
     const parts = modelNames(subject.actor, 10, assets.names)
       .map((name) => assets.models.get(name))
       .filter((m) => !!m)
@@ -98,6 +129,9 @@ export function artScene(
     scene,
     camera,
     vertices,
+    pivot:
+      rig?.pivot &&
+      new T.Vector3(rig.pivot[0], -rig.pivot[1], -rig.pivot[2]).divideScalar(128).project(camera),
     face(x: number, y: number) {
       const ray = new T.Raycaster()
       ray.setFromCamera(new T.Vector2(x, y), camera)

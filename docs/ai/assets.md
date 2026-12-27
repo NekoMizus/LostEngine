@@ -5,12 +5,13 @@
 ```ts
 decodeModel(data: Uint8Array): Model
 decodeSet(bytes: Uint8Array): Frame[]
-pose(parts: Model[], frame: Frame): Model[]
+pose(parts: Model[], frame: Frame, draft?: (number | null)[],
+     onPivot?: (group: number, packed: number[]) => void): Model[]
 modelNames(d: Definition, shape: number, models: Set<string>): string[]
 shapes(d: Definition, models: Set<string>): number[]
 ```
 
-- OB2 `Model` → vertices, faces (a/b/c, colour, texture, alpha, flat shading), axes, labels. `.anim` → `Frame {id,delay,steps}`. Pose copies vertices, applies labels across parts with shared pivot. Types 0 pivot, 1 translate, 2 rotate, 3 scale. For raw animation masks, model export and source-backed previews see [art editing](art.md).
+- OB2 `Model` → vertices, faces (a/b/c, colour, texture, alpha, flat shading), axes, labels. `.anim` → `Frame {id,delay,steps}`. Pose copies vertices and applies labels across parts with a shared pivot. For multipart geometry, coincident points take the first label in part and face order. Optional draft labels override the first part. Null excludes a vertex even from label 0. Playback steps include the group index. `onPivot` receives a snapshot in packed units after each explicit or inferred pivot. Types 0 pivot, 1 translate, 2 rotate, 3 scale. For raw animation masks, model export and source-backed previews see [art editing](art.md).
 - Definition `model` / `modelN` fields resolve against available symbols. LOC suffix by shape, 11 → 10, 5–8 → 4. Prefer shape 10.
 
 ## `packages/renderer/assets.ts`

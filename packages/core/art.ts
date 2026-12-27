@@ -6,6 +6,7 @@ import type { Sheet, Pixels, PalettePreview } from '../formats/pixels.ts'
 export const artTools = {
   import: 'Import model',
   mesh: 'Edit mesh',
+  rig: 'Animation labels',
   texture: 'Paint texture',
   motion: 'Animation timeline',
   sprite: 'Sprites',
@@ -43,6 +44,7 @@ export type PixelDraft = { kind: ImageKind; symbol: string; frame: number; versi
 export type ArtDraft =
   | { kind: 'import'; symbol: string; text: string; options: ObjOptions }
   | { kind: 'mesh'; symbol: string; from: string; mesh: Mesh }
+  | { kind: 'rig'; symbol: string; from: string; set: string; parts: string[]; labels: (number | null)[] }
   | {
       kind: 'motion'
       symbol: string

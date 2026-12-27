@@ -12,7 +12,8 @@ import {
   walk,
   type BinaryPatch,
 } from './files.ts'
-import { encodeMesh, editableMesh, parseObj } from '../formats/mesh.ts'
+import { encodeMesh, editableMesh, parseObj, rigMesh } from '../formats/mesh.ts'
+import { rigCoverage, rigParts, rigSet } from '../formats/rig.ts'
 import { decodeModel } from '../formats/model.ts'
 import { encodeSet } from '../formats/animation.ts'
 import { keyframe, timeline } from '../formats/timeline.ts'
@@ -150,30 +151,58 @@ export async function prepareArt(ws: Workspace, project: Project, draft: ArtDraf
     inputs.set(d.file, bytes)
     return bytes
   }
-  if (kind === 'import' || kind === 'mesh') {
+  if (kind === 'import' || kind === 'mesh' || kind === 'rig') {
     uniqueFile(root, ['models'], symbol, '.ob2')
     const id = register(root, patches, 'model', [symbol])
     checkFamilies(root, symbol)
-    const mesh = kind === 'import' ? parseObj(draft.text, draft.options) : draft.mesh
-    if (kind === 'mesh') {
-      const base = editableMesh(original('model', draft.from))
+    const file = 'models/' + symbol + '.ob2'
+    if (kind === 'rig') {
+      const { model, mesh } = rigMesh(original('model', draft.from))
+      const set = rigSet(original('animset', draft.set))
+      const parts = rigParts(model, draft.from, draft.parts, (name) => original('model', name))
+      if (!Array.isArray(draft.labels)) throw Error('Expected one label per vertex.')
+      const bytes = encodeMesh(mesh, undefined, draft.labels)
+      const { counts, outside, missing, merged } = rigCoverage(set, parts, draft.labels)
+      if (counts.size === outside.length) throw Error('No labels match the selected skeleton.')
+      const saved = rigMesh(bytes)
       if (
-        mesh.priority !== base.priority ||
-        mesh.vertices.length !== base.vertices.length ||
-        mesh.faces.length !== base.faces.length ||
-        mesh.faces.some(
-          ({ a, b, c }, i) => a !== base.faces[i].a || b !== base.faces[i].b || c !== base.faces[i].c,
-        )
+        JSON.stringify(saved.mesh) !== JSON.stringify(mesh) ||
+        draft.labels.some((id, i) => saved.model.labels[i] !== id)
       )
-        throw Error('A mesh copy must keep the original topology and priority.')
+        throw Error('Label copy failed verification.')
+      asset = { file, after: bytes }
+      details.push(
+        'Model ID ' + id + ' · ' + model.vertices.length + ' vertices · ' + counts.size + ' distinct labels',
+        'Copy of ' +
+          draft.from +
+          ' · Only vertex assignments change. Definitions and animations stay linked.',
+        'Preview only · ' + [draft.set, ...draft.parts].join(', '),
+      )
+      if (merged) details.push('Shared or unused vertices in the combined preview · ' + merged)
+      if (outside.length) details.push('Stationary labels outside this set · ' + outside.join(', '))
+      if (missing.length) details.push('Skeleton labels absent from the preview · ' + missing.join(', '))
+    } else {
+      const mesh = kind === 'import' ? parseObj(draft.text, draft.options) : draft.mesh
+      if (kind === 'mesh') {
+        const base = editableMesh(original('model', draft.from))
+        if (
+          mesh.priority !== base.priority ||
+          mesh.vertices.length !== base.vertices.length ||
+          mesh.faces.length !== base.faces.length ||
+          mesh.faces.some(
+            ({ a, b, c }, i) => a !== base.faces[i].a || b !== base.faces[i].b || c !== base.faces[i].c,
+          )
+        )
+          throw Error('A mesh copy must keep the original topology and priority.')
+      }
+      const bytes = encodeMesh(mesh)
+      editableMesh(bytes)
+      asset = { file, after: bytes }
+      details.push(
+        'Model ID ' + id + ' · ' + mesh.vertices.length + ' vertices · ' + mesh.faces.length + ' faces',
+        'Static OB2 · Existing definitions stay linked to their current models.',
+      )
     }
-    const bytes = encodeMesh(mesh)
-    editableMesh(bytes)
-    asset = { file: 'models/' + symbol + '.ob2', after: bytes }
-    details.push(
-      'Model ID ' + id + ' · ' + mesh.vertices.length + ' vertices · ' + mesh.faces.length + ' faces',
-      'Static OB2 · Existing definitions stay linked to their current models.',
-    )
   } else if (kind === 'motion') {
     const { sequence, target, keys } = draft
     if (!['npc', 'loc', 'spotanim'].includes(target.kind))

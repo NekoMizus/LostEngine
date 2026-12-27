@@ -3,6 +3,7 @@ import {
   Music,
   Volume2,
   Boxes,
+  Bone,
   Image,
   LayoutPanelLeft,
   FileUp,
@@ -17,6 +18,7 @@ import type { Project, Patch } from '../core/api.ts'
 import { label } from '../formats/definitions.ts'
 import { ArtList, type ArtProps } from './art-shared.tsx'
 import { MeshEditor } from './mesh.tsx'
+import { RigEditor } from './rig.tsx'
 import { MotionEditor } from './motion.tsx'
 import { PixelEditor, PixelReview } from './pixels.tsx'
 import { AudioEditor } from './audio.tsx'
@@ -25,6 +27,7 @@ import '../ui/art.css'
 const tabs = [
   ['import', FileUp, 'Import OBJ'],
   ['mesh', Box, 'Mesh'],
+  ['rig', Bone, 'Labels'],
   ['texture', Paintbrush, 'Textures'],
   ['motion', Film, 'Timeline'],
   ['sprite', Image, 'Sprites'],
@@ -88,6 +91,8 @@ function Editor(props: ArtProps) {
     case 'import':
     case 'mesh':
       return <MeshEditor {...props} />
+    case 'rig':
+      return <RigEditor {...props} />
     case 'motion':
       return <MotionEditor {...props} />
     case 'texture':

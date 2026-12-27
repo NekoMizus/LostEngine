@@ -109,7 +109,7 @@ export function parseObj(text: string, options: ObjOptions = objDefaults): Mesh 
   return mesh
 }
 
-export function encodeMesh(mesh: Mesh, lines?: number[]) {
+export function encodeMesh(mesh: Mesh, lines?: number[], labels?: (number | null)[]) {
   const { vertices, faces, priority } = mesh
   integer(vertices.length, 3, limit, 'Vertex count')
   integer(faces.length, 1, limit, 'Face count')
@@ -148,14 +148,31 @@ export function encodeMesh(mesh: Mesh, lines?: number[]) {
     triangle(vertices[a], vertices[b], vertices[c], where)
     word(colours, colour, where + ' colour')
   }
+  const groups: number[] = []
+  if (labels !== undefined) {
+    if (!Array.isArray(labels) || labels.length !== vertices.length)
+      throw Error('Expected one label per vertex.')
+    for (const [i, id] of labels.entries()) {
+      if (id === null) throw Error('Vertex ' + i + ' is unassigned.')
+      groups.push(integer(id, 0, 255, 'Vertex ' + i + ' label'))
+    }
+  }
   word(trailer, vertices.length)
   word(trailer, faces.length)
-  trailer.push(0, 0, priority, 0, 0, 0)
+  trailer.push(0, 0, priority, 0, 0, Number(groups.length > 0))
   for (const section of [...deltas, indices]) word(trailer, section.length)
-  return binary(flags, orders, indices, colours, ...deltas, trailer)
+  return binary(flags, orders, groups, indices, colours, ...deltas, trailer)
 }
 
 export function editableMesh(data: Uint8Array): Mesh {
+  return readMesh(data, false).mesh
+}
+
+export function rigMesh(data: Uint8Array) {
+  return readMesh(data, true)
+}
+
+function readMesh(data: Uint8Array, allowLabels: boolean) {
   if (data.length < 18 || data.length > assetLimit) throw Error('Invalid OB2 size.')
   const [axes, types, priority, alpha, labels, groups] = data.subarray(-14, -8)
   const vertices = new DataView(data.buffer, data.byteOffset, data.length).getUint16(data.length - 18)
@@ -166,7 +183,7 @@ export function editableMesh(data: Uint8Array): Mesh {
     priority === 255 && 'per-face priority',
     alpha && 'alpha',
     labels && 'face labels',
-    groups && 'vertex labels',
+    groups && (!allowLabels || groups !== 1) && 'vertex labels',
   ].filter(Boolean)
   if (reasons.length) throw Error('Read-only OB2 · ' + reasons.join(', '))
   const model = decodeModel(data)
@@ -175,13 +192,13 @@ export function editableMesh(data: Uint8Array): Mesh {
     vertices: model.vertices.map((p) => p.map((n) => Math.round(n * 128) || 0) as Vector),
     faces: model.faces.map(({ a, b, c, colour }) => ({ a, b, c, colour })),
   }
-  const check = decodeModel(encodeMesh(mesh))
+  const check = decodeModel(encodeMesh(mesh, undefined, groups ? Array.from(model.labels) : undefined))
   if (
     JSON.stringify(check.vertices) !== JSON.stringify(model.vertices) ||
     JSON.stringify(check.faces) !== JSON.stringify(model.faces)
   )
-    throw Error('This mesh cannot round-trip through the static encoder.')
-  return mesh
+    throw Error('This mesh cannot round-trip through the OB2 encoder.')
+  return { mesh, model }
 }
 
 export type Selection = { kind: 'vertex' | 'face'; index: number }

@@ -165,7 +165,6 @@ export class Assets {
     const cache = !frame && !transient
     const k = [d.kind, d.file, d.line, d.symbol, shape].join(':')
     if (cache && this.geometries.has(k)) return this.geometries.get(k)!
-    const batches = new Map<number, number[]>()
     const recol = recolors(
       d.fields,
       d.kind === 'obj' && this.project.revision === 289,
@@ -191,7 +190,13 @@ export class Assets {
       }
       parts.push(model)
     }
-    for (const model of frame ? pose(parts, frame) : parts) {
+    const entry = this.modelGeometry(frame ? pose(parts, frame) : parts, recol, retex)
+    if (cache) this.geometries.set(k, entry)
+    return entry
+  }
+  modelGeometry(parts: Model[], recol = new Map<number, number>(), retex = new Map<number, number>()) {
+    const batches = new Map<number, number[]>()
+    for (const model of parts) {
       for (const face of model.faces) {
         if (face.alpha > 220) continue
         const id = face.texture < 0 ? -1 : (retex.get(face.colour) ?? face.colour)
@@ -205,10 +210,7 @@ export class Assets {
         batches.set(id, values)
       }
     }
-    if (!batches.size) {
-      if (cache) this.geometries.set(k, null)
-      return null
-    }
+    if (!batches.size) return null
     const geometry = new T.BufferGeometry(),
       data: number[] = [],
       materials: T.MeshStandardMaterial[] = []
@@ -222,9 +224,7 @@ export class Assets {
     geometry.setAttribute('color', new T.InterleavedBufferAttribute(buf, 3, 3))
     geometry.setAttribute('uv', new T.InterleavedBufferAttribute(buf, 2, 6))
     geometry.computeVertexNormals()
-    const entry = { geometry, materials }
-    if (cache) this.geometries.set(k, entry)
-    return entry
+    return { geometry, materials }
   }
   releaseGPU() {
     for (const v of this.geometries.values()) v?.geometry.dispose()

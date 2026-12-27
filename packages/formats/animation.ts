@@ -2,7 +2,7 @@ import type { Model } from './model.ts'
 import { anglePair, assetLimit, binary, integer, smart, word } from './legacy.ts'
 
 type Bone = { type: number; labels: Uint8Array }
-type Transform = Bone & { values: number[] }
+type Transform = Bone & { group?: number; values: number[] }
 export type Frame = { id: number; delay: number; steps: Transform[] }
 export type Keyframe = { id: number; delay: number; masks: number[]; values: number[][] }
 export type AnimationSet = { skeleton: Bone[]; frames: Keyframe[] }
@@ -55,18 +55,18 @@ export function readSet(bytes: Uint8Array): AnimationSet {
   return { skeleton, frames }
 }
 
-export function playback(skeleton: Bone[], frame: Keyframe): Frame {
-  const steps: Transform[] = []
+export function playback(skeleton: Bone[], frame: Keyframe) {
+  const steps: Required<Transform>[] = []
   let last = -1
   for (const [j, mask] of frame.masks.entries()) {
     if (!mask) continue
     if (skeleton[j].type !== 0)
       for (let k = j - 1; k > last; k--)
         if (skeleton[k].type === 0) {
-          steps.push({ ...skeleton[k], values: [0, 0, 0] })
+          steps.push({ ...skeleton[k], group: k, values: [0, 0, 0] })
           break
         }
-    steps.push({ ...skeleton[j], values: frame.values[j] })
+    steps.push({ ...skeleton[j], group: j, values: frame.values[j] })
     last = j
   }
   return { id: frame.id, delay: frame.delay, steps }
@@ -127,24 +127,69 @@ export function encodeSet({ skeleton, frames }: AnimationSet) {
   return bytes
 }
 
+// Revision 289 combines multipart meshes by visiting faces then texture axes.
+// Coincident points share the first label encountered, including for pivot sums.
+export function bindVertices(parts: Model[], draft?: (number | null)[]) {
+  if (draft && draft.length !== parts[0]?.vertices.length) throw Error('Expected one label per vertex.')
+  if (draft)
+    for (const [i, id] of draft.entries()) if (id !== null) integer(id, 0, 255, 'Vertex ' + i + ' label')
+  const positions: number[][] = [],
+    labels: (number | null)[] = []
+  const shared = parts.length > 1 ? new Map<string, number>() : undefined
+  const indices = parts.map((model, part) => {
+    const ids: number[] = Array(model.vertices.length).fill(-1)
+    function bind(i: number) {
+      if (ids[i] !== -1) return
+      const vertex = model.vertices[i]
+      const key = shared ? vertex.join(',') : ''
+      let id = shared?.get(key)
+      if (id === undefined) {
+        id = positions.length
+        positions.push(vertex)
+        labels.push(part === 0 && draft ? draft[i] : (model.labels[i] ?? 0))
+        shared?.set(key, id)
+      }
+      ids[i] = id
+    }
+    if (!shared || !model.faces.length) model.vertices.forEach((_, i) => bind(i))
+    else {
+      for (const { a, b, c } of model.faces) {
+        bind(a)
+        bind(b)
+        bind(c)
+      }
+      for (const axis of model.axes) for (const i of axis) bind(i)
+    }
+    return ids
+  })
+  return { positions, labels, indices }
+}
+
 // Apply skeleton labels across all component models using one shared pivot.
-export function pose(parts: Model[], frame: Frame) {
+// Only the first part can have a draft. A cleared vertex takes no part in
+// transforms or pivots, even when label zero is a member of the group.
+export function pose(
+  parts: Model[],
+  frame: Frame,
+  draft?: (number | null)[],
+  onPivot?: (group: number, packed: number[]) => void,
+) {
+  const bound = bindVertices(parts, draft)
   const groups: number[][][] = []
-  const models = parts.map((m) => ({
-    ...m,
-    vertices: m.vertices.map(([x, y, z], i) => {
-      const p = [x * 128, -y * 128, z * 128]
-      ;(groups[m.labels[i] ?? 0] ??= []).push(p)
-      return p
-    }),
-  }))
+  const vertices = bound.positions.map(([x, y, z], i) => {
+    const p = [x * 128, -y * 128, z * 128]
+    const label = bound.labels[i]
+    if (label !== null) (groups[label] ??= []).push(p)
+    return p
+  })
   let pivot = [0, 0, 0]
-  for (const { labels, values, type } of frame.steps) {
+  for (const { labels, values, type, group } of frame.steps) {
     const points = [...labels].flatMap((i) => groups[i] ?? [])
     if (type === 0) {
       pivot = values.map(
         (offset, k) => offset + Math.trunc(points.reduce((sum, p) => sum + p[k], 0) / (points.length || 1)),
       )
+      if (group !== undefined) onPivot?.(group, pivot.slice())
     } else if (type === 1) {
       for (const p of points) for (let k = 0; k < 3; k++) p[k] += values[k]
     } else if (type === 2) {
@@ -167,11 +212,13 @@ export function pose(parts: Model[], frame: Frame) {
         for (let k = 0; k < 3; k++) p[k] = Math.trunc(((p[k] - pivot[k]) * values[k]) / 128) + pivot[k]
     }
   }
-  for (const m of models)
-    for (const p of m.vertices) {
-      p[0] /= 128
-      p[1] /= -128
-      p[2] /= 128
-    }
-  return models
+  for (const p of vertices) {
+    p[0] /= 128
+    p[1] /= -128
+    p[2] /= 128
+  }
+  return parts.map((model, part) => ({
+    ...model,
+    vertices: bound.indices[part].map((id, i) => (id < 0 ? model.vertices[i].slice() : vertices[id])),
+  }))
 }
