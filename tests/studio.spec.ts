@@ -2378,3 +2378,184 @@ test('Drops isolates handlers, balances weights and compiles the saved script', 
     await close()
   }
 })
+
+test('Shop edits sparse stock and restocks after trading with Zeke', async ({}, info) => {
+  test.setTimeout(180000)
+  const { app, root, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const file = path.join(root, 'scripts/areas/area_alkharid/configs/alkharid.inv')
+    const read = () => fs.readFileSync(file, 'utf8')
+    const before = read()
+    const modal = page.getByRole('dialog')
+    const button = (name: string) => modal.getByRole('button', { name, exact: true })
+    const field = (name: string) => modal.getByLabel(name, { exact: true })
+    async function open(symbol = 'scimitarshop') {
+      await expect(page.locator('.busy')).toHaveCount(0)
+      await page.getByLabel('Asset category').selectOption('inv')
+      await page.getByPlaceholder('Search inventories').fill(symbol)
+      await page
+        .locator('[title^="' + symbol + ' •"]')
+        .first()
+        .click()
+      await page.getByText('Edit definition').click()
+      await expect(button('Shop')).toBeVisible()
+    }
+    await page.setViewportSize({ width: 1200, height: 900 })
+    await open('skill_guide_herblore_herbs')
+    await button('Shop').click()
+    await expect(button('Slot 1 · Empty')).toBeVisible()
+    await expect(field('Item symbol')).toHaveValue('guam_leaf')
+    await expect(field('Rate (ticks)')).toHaveValue('')
+    await field('Destination slot').fill('3')
+    await button('Swap').click()
+    await expect(button('Slot 2 · rogues_purse')).toBeVisible()
+    await field('Destination slot').fill('2')
+    await button('Swap').click()
+    await expect(button('Review changes')).toBeDisabled()
+    await button('Close').click()
+    await open()
+    await expect(field('Item symbol')).toHaveValue('bronze_scimitar')
+    await expect(modal).toContainText('Base cost · 32 gp')
+    await expect(modal).toContainText('Buy for 32 gp · Sell for 17 gp')
+    await field('Simulated stock').fill('1')
+    await expect(modal).toContainText('Buy for 34 gp')
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Count').fill('2')
+    await field('Rate (ticks)').fill('5')
+    await expect(modal).toContainText('within 3 s')
+    await modal.screenshot({ path: info.outputPath('shop.png') })
+    for (const name of ['Zeke · zeke', 'calc_shop_value', 'Bronze scimitar']) {
+      await button(name).click()
+      await expect(field('Handler source')).toHaveValue(/\[(zeke|proc,calc_shop_value|bronze_scimitar)\]/)
+      await button('Back to shop').click()
+    }
+    await button('Slot 7 · Empty').click()
+    await field('Item symbol').fill('black_scimitar')
+    await field('Rate (ticks)').fill('10')
+    await field('Destination slot').fill('41')
+    await expect(button('Move')).toBeDisabled()
+    await field('Capacity').fill('6')
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Capacity').fill('40')
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await modal.screenshot({ path: info.outputPath('shop-compact.png') })
+    await field('Destination slot').fill('5')
+    await button('Move').click()
+    await button('Source').click()
+    const after = before
+      .replace('bronze_scimitar,5,100', 'bronze_scimitar,2,5')
+      .replace('mithril_scimitar,1,4000', '$&\nstock5=black_scimitar,1,10')
+    await expect(field('Source')).toHaveValue(after)
+    await field('Source').fill(after.replace('stock5=black', 'stock41=black'))
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Source').fill('// moved header\n' + after.replace('stock5=black', 'stock-1=black'))
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Source').fill(after)
+    await button('Shop').click()
+    await button('Review changes').click()
+    await button('Cancel').click()
+    expect(read()).toBe(before)
+    await button('Review changes').click()
+    fs.writeFileSync(file, before + '// concurrent edit')
+    await button('Save file').click()
+    await expect(page.locator('.toast.error')).toContainText('changed outside')
+    fs.writeFileSync(file, before)
+    await button('Save file').click()
+    await expect(modal).toHaveCount(0)
+    expect(read()).toBe(after)
+    await open()
+    await expect(field('Rate (ticks)')).toHaveValue('5')
+    await button('Slot 5 · black_scimitar').click()
+    await button('Clear slot').click()
+    await button('Source').click()
+    await expect(field('Source')).toHaveValue(after.replace('stock5=black_scimitar,1,10\n', ''))
+    page.once('dialog', (d) => d.accept())
+    await button('Close').click()
+    if (!fs.existsSync('dist/engine289.mjs')) return
+    const login = path.join(root, 'scripts/login_logout/login.rs2')
+    fs.writeFileSync(
+      login,
+      fs
+        .readFileSync(login, 'utf8')
+        .replace('last_login_info;', 'mes("Shop test ready.");')
+        .replace(
+          '[login,_]',
+          `[login,_]
+%tutorial = ^tutorial_complete;
+inv_add(inv, coins, 1000);
+queue(test_shop, 0, 5);`,
+        ) +
+        `
+[queue,test_shop]
+npc_add(movecoord(coord, 0, 0, 1), zeke, 100);
+p_opnpc(3);
+`,
+    )
+    await page.getByText('Build', { exact: true }).click()
+    await page.getByText('Compile project · 289').click()
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 60000 })
+    if (await page.locator('.toast.error').count())
+      throw Error(await page.locator('.toast.error').innerText())
+    await expect(modal).toContainText('Verified 2136')
+    if (await page.locator('button.play').isDisabled()) return
+    const stage = await modal.locator('code.filepath').innerText()
+    const world = fork(path.resolve('tests/shop-world.mjs'), [], { cwd: stage })
+    try {
+      const events: { tick: number; count: number }[] = []
+      world.on('message', (m) => {
+        if (typeof m === 'object' && m && 'count' in m) events.push(m as (typeof events)[number])
+      })
+      const [address] = await once(world, 'message', { signal: AbortSignal.timeout(45000) })
+      expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+      const popup = app.waitForEvent('window')
+      await app.evaluate(async ({ BrowserWindow }, url) => {
+        const win = new BrowserWindow({
+          width: 980,
+          height: 720,
+          webPreferences: { sandbox: true, partition: 'shop-test' },
+        })
+        await win.loadURL(url)
+      }, address + '/rs2.cgi')
+      const client = await popup
+      const canvas = client.locator('canvas#canvas')
+      await expect(canvas).toBeVisible()
+      await client.waitForTimeout(4000)
+      await canvas.click({ position: { x: 462, y: 291 } })
+      await client.waitForTimeout(250)
+      await client.keyboard.type('shoptester', { delay: 30 })
+      await client.keyboard.press('Tab')
+      await client.keyboard.type('local', { delay: 30 })
+      await canvas.click({ position: { x: 302, y: 321 } })
+      // The login queue opens Trade five ticks after login. Choose Buy 5 to exhaust both units.
+      await client.waitForTimeout(9500)
+      const position = { x: 96, y: 84 }
+      await canvas.hover({ position })
+      await client.waitForTimeout(350)
+      await canvas.click({ button: 'right', position })
+      await client.waitForTimeout(450)
+      await client.screenshot({ path: info.outputPath('trade.png') })
+      await canvas.click({ position: { x: 96, y: 141 } })
+      await expect
+        .poll(() => events.map((e) => e.count), { timeout: 13000 })
+        .toEqual(expect.arrayContaining([0, 1, 2]))
+      const sold = events.findIndex((e) => e.count === 0)
+      await expect
+        .poll(() => events.slice(sold, sold + 3).map((e) => e.count), { timeout: 9000 })
+        .toEqual([0, 1, 2])
+      const [empty, first, full] = events.slice(sold)
+      expect(first.tick % 5).toBe(0)
+      expect(first.tick - empty.tick).toBeLessThanOrEqual(5)
+      expect(full.tick - first.tick).toBe(5)
+      await client.close()
+    } finally {
+      if (world.exitCode === null && !world.signalCode) {
+        const exited = once(world, 'exit')
+        world.kill('SIGKILL')
+        await exited
+      }
+    }
+  } finally {
+    await close()
+  }
+})

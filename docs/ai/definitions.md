@@ -73,3 +73,12 @@ definitionCopy(text: string, line: number, symbol: string, destination?: string)
 - Recognize one standalone `def_int $v = random(N)` immediately followed by `if ($v < T)` and optional `else if` and `else`. Bounds and thresholds are decimal literals. Accept empty blocks or single `obj_add(npc_coord, symbol, count, duration)` grants with literal count and decimal or constant duration. Other bodies can retain branch odds without permitting edits.
 - `dropEdits(table)` yields string inputs by occurrence. `dropPreview(table, edits, items)` returns ranges and a blocking error. Pass `project.itemIndex.symbols.get('obj')` as `items`. Use nonnegative weights, positive signed 32-bit quantities and known symbols. The last weight is derived. Each range covers `[start, start + weight)` with odds `weight / N`.
 - `editDrops(text, table, edits, items)` checks the current table, replaces only changed thresholds, item symbols and counts, then verifies the parsed result. For weights 6, 4 and 118, setting the first two to 4 and 6 changes only the first threshold. Send the updated draft through the existing [source patch](workspace.md#update-existing-files) review.
+
+## Shop stock (289)
+
+`packages/formats/shop.ts` · `packages/editors/shop.tsx`
+
+- A stocked or restocking `.inv` section exposes Shop. Parse individual `record` fields with `shopStock(fields, itemIndex, shopIndex.objects, baseline)`. Each `stockN=item,count[,rate]` uses a unique 1-based N ≤ min(size, 255). Size and count are unsigned 16-bit. Use packed object IDs below 65535 and nonnegative signed 32-bit rates. Resolve constants without changing source spelling. New errors block review.
+- Use `setField` and `removeFields` for single rows and `moveStock(text, stock, from, to)` to rename or exchange keys without renumbering gaps. Example — moving `stock4=a,2,5` to vacant slot 2 leaves slot 4 empty. The packer fills interior gaps with ID 65535, count 0 and rate 0.
+- `refill` assumes shared scope, restocking and ordinary stacking. One unit per eligible world tick, 600 ms per tick. Zero and absent rates skip adjustment. With `allstock`, unlisted and zero-target stock also decay every 100 ticks.
+- `shopOwners` combines exact NPC `owned_shop` parameters with direct calls from the [workspace index](workspace.md#project). `shopPrice(cost, rates, current, base, itemIndex)` uses shop buy, shop sell and delta in that order. Returns player purchase and resale estimates following standard `calc_shop_value` arithmetic, or undefined for unresolved values. No scripts execute.

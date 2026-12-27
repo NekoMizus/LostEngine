@@ -1,3 +1,4 @@
+import { shopScripts, type ShopScript } from '../formats/shop.ts'
 import { npcHandlers, type NpcHandler } from '../formats/npc.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -69,6 +70,7 @@ export class Workspace {
     const constants = new Map<string, string>()
     const structs = new Set<string>()
     const handlers: NpcHandler[] = []
+    const scripts: ShopScript[] = []
     const insert = this.index.prepare('INSERT OR REPLACE INTO sources VALUES (?,?)')
     for (const file of this.files) {
       const text = readText(root, file)
@@ -76,6 +78,7 @@ export class Workspace {
       const kind = file.split('.').at(-1)!
       if (this.revision === 289 && kind === 'rs2') {
         for (const h of npcHandlers(text, file)) handlers.push(h)
+        for (const s of shopScripts(text, file)) scripts.push(s)
       }
       if (this.revision === 289 && kind === 'constant') {
         for (const row of text.split(/\r?\n/)) {
@@ -160,6 +163,7 @@ export class Workspace {
       catalog,
       ...(this.revision === 289 && {
         itemIndex,
+        shopIndex: { objects: packs.get('obj')!, scripts },
         npcHandlers: handlers,
         npcSymbols: new Set(packs.get('npc')!.keys()),
       }),

@@ -14,6 +14,8 @@
 
 [Configure monster combat](humans/definitions.md#configure-monster-combat), inspect AI handlers and preview an attack before saving.
 
+[Edit shop stock](humans/definitions.md#edit-shop-stock), preview prices and test restocking with Zeke.
+
 [Edit weighted drops](humans/scripts-and-spells.md#edit-weighted-drops) and check exact odds before saving a revision 289 script.
 
 [Design a revision 289 NPC](humans/definitions.md#design-an-npc), preview a new outfit and check which actions have scripts before placing a spawn.

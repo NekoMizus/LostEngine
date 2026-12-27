@@ -2089,3 +2089,123 @@ kbd {
   width: 14%;
   min-width: 82px;
 }
+
+.shopEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  gap: 12px;
+  height: 58vh;
+  min-height: 0;
+}
+.shopSource {
+  display: grid;
+  min-height: 0;
+  height: 58vh;
+}
+.shopShelf,
+.shopDetail {
+  overflow: auto;
+  border-radius: 6px;
+  padding: 12px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.shopRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shopEditor label:not(.shopFlag) {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.shopEditor input:not([type='checkbox']),
+.shopEditor select {
+  width: 100%;
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+}
+.shopFlag {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  margin: 4px 0;
+  gap: 3px;
+}
+.shopFlag input {
+  accent-color: var(--accent);
+}
+.shopGrid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+  margin: 10px 0;
+}
+.shopGrid button {
+  position: relative;
+  aspect-ratio: 1;
+  min-width: 0;
+  background: var(--panel);
+  border-color: var(--border);
+  padding: 0;
+}
+.shopGrid button.active {
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.shopGrid .preview {
+  height: 100%;
+}
+.shopGrid small,
+.shopGrid b {
+  position: absolute;
+  z-index: 1;
+  top: 1px;
+  left: 4px;
+  font-size: 10px;
+  text-shadow: 0 1px 3px black;
+}
+.shopGrid b {
+  inset: auto 3px 1px auto;
+  color: var(--accent);
+}
+.shopDetail h4 {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin: 12px 0 6px;
+}
+.shopDetail p {
+  margin: 6px 0 10px;
+}
+.shopDetail button {
+  background: var(--panel);
+  border-color: var(--border);
+}
+.shopDetail .shopLink {
+  white-space: normal;
+  color: var(--accent);
+  padding: 4px 6px;
+  justify-content: space-between;
+  width: 100%;
+  margin: 2px 0;
+}
+.shopRow .shopLink {
+  margin-left: auto;
+  width: auto;
+}
+@media (max-width: 820px) {
+  .shopEditor {
+    display: block;
+    overflow: auto;
+  }
+  .shopDetail {
+    margin-top: 8px;
+  }
+}

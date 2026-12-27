@@ -30,6 +30,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 - [Edit or duplicate a definition](definitions.md)
 - [Create and equip a new item](definitions.md#design-an-item)
 - [Configure monster combat](definitions.md#configure-monster-combat)
+- [Edit shop stock and preview prices](definitions.md#edit-shop-stock)
 - [Edit weighted drops](scripts-and-spells.md#edit-weighted-drops)
 - [Design an NPC and compare the copy](definitions.md#design-an-npc)
 - [Change a spell, create or edit a script](scripts-and-spells.md)

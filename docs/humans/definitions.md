@@ -81,3 +81,27 @@ In revision 289, open **Assets → Items**, select an item and choose **Edit def
 - **Recolors** pairs a source color with its replacement. Add or remove pairs at the end. **Combat bonuses** and **Other parameters** keep repeated rows separate. Use **Source** to rename a parameter or edit unrecognized syntax. During duplication, Source shows only the copy's body.
 - **Inventory actions** and **Ground actions** change menu labels. Scripts for the original symbol stay with it. A copy can still use shared category or global behavior. [Edit RuneScript](scripts-and-spells.md) for custom actions.
 - Fix new errors before review. Warnings marked **Existing** let you preserve unrelated source problems. Compile after saving to check the complete project. Other revisions use the general fields editor.
+
+## Edit shop stock
+
+Use a practice copy of revision 289 Content. Changes to a shared inventory affect every player trading at that shop in the same world.
+
+1. In **Assets → Inventories**, search for `scimitarshop` and choose **Edit definition**. The **Shop** tab opens with four products in a 40-slot grid.
+2. Select slot 1. The bronze scimitar has a base cost of 32 gp. Enter 1 in **Simulated stock** to see the price you pay rise to 34 gp. This preview leaves the file unchanged.
+3. Set **Count** to 2 and **Rate (ticks)** to 5. Keep **Scope** set to **Shared** and leave **Restock** and **Stack all** on.
+4. Select empty slot 5 and enter `black_scimitar` in **Item symbol**. Leave **Count** at 1 and set the rate to 10.
+5. Choose **Review changes**. Check for `stock1=bronze_scimitar,2,5` and `stock5=black_scimitar,1,10`. The neighboring inventories should be unchanged.
+6. Choose **Save file**, then [compile and play](building-and-playing.md). Bring coins to Zeke in Al-Kharid. Choose **Trade** and buy both bronze scimitars. One should return within three seconds and the next about three seconds later if nobody else trades.
+
+### Arrange products
+
+Enter a destination slot and choose **Move** for a gap or **Swap** for an occupied slot. **Clear slot** leaves a gap and keeps later numbers intact. A count of zero keeps the product listed. Move or clear stock before reducing capacity. The standard shop window shows 40 slots. The file can configure stock only in slots 1–255 and within the inventory's capacity.
+
+**Fields** and **Source** share the same draft. Use them to correct malformed rows or duplicate slot numbers. The Shop tab is also available on other stocked inventories such as skill guides. Those inventories can repeat products and leave gaps.
+
+### Read the estimates
+
+- One world tick normally lasts 0.6 seconds. With shared restocking, stock moves one unit toward the configured count on ticks divisible by the rate. The next tick can arrive immediately after a purchase. A blank rate and a zero rate both disable this adjustment.
+- **Stack all** keeps non-stackable products together in a shop slot. **Accept all stock** lets the standard shop scripts buy eligible unlisted items. With restocking enabled, a general store also removes one unit of unlisted or zero-target stock every 100 ticks.
+- The base cost comes from the item. Buy and sell estimates use the selected **Pricing source**, the simulated quantity and standard shop rules. Scripts may restrict trades or calculate a different price. Repeated products and unresolved prices have no estimate.
+- Open an item, shopkeeper or script link to inspect its source. Choose **Back to shop** to keep editing. Links cover explicit owners and direct shop calls, including calls in a local procedure or label used by an NPC. Longer call chains and custom scripts can require [manual inspection](scripts-and-spells.md#find-a-script).

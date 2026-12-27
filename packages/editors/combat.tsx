@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import {
   baseDefaults,
@@ -12,64 +12,12 @@ import {
 } from '../formats/combat.ts'
 import type { Definition } from '../formats/definitions.ts'
 import { itemChanges, resolved, type ItemIssue } from '../formats/item.ts'
-import { npcHandlers, type NpcHandler } from '../formats/npc.ts'
+import { LinkedSource } from './linked-source.tsx'
+import { type NpcHandler } from '../formats/npc.ts'
 import { removeFields, type Field } from '../formats/records.ts'
 import { AssetContext, IconButton, Section } from '../ui/widgets.tsx'
 import { AnimationPreview } from './animation.tsx'
 import { FieldInput } from './field.tsx'
-
-function HandlerSource({ handler, close }: { handler: NpcHandler; close: () => void }) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const [source, load] = useState('')
-  useEffect(() => {
-    let live = true
-    window.studio
-      .source(handler.file)
-      .then((text) => {
-        if (!live) return
-        const match = npcHandlers(text, handler.file).some(
-          (h) => h.line === handler.line && h.target === handler.target && h.trigger === handler.trigger,
-        )
-        load(
-          match
-            ? text.replaceAll('\r\n', '\n')
-            : 'Handler changed on disk. Reload the project to refresh links.',
-        )
-      })
-      .catch((e) => {
-        if (live) load(String(e))
-      })
-    return () => {
-      live = false
-    }
-  }, [handler])
-  useEffect(() => {
-    const el = ref.current
-    if (!el || !source) return
-    const lines = source.split('\n')
-    const line = lines.length >= handler.line ? handler.line - 1 : 0
-    const start = lines.slice(0, line).reduce((n, s) => n + s.length + 1, 0)
-    el.focus()
-    el.setSelectionRange(start, start + lines[line].length)
-    el.scrollTop = Math.max(0, line - 2) * 20
-  }, [source, handler])
-  return (
-    <div className="combatSource">
-      <button onClick={close}>Back to combat</button>
-      <code>
-        {handler.file} · {handler.line}
-      </code>
-      <textarea
-        className="code"
-        ref={ref}
-        aria-label="Handler source"
-        readOnly
-        wrap="off"
-        value={source || 'Loading…'}
-      />
-    </div>
-  )
-}
 
 const labels: Record<string, string> = {
   damagetype: 'Damage style',
@@ -236,7 +184,7 @@ export function CombatEditor({ original, symbol, text, line, fields, baseline, i
   }
   return (
     <div className="npcEditor combatEditor">
-      {handler && <HandlerSource handler={handler} close={() => inspect(undefined)} />}
+      {handler && <LinkedSource back="combat" handler={handler} close={() => inspect(undefined)} />}
       <div className="npcForm" hidden={!!handler}>
         <Section name="Combat scripts">
           <p>

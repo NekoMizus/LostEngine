@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Dices, FileCode2, List, Swords } from 'lucide-react'
+import { Copy, Dices, Store, FileCode2, List, Swords } from 'lucide-react'
+import { ShopEditor } from './shop.tsx'
+import { stocked, shopStock } from '../formats/shop.ts'
 import { DropEditor } from './drops.tsx'
 import { dropTables, editDrops, type DropEdit } from '../formats/drops.ts'
 import { ItemEditor } from './item.tsx'
@@ -204,26 +206,51 @@ export function SourceEditor() {
     jump(row)
     showDrops(false)
   }
-  const visual = useMemo(() => {
-    if (!original || !['obj', 'npc'].includes(kind) || project?.revision !== 289) return
+  const definition = useMemo(() => {
+    if (!original || !['obj', 'npc', 'inv'].includes(kind) || project?.revision !== 289) return
     return sourceDefinitions.read(original, file, new Map()).find((d) => d.line === line)
   }, [original, kind, project, file, line])
+  const visual = kind !== 'inv' ? definition : undefined
+  const inventory = kind === 'inv' ? definition : undefined
   const [shared, snapshot] = useState('')
   const npc = kind === 'npc' && visual
   const item = kind === 'obj' && visual
   const noun = npc ? 'NPC' : 'item'
   const isolated = !!visual && copy
-  const currentLine = isolated ? 1 : line
+  const [shopTab, chooseShop] = useState<boolean>()
+  const currentInventory = useMemo(() => {
+    if (!inventory) return
+    const entries = sourceDefinitions.read(text, file, new Map())
+    return entries.find((d) => d.symbol === inventory.symbol) ?? entries.find((d) => d.line === line)
+  }, [inventory, text, file, line])
+  const currentLine = isolated ? 1 : (currentInventory?.line ?? line)
   const form = useMemo(
     () => (/\.(rs2|constant)$/.test(file) ? undefined : record(text, currentLine)),
     [text, file, currentLine],
   )
+  const shop =
+    inventory && currentInventory && form && (stocked(inventory.fields) || stocked(currentInventory.fields))
+      ? shopStock(
+          form.fields,
+          project!.itemIndex!,
+          project!.shopIndex!.objects,
+          record(original!, line)!.fields,
+        )
+      : undefined
+  const showShop = shop && !raw && (shopTab ?? /^(yes|true|1)$/.test(inventory!.fields.restock))
   const showSource = raw || !form
   const bodyStart = isolated ? text.indexOf('\n') + 1 : 0
   const baseline = useMemo(() => (visual ? record(original!, line)!.fields : []), [visual, original, line])
   const issues =
     visual && form ? (item ? itemIssues : combatIssues)(form.fields, project!.itemIndex!, baseline) : []
   let warning = ''
+  if (shop && currentInventory) {
+    const malformed = Object.keys(currentInventory.fields).find(
+      (key) => key.startsWith('stock') && !/^stock\d+$/.test(key),
+    )
+    if (malformed && currentInventory.fields[malformed] !== inventory?.fields[malformed])
+      warning = 'Use a numbered stock key, such as stock1.'
+  }
   if (isolated) {
     if (!/^\w+$/.test(symbol)) warning = 'Use letters, digits and underscores for the new symbol.'
     else if (item && symbol.startsWith('cert_')) warning = 'The cert_ prefix is reserved for certificates.'
@@ -246,7 +273,7 @@ export function SourceEditor() {
       if (warning) break
     }
   }
-  const error = issues.find((e) => !e.inherited)
+  const error = (shop?.issues ?? issues).find((e) => !e.inherited)
   if (!warning && error) warning = error.field.name + ' · ' + error.message
   function toggleCopy() {
     if (!form) return
@@ -382,12 +409,25 @@ export function SourceEditor() {
       )}
       {form && (
         <div className="formatBar">
+          {shop && (
+            <button
+              className={showShop ? 'active' : ''}
+              onClick={() => {
+                rawMode(false)
+                chooseShop(true)
+              }}
+            >
+              <Store />
+              Shop
+            </button>
+          )}
           <button
             disabled={copy && !visual}
-            className={!raw && !combat ? 'active' : ''}
+            className={!raw && !combat && !showShop ? 'active' : ''}
             onClick={() => {
               rawMode(false)
               showCombat(false)
+              chooseShop(false)
             }}
           >
             <List />
@@ -470,6 +510,8 @@ export function SourceEditor() {
             )
           }}
         />
+      ) : showShop && shop ? (
+        <ShopEditor stock={shop} text={text} line={currentLine} symbol={form.symbol} change={change} />
       ) : item ? (
         <ItemEditor
           original={item}
