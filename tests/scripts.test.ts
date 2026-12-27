@@ -31,6 +31,7 @@ afterEach(() => {
 
 it.each(sourceProfiles.map((p) => p.revision))('creates and indexes both templates on %s', (revision) => {
   const project = setup(revision)
+  expect(!!project.dialogueIndex).toBe(revision === 289)
   expect(ws.scriptFolders()).toEqual(['scripts', 'scripts/drop tables', folder])
   const draft = ws.prepareScript(options)
   const empty = ws.prepareScript({ folder: 'scripts', filename: 'blank.rs2', template: 'blank' })
@@ -46,6 +47,21 @@ it.each(sourceProfiles.map((p) => p.revision))('creates and indexes both templat
   ws.save({ file: empty.file, before: '', after: '// saved' })
   expect(ws.find('saved')[0].file).toBe(empty.file)
   expect(project.files).toContain(empty.file)
+})
+
+it('indexes complete dialogue expressions and refreshes label locations on reload', () => {
+  setup()
+  fs.writeFileSync(
+    full('scripts/faces.mesanim'),
+    '[neutral]\nlen1=a\nlen2=b\nlen3=c\nlen4=d\n[partial]\nlen1=e',
+  )
+  fs.writeFileSync(full(existing.file), '// [label,ignored]\n[label,shop_talk]\nreturn;')
+  ws.index.close()
+  ws = new Workspace(root, 289)
+  expect(ws.project().dialogueIndex).toEqual({
+    expressions: new Set(['neutral']),
+    labels: [{ trigger: 'label', target: 'shop_talk', file: existing.file, line: 2 }],
+  })
 })
 
 it('rejects unsafe names, paths, malformed create requests and collisions before writing', () => {

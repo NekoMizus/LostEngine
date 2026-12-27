@@ -1,3 +1,5 @@
+import { DialogueEditor } from './dialogue.tsx'
+import { dialogues, editDialogue, greeting, type Scene } from '../formats/dialogue.ts'
 import { SpellEditor } from './spell.tsx'
 import { spellDraft } from '../formats/spell.ts'
 import { RecipeEditor } from './recipe.tsx'
@@ -5,7 +7,18 @@ import { ProgressionEditor } from './progression.tsx'
 import { treeMethods, treeDraft, type TreeEdits } from '../formats/progression.ts'
 import { recipeDraft } from '../formats/recipe.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Dices, Gem, Store, FileCode2, List, Sparkles, Swords, TreePine } from 'lucide-react'
+import {
+  MessagesSquare,
+  Copy,
+  Dices,
+  Gem,
+  Store,
+  FileCode2,
+  List,
+  Sparkles,
+  Swords,
+  TreePine,
+} from 'lucide-react'
 import { ShopEditor } from './shop.tsx'
 import { stocked, shopStock } from '../formats/shop.ts'
 import { DropEditor } from './drops.tsx'
@@ -50,7 +63,23 @@ export function ScriptDialog({ close, destination }: { close: () => void; destin
   const [filter, search] = useState('')
   const [folder, choose] = useState(destination?.slice(0, destination.lastIndexOf('/')) ?? '')
   const [filename, rename] = useState(destination?.split('/').at(-1) ?? '')
-  const [procedure, toggle] = useState(false)
+  const [template, toggle] = useState('blank')
+  const procedure = template === 'procedure'
+  const dialogue = template === 'dialogue'
+  const project = useStudio((s) => s.project)!
+  const [npc, selectNpc] = useState('')
+  const assigned = useMemo(
+    () => new Set(project.npcHandlers?.filter((h) => h.trigger === 'opnpc1').map((h) => h.target)),
+    [project],
+  )
+  const candidates = useMemo(
+    () =>
+      project.catalog.npc?.filter(
+        (n) => n.fields.op1?.toLowerCase() === 'talk-to' && project.npcSymbols?.has(n.symbol),
+      ) ?? [],
+    [project],
+  )
+  let initial = ''
   const [symbol, edit] = useState<string>()
   const pending = useStudio(dirty)
   useEffect(() => {
@@ -86,6 +115,10 @@ export function ScriptDialog({ close, destination }: { close: () => void; destin
     try {
       path = folder + '/' + scriptFilename(filename)
       scriptTemplate(options)
+      if (dialogue) {
+        if (!candidates.some((n) => n.symbol === npc)) throw Error('Choose an NPC with Talk-to.')
+        initial = greeting(npc, project.dialogueIndex!, project.npcHandlers!)
+      }
     } catch (e) {
       warning = (e as Error).message
     }
@@ -97,7 +130,8 @@ export function ScriptDialog({ close, destination }: { close: () => void; destin
       if (destination) {
         set((s) => ({ modalSource: { ...s.modalSource!, file: draft.file } }))
         close()
-      } else set({ panel: 'source', modalSource: { file: draft.file, line: 1, initial: draft.after } })
+      } else
+        set({ panel: 'source', modalSource: { file: draft.file, line: 1, initial: initial || draft.after } })
     })
   }
   return (
@@ -148,14 +182,34 @@ export function ScriptDialog({ close, destination }: { close: () => void; destin
         <>
           <label>
             Template
-            <select
-              value={procedure ? 'procedure' : 'blank'}
-              onChange={(e) => toggle(e.target.value === 'procedure')}
-            >
+            <select aria-label="Template" value={template} onChange={(e) => toggle(e.target.value)}>
               <option value="blank">Blank</option>
               <option value="procedure">Named procedure</option>
+              {project.dialogueIndex && <option value="dialogue">NPC dialogue</option>}
             </select>
           </label>
+          {dialogue && (
+            <label>
+              Talk-to NPC
+              <input
+                aria-label="Talk-to NPC"
+                list="talk-npcs"
+                value={npc}
+                onChange={(e) => selectNpc(e.target.value)}
+                placeholder="NPC symbol"
+                spellCheck={false}
+              />
+              <datalist id="talk-npcs">
+                {candidates
+                  .filter((n) => !assigned.has(n.symbol))
+                  .map((n) => (
+                    <option key={n.symbol} value={n.symbol}>
+                      {n.name}
+                    </option>
+                  ))}
+              </datalist>
+            </label>
+          )}
           {procedure && (
             <label>
               Procedure name
@@ -204,13 +258,25 @@ export function SourceEditor() {
         : [],
     [text, kind, project, file],
   )
-  const [drops, showDrops] = useState(false)
+  const graphs = useMemo(
+    () =>
+      kind === 'rs2' && project?.dialogueIndex && text.includes('opnpc1')
+        ? dialogues(text, file, project.dialogueIndex, project.npcHandlers!)
+        : [],
+    [text, file, kind, project],
+  )
+  const [mode, chooseMode] = useState(initial?.startsWith('[opnpc1,') ? 'dialogue' : 'source')
+  const drops = mode === 'drops' && tables.length > 0
+  const [pendingScenes, editScenes] = useState<Scene[]>()
   const [target, jump] = useState(line)
   const [draft, update] = useState<DropEdit[]>()
   const table = tables.findLast((t) => t.line <= target) ?? tables[0]
+  const graph = graphs.findLast((g) => g.sections[0].header.row < target) ?? graphs[0]
+  const dialogue = mode === 'dialogue' && graph
+  const pending = !!draft || !!pendingScenes
   function openSource(row: number) {
     jump(row)
-    showDrops(false)
+    chooseMode('source')
   }
   const definition = useMemo(() => {
     if (!original || !['obj', 'npc', 'inv'].includes(kind) || project?.revision !== 289) return
@@ -362,20 +428,20 @@ export function SourceEditor() {
         .slice(0, target - 1)
         .reduce((n, l) => n + l.length + 1, 0)
       if (isolated) el.setSelectionRange(0, 0)
-      else if (!creating || tables.length) el.setSelectionRange(index, index)
+      else if (!creating || tables.length || graphs.length) el.setSelectionRange(index, index)
       else el.setSelectionRange(el.value.length, el.value.length)
       el.scrollTop = (isolated ? 0 : target - 4) * 20
       el.focus()
     }
-  }, [original, showSource, moving, drops])
+  }, [original, showSource, moving, mode])
   const changed =
-    creating || !!draft || !!wood?.changed || (original !== undefined && (copy || text !== original))
+    creating || pending || !!wood?.changed || (original !== undefined && (copy || text !== original))
   useEffect(() => {
     set({ sourceDirty: changed })
     return () => set({ sourceDirty: false })
   }, [changed])
   function submit() {
-    if (!changed || draft || warning || original === undefined) return
+    if (!changed || pending || warning || original === undefined) return
     try {
       if (creating) review({ file, before: '', after: text, create: true })
       else if (!copy) review({ file, after: sourceText, before: original })
@@ -411,7 +477,7 @@ export function SourceEditor() {
         {creating && (
           <button
             className="right"
-            disabled={!!draft}
+            disabled={pending}
             onClick={() => {
               set({ error: '' })
               move(true)
@@ -421,13 +487,47 @@ export function SourceEditor() {
           </button>
         )}
       </div>
-      {table && (
+      {(table || graph) && (
         <div className="formatBar">
-          <button className={drops ? 'active' : ''} onClick={() => showDrops(true)}>
-            <Dices />
-            Drops
-          </button>
-          <button className={drops ? '' : 'active'} disabled={!!draft} onClick={() => openSource(target)}>
+          {graph && (
+            <button
+              disabled={!!draft}
+              className={dialogue ? 'active' : ''}
+              onClick={() => chooseMode('dialogue')}
+            >
+              <MessagesSquare />
+              Dialogue
+            </button>
+          )}
+          {table && (
+            <button
+              disabled={!!pendingScenes}
+              className={drops ? 'active' : ''}
+              onClick={() => chooseMode('drops')}
+            >
+              <Dices />
+              Drops
+            </button>
+          )}
+          {dialogue && (
+            <select
+              aria-label="Dialogue handler"
+              disabled={pending}
+              value={graph.sections[0].header.row + 1}
+              onChange={(e) => jump(Number(e.target.value))}
+            >
+              {graphs.map((g) => (
+                <option key={g.sections[0].header.row} value={g.sections[0].header.row + 1}>
+                  [opnpc1,{g.sections[0].scene.name}] · {g.sections[0].header.row + 1}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            className={drops || dialogue ? '' : 'active'}
+            disabled={pending}
+            onClick={() => openSource(target)}
+          >
             <FileCode2 />
             Source
           </button>
@@ -435,7 +535,7 @@ export function SourceEditor() {
             <select
               className="right"
               aria-label="Drop handler"
-              disabled={!!draft}
+              disabled={pending}
               value={table.line}
               onChange={(e) => jump(Number(e.target.value))}
             >
@@ -562,7 +662,24 @@ export function SourceEditor() {
           )}
         </div>
       )}
-      {drops ? (
+      {dialogue ? (
+        <DialogueEditor
+          key={graph.sections[0].header.row}
+          graph={graph}
+          draft={pendingScenes}
+          update={editScenes}
+          source={openSource}
+          apply={() => {
+            try {
+              change(editDialogue(text, graph, pendingScenes!))
+              jump(graph.sections[0].header.row + 1)
+              editScenes(undefined)
+            } catch (e) {
+              report(e)
+            }
+          }}
+        />
+      ) : drops ? (
         <DropEditor
           key={table.line}
           table={table}
@@ -695,7 +812,7 @@ export function SourceEditor() {
         >
           Close
         </button>
-        <button className="primary" disabled={!changed || !!draft || !!warning} onClick={submit}>
+        <button className="primary" disabled={!changed || pending || !!warning} onClick={submit}>
           Review changes
         </button>
       </footer>

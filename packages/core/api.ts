@@ -1,3 +1,4 @@
+import type { DialogueIndex } from '../formats/dialogue.ts'
 import type { ShopIndex } from '../formats/shop.ts'
 import type { ItemIndex } from '../formats/item.ts'
 import type { NpcHandler } from '../formats/npc.ts'
@@ -16,6 +17,7 @@ export type Project = {
   labels: { name: string; x: number; z: number }[]
   catalog: Catalog
   npcHandlers?: NpcHandler[]
+  dialogueIndex?: DialogueIndex
   npcSymbols?: Set<string>
   itemIndex?: ItemIndex
   shopIndex?: ShopIndex

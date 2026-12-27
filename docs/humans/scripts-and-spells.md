@@ -80,3 +80,26 @@ You can also type an item symbol and select a suggestion, or change the quantity
 **Guaranteed** lists direct rewards such as the fur and raw meat in `bear.rs2` after the hero check. **Configured** shows rewards supplied by NPC settings. Independent rolls and special calls can give additional rewards. They do not use up any of the main roll.
 
 Only simple chains of literal thresholds and item grants are editable. For example, Gunthor's table calls `~randomjewel`. Its row shows the odds of reaching that call, while the actual jewel remains unresolved. The table is read-only. Click a line number to inspect the script. Use **Source** for structural changes or complex logic and check the diff before saving.
+
+## Write branching NPC dialogue
+
+In a revision 289 practice copy, try both endings of a conversation before compiling.
+
+1. Choose **Assets → Source files → New script**. Enter `seth_greeting` as the filename, select **NPC dialogue** and enter `seth` under **Talk-to NPC**. Choose **Start editing**. If Seth already has a conversation, open that script and choose **Dialogue** instead.
+2. Change the greeting to `Will you say "hello"?`. Pick an expression such as **happy**. Use Enter for a line break. The editor handles quotes, backslashes and line breaks for you.
+3. Follow the first arrow to the accept label. The menu option and the player's spoken reply are separate pieces of text. Change either one independently. Select a card to edit its speech, switch speakers or move a line up or down.
+4. Click **Preview**, then **Continue** and **Yes, please.**. Advance to “Thank you for helping!” Check **Choice history**. Click **Restart** and try **No, thanks.** to reach “Maybe another time.”
+5. Click **Edit dialogue → Apply changes → Review changes**. Choose **Save file**, reopen the file and select **Dialogue**. Both options should still lead to the same labels.
+6. For a [muted playtest](building-and-playing.md), [place a spawn](objects-and-spawns.md) for Seth near your player and save the map. Choose **Play muted**, talk to Seth and try each reply in a separate conversation. Creating the script alone does not place the NPC.
+
+### Connect another branch
+
+Click **Add label** and **Add speech**. Enter a reply, then select the starting card. Change **Then** to **Three choices**, enter a third option and select the new label as its destination. **Jump** continues at another label. **End** finishes the conversation.
+
+Fix blank text, missing destinations, duplicate names, unknown expressions and loops with no way out before applying. An unreachable label is a warning. Check references before deleting a label because other scripts can use it. **Reset** drops edits since the last **Apply changes**. Apply or reset before switching handlers, opening Source or reviewing the file.
+
+### Understand locked dialogue
+
+The editor supports direct Talk-to handlers with simple speech, choices and jumps. A line number opens **Source**. For example, open `gem_trader.rs2` and choose **Dialogue**. You can change the opening speech. The quest condition and its alternatives stay locked. Preview stops at locked code and at labels outside the conversation. Use Play to check what happens there.
+
+Use **Source** for conditions, rewards, dynamic text, angle brackets and other advanced RuneScript. If the editor cannot identify safe boundaries, only source editing is available. The preview shows the order of speech and choices. The game controls line wrapping, pages and facial animations.

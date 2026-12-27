@@ -2880,3 +2880,153 @@ test('Spell effects swap a projectile and cast the saved Wind Strike in a privat
     await close()
   }
 })
+
+test('Dialogue previews both branches, reopens stable links and plays the saved conversation', async ({}, info) => {
+  test.setTimeout(180000)
+  const { app, root, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const dialog = page.getByRole('dialog')
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true })
+    const field = (name: string) => dialog.getByLabel(name, { exact: true })
+    const file = 'scripts/general/scripts/seth_test.rs2'
+    await page.getByLabel('Asset category').selectOption('files')
+    await page.getByRole('button', { name: 'New script' }).click()
+    await field('Filename').fill('seth_test')
+    await dialog.getByLabel('Template').selectOption('dialogue')
+    await dialog.getByLabel('Talk-to NPC').fill('gem_trader')
+    await expect(dialog).toContainText('Duplicate handler')
+    await dialog.getByLabel('Talk-to NPC').fill('seth')
+    await button('Start editing').click()
+    const greeting = 'Will you say "hello"?'
+    await field('Speech 1').fill(greeting)
+    await field('Destination 1').selectOption('')
+    await expect(button('Apply changes')).toBeDisabled()
+    await field('Destination 1').selectOption('seth_accept')
+    await dialog.screenshot({ path: info.outputPath('dialogue.png') })
+    await button('Preview').click()
+    for (const [option, reply] of [
+      ['Yes, please.', 'Thank you for helping!'],
+      ['No, thanks.', 'Maybe another time.'],
+    ]) {
+      await expect(dialog.locator('.conversation')).toContainText(greeting)
+      await button('Continue').click()
+      await button(option).click()
+      await expect(dialog.locator('ol')).toContainText(option)
+      await button('Continue').click()
+      await expect(dialog.locator('.conversation')).toContainText(reply)
+      await button('Continue').click()
+      await expect(dialog).toContainText('End of conversation')
+      await button('Restart').click()
+    }
+    await button('Edit dialogue').click()
+    await button('Apply changes').click()
+    await button('Review changes').click()
+    await expect(dialog).toContainText(greeting.replaceAll('"', '\\"'))
+    await button('Save file').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 15000 })
+    await page.getByPlaceholder('Search source files').fill('seth_test')
+    await page.getByTitle(file, { exact: true }).click()
+    await button('Dialogue').click()
+    await expect(field('Destination 1')).toHaveValue('seth_accept')
+    await expect(field('Destination 2')).toHaveValue('seth_decline')
+    await expect(field('Speech 1')).toHaveValue(greeting)
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await dialog.screenshot({ path: info.outputPath('compact.png') })
+    await button('Add label').click()
+    await button('Add speech').click()
+    await field('Speech 1').fill('Ask later.')
+    await expect(dialog.getByRole('alert')).toContainText('Unreachable label seth_reply')
+    await dialog.getByText('Start · seth').click()
+    await dialog.getByLabel('Then').selectOption('3')
+    await field('Choice 3').fill('Later')
+    await field('Destination 3').selectOption('seth_reply')
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await button('Reset').click()
+    await expect(field('Choice 3')).toHaveCount(0)
+    await field('Choice 1').fill('Test change')
+    await button('Apply changes').click()
+    await button('Review changes').click()
+    await expect(dialog.locator('.add')).toHaveCount(1)
+    fs.appendFileSync(path.join(root, file), '// external\n')
+    await button('Save file').click()
+    await expect(page.locator('.toast.error')).toBeVisible()
+    await button('Cancel').click()
+    await expect(field('Choice 1')).toHaveValue('Test change')
+    await button('Review changes').click()
+    await button('Discard changes').click()
+    const trader = 'scripts/areas/area_alkharid/scripts/gem_trader.rs2'
+    await page.getByPlaceholder('Search source files').fill('gem_trader.rs2')
+    await page.getByTitle(trader, { exact: true }).click()
+    await button('Dialogue').click()
+    await expect(dialog.locator('.dialogueInspector pre')).toContainText('%crestquest')
+    await button('Preview').click()
+    await button('Continue').click()
+    await button('Inspect locked script').click()
+    await button('Line 3').click()
+    await expect(field('Source')).toHaveValue(fs.readFileSync(path.join(root, trader), 'utf8'))
+    await button('Close').click()
+    if (!fs.existsSync('dist/engine289.mjs')) return
+    const login = path.join(root, 'scripts/login_logout/login.rs2')
+    fs.writeFileSync(
+      login,
+      fs
+        .readFileSync(login, 'utf8')
+        .replace('last_login_info;', 'mes("Dialogue test ready.");')
+        .replace('[login,_]', '[login,_]\n%tutorial = ^tutorial_complete;\nqueue(test_dialogue, 0, 5);') +
+        '\n[queue,test_dialogue]\nnpc_add(movecoord(coord, 0, 0, 1), seth, 100);\np_opnpc(1);\n',
+    )
+    await page.getByText('Build', { exact: true }).click()
+    await page.getByText('Compile project · 289').click()
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 60000 })
+    if (await page.locator('.toast.error').count())
+      throw Error(await page.locator('.toast.error').innerText())
+    await expect(dialog).toContainText('Verified 2136')
+    if (await page.locator('button.play').isDisabled()) return
+    const stage = await dialog.locator('code.filepath').innerText()
+    const world = fork(path.resolve('tests/dialogue-world.mjs'), [], { cwd: stage })
+    try {
+      const messages: string[] = []
+      world.on('message', (m) => {
+        if (typeof m === 'object' && m && 'text' in m) messages.push(String(m.text))
+      })
+      const [address] = await once(world, 'message', { signal: AbortSignal.timeout(45000) })
+      for (const accept of [true, false]) {
+        messages.length = 0
+        const user = accept ? 'sethyes' : 'sethno'
+        const client = await openMutedClient(app, address, user)
+        const canvas = client.locator('canvas#canvas')
+        await client.waitForTimeout(4000)
+        await canvas.click({ position: { x: 462, y: 291 } })
+        await client.waitForTimeout(250)
+        await client.keyboard.type(user, { delay: 30 })
+        await client.keyboard.press('Tab')
+        await client.keyboard.type('local', { delay: 30 })
+        await canvas.click({ position: { x: 302, y: 321 } })
+        async function clickAfter(text: string, y: number) {
+          await expect.poll(() => messages.slice(-16), { timeout: 14000, message: text }).toContain(text)
+          await client.waitForTimeout(650)
+          await canvas.hover({ position: { x: 241, y } })
+          await client.waitForTimeout(350)
+          await canvas.screenshot({ path: info.outputPath(user + text.length + y + '.png') })
+          messages.length = 0
+          await canvas.click({ position: { x: 241, y } })
+        }
+        await clickAfter(greeting, 446)
+        await clickAfter('Select an Option', accept ? 397 : 429)
+        await clickAfter(accept ? 'Yes, please.' : 'No, thanks.', 446)
+        await clickAfter(accept ? 'Thank you for helping!' : 'Maybe another time.', 446)
+        await client.close()
+      }
+    } finally {
+      if (world.exitCode === null && !world.signalCode) {
+        const exited = once(world, 'exit')
+        world.kill('SIGKILL')
+        await exited
+      }
+    }
+  } finally {
+    await close()
+  }
+})

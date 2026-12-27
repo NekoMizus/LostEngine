@@ -22,6 +22,8 @@
 
 [Design spell effects](humans/scripts-and-spells.md#design-spell-effects) and preview a replacement projectile for Wind Strike in revision 289.
 
+[Write branching NPC dialogue](humans/scripts-and-spells.md#write-branching-npc-dialogue) and preview both endings before compiling a revision 289 script.
+
 [Edit weighted drops](humans/scripts-and-spells.md#edit-weighted-drops) and check exact odds before saving a revision 289 script.
 
 [Design a revision 289 NPC](humans/definitions.md#design-an-npc), preview a new outfit and check which actions have scripts before placing a spawn.
