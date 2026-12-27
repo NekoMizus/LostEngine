@@ -35,7 +35,7 @@ interface Desktop extends ContentProvider {
 | `squares(['m50_50'])` | Reads only requested project squares. Returns a Region keyed by unique name. Unknown names reject. |
 | `previewSquare / createSquare` | [Workspace creation](workspace.md#create-a-square) returns the complete review. Submit its ID once to write and receive the new name. |
 | `scriptFolders / prepareScript` | List existing folders and prepare a [new script](workspace.md#create-a-script) without writing. Submit the edited creation patch via `save`. |
-| `source / save / find` | Project-relative script paths. Map text via `region`, map saves via `Patch`. |
+| `source / save / find` | Project-relative script paths. Revision 289 also permits `source('pack/synth.pack')` for read-only sound links. Map text via `region`, map saves via `Patch`. |
 | `build` | Square name → one. Empty string → all. `full` → reuse eligible previous output. `clean` → fresh. [BuildResult](packing.md) |
 | `listPrefabs / editPrefab` | [Prefab storage](#prefab-storage) scoped to the active project and revision. |
 | `play(muted?)` | Full build → fork local world → playtest window. Only `true` mutes the new window via `webContents.setAudioMuted` before navigation. Defaults to unmuted on each launch. Closing the window stops the child. |

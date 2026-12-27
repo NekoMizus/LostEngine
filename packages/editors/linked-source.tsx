@@ -22,9 +22,11 @@ export function LinkedSource({
         if (!live) return
         const match =
           'kind' in handler
-            ? sourceDefinitions
-                .read(text, handler.file, new Map())
-                .some((d) => d.line === handler.line && d.symbol === handler.symbol)
+            ? handler.kind === 'synth'
+              ? text.split(/\r?\n/)[handler.line - 1] === handler.id + '=' + handler.symbol
+              : sourceDefinitions
+                  .read(text, handler.file, new Map())
+                  .some((d) => d.line === handler.line && d.symbol === handler.symbol)
             : !('trigger' in handler)
               ? shopScripts(text, handler.file).some(
                   (s) =>

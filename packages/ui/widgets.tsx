@@ -111,6 +111,15 @@ export function Numeric({
 }
 export const AssetContext = createContext<Assets>(null!)
 let preview: T.WebGLRenderer
+export function drawScene(canvas: HTMLCanvasElement, scene: T.Scene, camera: T.Camera) {
+  preview ??= new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
+  preview.setSize(canvas.width, canvas.height)
+  preview.render(scene, camera)
+  const ctx = canvas.getContext('2d')!
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(preview.domElement, 0, 0)
+  return preview.domElement
+}
 function paint(
   canvas: HTMLCanvasElement,
   assets: Assets,
@@ -143,8 +152,6 @@ function paint(
   }
   const geo = assets.geometry(d, undefined, frame, transient)
   if (!geo) return false
-  preview ??= new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
-  preview.setSize(w, h)
   const scene = new T.Scene()
   lighting(scene)
   const obj = new T.Mesh(geo.geometry, geo.materials)
@@ -156,8 +163,7 @@ function paint(
   const camera = new T.OrthographicCamera((-r * w) / h, (r * w) / h, r, -r, 0.01, 500)
   camera.position.set(70 * Math.sin(yaw), 34, 70 * Math.cos(yaw))
   camera.lookAt(0, 0, 0)
-  preview.render(scene, camera)
-  ctx.drawImage(preview.domElement, 0, 0)
+  drawScene(canvas, scene, camera)
   if (frame || transient) geo.geometry.dispose()
   return true
 }

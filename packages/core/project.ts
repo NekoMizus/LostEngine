@@ -10,7 +10,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { origin, squareName } from '../formats/map.ts'
 import { mapCodec } from '../revisions/index.ts'
 import { sourceDefinitions, type Catalog } from '../formats/definitions.ts'
-import { idMap, mapIds, mapNames, MapBuild } from '../packer/build.ts'
+import { parseIds, idMap, mapIds, mapNames, MapBuild } from '../packer/build.ts'
 import { filePath, walk, readText, saveBatch, scriptFolders, scriptTarget } from './files.ts'
 import { scriptFilename, scriptTemplate } from './script.ts'
 import type {
@@ -134,9 +134,35 @@ export class Workspace {
       const symbols = new Map<string, Set<string>>()
       const params = new Map(catalog.param?.map((d) => [d.symbol, d.fields.type]))
       const types = new Set(params.values())
-      // Only load auxiliary packs referenced by parameter types in this project.
+      // Sound references also come from spells, independently of parameter types.
       if (types.has('component')) types.add('interface')
-      for (const kind of ['synth', 'interface', 'midi']) {
+      const soundPack = 'pack/synth.pack'
+      if (fs.existsSync(path.join(root, soundPack))) {
+        const text = readText(root, soundPack)
+        const ids = parseIds(text, 'synth')
+        symbols.set('synth', new Set(ids.keys()))
+        const paths = new Map(
+          walk(root, 'synth')
+            .filter((f) => f.endsWith('.synth'))
+            .map((f) => [path.basename(f, '.synth'), f]),
+        )
+        catalog.synth = text.split(/\r?\n/).flatMap((row, i) => {
+          if (!row) return []
+          const symbol = row.slice(row.indexOf('=') + 1)
+          return [
+            {
+              symbol,
+              id: ids.get(symbol)!,
+              kind: 'synth',
+              file: soundPack,
+              line: i + 1,
+              name: '',
+              fields: { path: paths.get(symbol) ?? '' },
+            },
+          ]
+        })
+      }
+      for (const kind of ['interface', 'midi']) {
         if (types.has(kind) && fs.existsSync(path.join(root, 'pack', kind + '.pack')))
           symbols.set(kind, new Set(idMap(root, kind).keys()))
       }
@@ -215,7 +241,12 @@ export class Workspace {
     return { file, create: true, before: '', after: scriptTemplate(options) }
   }
   source(file: string) {
-    if (file !== 'maps/labels.txt' && !this.files.includes(file)) throw Error('Unknown project source')
+    if (
+      file !== 'maps/labels.txt' &&
+      !(this.revision === 289 && file === 'pack/synth.pack') &&
+      !this.files.includes(file)
+    )
+      throw Error('Unknown project source')
     return readText(this.root, file)
   }
   private creation?: { options: SquareOptions; review: SquareReview }

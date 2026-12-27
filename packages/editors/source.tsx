@@ -1,9 +1,11 @@
+import { SpellEditor } from './spell.tsx'
+import { spellDraft } from '../formats/spell.ts'
 import { RecipeEditor } from './recipe.tsx'
 import { ProgressionEditor } from './progression.tsx'
 import { treeMethods, treeDraft, type TreeEdits } from '../formats/progression.ts'
 import { recipeDraft } from '../formats/recipe.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Dices, Gem, Store, FileCode2, List, Swords, TreePine } from 'lucide-react'
+import { Copy, Dices, Gem, Store, FileCode2, List, Sparkles, Swords, TreePine } from 'lucide-react'
 import { ShopEditor } from './shop.tsx'
 import { stocked, shopStock } from '../formats/shop.ts'
 import { DropEditor } from './drops.tsx'
@@ -227,6 +229,15 @@ export function SourceEditor() {
     const entries = sourceDefinitions.read(text, file, new Map())
     return entries.find((d) => d.symbol === inventory.symbol) ?? entries.find((d) => d.line === line)
   }, [inventory, text, file, line])
+  const [effectsTab, showEffects] = useState(false)
+  const magic = useMemo(
+    () =>
+      original && kind === 'dbrow' && project?.revision === 289
+        ? spellDraft(original, text, file, line, project.catalog, project.itemIndex!)
+        : undefined,
+    [original, text, kind, project, file, line],
+  )
+  const effects = magic && effectsTab && !raw
   const [recipeTab, chooseRecipe] = useState(true)
   const gem = useMemo(
     () =>
@@ -252,7 +263,7 @@ export function SourceEditor() {
   )
   const showTrees = wood && progression && !raw
   const sourceText = wood?.changed ? wood.after : text
-  const currentLine = isolated ? 1 : (recipe?.row.line ?? currentInventory?.line ?? line)
+  const currentLine = isolated ? 1 : (magic?.line ?? recipe?.row.line ?? currentInventory?.line ?? line)
   const form = useMemo(
     () => (/\.(rs2|constant)$/.test(file) ? undefined : record(text, currentLine)),
     [text, file, currentLine],
@@ -272,7 +283,7 @@ export function SourceEditor() {
   const baseline = useMemo(() => (visual ? record(original!, line)!.fields : []), [visual, original, line])
   const issues =
     visual && form ? (item ? itemIssues : combatIssues)(form.fields, project!.itemIndex!, baseline) : []
-  let warning = gem?.warning ?? (showTrees || wood?.changed ? wood?.warning : '') ?? ''
+  let warning = magic?.warning ?? gem?.warning ?? (showTrees || wood?.changed ? wood?.warning : '') ?? ''
   if (shop && currentInventory) {
     const malformed = Object.keys(currentInventory.fields).find(
       (key) => key.startsWith('stock') && !/^stock\d+$/.test(key),
@@ -452,6 +463,18 @@ export function SourceEditor() {
               Progression
             </button>
           )}
+          {magic && (
+            <button
+              className={effects ? 'active' : ''}
+              onClick={() => {
+                rawMode(false)
+                showEffects(true)
+              }}
+            >
+              <Sparkles />
+              Effects
+            </button>
+          )}
           {recipe && (
             <button
               className={showRecipe ? 'active' : ''}
@@ -478,9 +501,10 @@ export function SourceEditor() {
           )}
           <button
             disabled={(copy && !visual) || wood?.changed}
-            className={!raw && !combat && !showRecipe && !showShop && !showTrees ? 'active' : ''}
+            className={!raw && !effects && !combat && !showRecipe && !showShop && !showTrees ? 'active' : ''}
             onClick={() => {
               rawMode(false)
+              showEffects(false)
               showCombat(false)
               chooseShop(false)
               chooseRecipe(false)
@@ -594,6 +618,12 @@ export function SourceEditor() {
             rawMode(source)
           }}
         />
+      ) : effects ? (
+        magic.spell ? (
+          <SpellEditor spell={magic.spell} text={text} change={change} />
+        ) : (
+          <p>{magic.reason}</p>
+        )
       ) : showRecipe && recipe ? (
         <RecipeEditor recipe={recipe} text={text} change={change} />
       ) : showShop && shop ? (

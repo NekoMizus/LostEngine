@@ -15,6 +15,28 @@ Use a practice copy. You can change common spell settings in a form. A script co
 
 To keep a deliberate edit, choose **Save file** instead. Check the result by [compiling and playing](building-and-playing.md). Packing a map alone only processes map files.
 
+## Design spell effects
+
+In revision 289, **Effects** previews a combat spell from the first casting pose through impact. Work in a practice copy.
+
+1. Choose **Assets → Spells**, search for `wind_strike`, select **Wind Strike** and click **Edit definition → Effects**.
+2. The preview starts paused during flight. Replace **Projectile** with `waterstrike_travel`. Type part of the symbol to find a suggestion. You should see a blue projectile and the original Wind Strike casting effect.
+3. Select **Play spell** to watch the cast. Pause and drag the slider to inspect a particular cycle. Change **Target X** from 4 to 6 and leave the field. Impact moves from cycle 86 to 106. **Staff** switches to the staff sequence where available. **Splash** shows a failed cast. These preview settings do not change the file.
+4. Click an asset ID to inspect the sequence, effect or sound registration. **Back to Effects** returns to the draft. **Fields** still contains ordinary spell settings such as `maxhit`. **Source** shows the full file.
+5. Choose **Review changes**. The only added line should be `data=spotanim_proj,waterstrike_travel,43,31,51,16,-5,64,10`. Choose **Save file**, then [compile and play](building-and-playing.md) to check the cast.
+
+### Adjust flight and impact
+
+One client cycle lasts 20 ms. Launch delay sets the first flight cycle. Add the base flight time and the range step multiplied by the tile range to get the impact cycle. Range uses the larger of the X and Z differences. A negative base is normal for some spells. Move the target farther away if the calculated flight is negative.
+
+Each tile spans 128 model units. Multiply the projectile start and end heights by four to get model units. Start offset and impact height already use model units. Angle uses 256 steps per turn. The origin effect appears 92 units above the caster.
+
+### Preview limits
+
+The silent preview uses a flat grid, stationary stand-ins and standard casting rules. Animated transparency, custom scripts, NPC animation overrides and combat rolls are omitted. Sound fields link to their registrations and show file paths. An absent failure sound uses the success sound. A splash uses `failedspell_impact` at height 92. Without a projectile, a player spell hits immediately and an NPC spell hits after 64 cycles.
+
+Missing assets and unsupported timing appear beside the preview or field. Fix new reference and number errors before review. Use **Source** for structural changes, including adding optional phases and repairing malformed tuples. Enchantments with several conversion rows keep their existing **Fields** and **Source** views.
+
 ## Find a script
 
 Choose **Assets → Source files**. Search by filename, part of the folder path or a symbol in the source text. Path matches appear first. Text search is case-sensitive and uses the first 200 matching lines. Each file appears once. Click a file ending in `.rs2` to open RuneScript text. You can also use **References** on an asset to open a matching line.
