@@ -21,8 +21,8 @@ Leave the terminal open while you work. On later visits, run `npm start` from th
 ## Make a practice copy
 
 1. Find a complete **LostCity Content** folder. For the tutorial use revision 289. Look for `maps`, `models`, `pack`, `scripts` and `textures` inside it.
-2. In your file manager, make a folder named `Practice` outside the original Content folder. Copy the entire Content folder into it. Keep the original as a backup.
-3. In LostEngine, choose **File → Open Content folder** and select **Practice → Content**. If the welcome screen appears, its **Open Content folder** button does the same thing.
+2. In your file manager, make a folder named `Practice` outside the original Content folder. In LostEngine choose **File → New project** or **New project** on the welcome screen.
+3. **Choose template** opens the folder picker. Select the original Content folder, enter `Content` as the project name, leave **Copy landscape** selected and choose `Practice` as the parent. Click **Create project**. See [project options](projects.md) for the empty landscape preset.
 4. Wait for the map to appear. Check for **Practice / Content** at the top and **289** beside **World**. Hover over the folder name to see the full path.
 
 **Save file changes the files in the folder you opened.** If you see the original folder, open your practice copy first.
@@ -37,7 +37,7 @@ If you use Git, you can get the same example with this command from the LostEngi
 git clone --branch 289 --single-branch https://github.com/LostCityRS/Content.git ../Practice/Content
 ```
 
-Open that copy as described above. A game cache alone works for [browsing](cache-browser.md). For editing, you need the original source files.
+If you already have a practice copy or Git checkout, choose **File → Open Content folder** and select **Practice → Content**. A game cache alone works for [browsing](cache-browser.md). For editing, you need the original source files.
 
 LostEngine remembers the last folder you chose. On a fresh installation it tries `.ai/LostCity/Content`. The optional `LOSTENGINE_CONTENT` setting takes priority when the editor starts.
 

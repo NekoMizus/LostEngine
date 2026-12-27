@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "lostengine.npc-stats",
+  "name": "NPC stats",
+  "revisions": [289],
+  "target": "npc",
+  "groups": [
+    {
+      "name": "Survival",
+      "fields": [
+        { "name": "hitpoints", "control": "field" },
+        { "name": "defence", "control": "field" }
+      ]
+    },
+    {
+      "name": "Offence",
+      "fields": [
+        { "name": "attack", "control": "field" },
+        { "name": "strength", "control": "field" },
+        { "name": "magic", "control": "field" },
+        { "name": "ranged", "control": "field" }
+      ]
+    }
+  ]
+}

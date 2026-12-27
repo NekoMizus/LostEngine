@@ -6,6 +6,12 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | --- | --- |
 | Locate code | [Packages](architecture.md) |
 | IPC, prefab storage, `window.studio` | [Desktop](desktop-api.md) |
+| Copy Content, generate an empty 289 world and check Play | [Projects](projects.md) |
+| Journal saves and restore a complete batch | [Backups](backups.md) |
+| Checkpoint and resume a map draft | [Recovery](recovery.md) |
+| Inspect a Content checkout without writing to Git | [Git Changes](git.md) |
+| Watch shared folders and merge concurrent map edits | [Shared edits](shared.md) |
+| Install JSON inspectors for NPC and item definitions | [Extensions](extensions.md) |
 | Index, search, write, create scripts, quests or squares | [Workspace](workspace.md) |
 | Layer tools, spawn inspector, directional collision, walking routes, undo, area selection, prefabs, rooms, dungeons, biomes | [State](state.md) |
 | Travel routes, NPC patrols, cutscene timelines and timed checkpoint runs | [Gameplay](gameplay.md) |
@@ -30,6 +36,12 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 
 architecture
 desktop-api
+projects
+backups
+recovery
+git
+shared
+extensions
 workspace
 state
 gameplay

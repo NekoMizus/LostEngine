@@ -1,3 +1,10 @@
+import type { Checkpoint, Recovery } from './checkpoint.ts'
+import type { Template, ProjectOptions } from './landscape.ts'
+import type { SavePoint, RestoreReview } from './backups.ts'
+import type { GitChanges, GitFile, GitDiff } from './git.ts'
+import type { ExternalChanges } from './shared.ts'
+import type { MergeReview } from './merge.ts'
+import type { Extensions, ExtensionChange } from './extensions.ts'
 import type { Gameplay } from './gameplay.ts'
 import type { PlayOptions, PlayReply, PlayRequest, PlayStatus } from './playtest.ts'
 import type { ArtProvider } from './art.ts'
@@ -8,7 +15,7 @@ import type { ItemIndex } from '../formats/item.ts'
 import type { NpcHandler } from '../formats/npc.ts'
 import type { Library, PrefabChange } from './prefabs.ts'
 import type { Catalog } from '../formats/definitions.ts'
-import type { Square } from '../formats/map.ts'
+import type { Square, Point } from '../formats/map.ts'
 import type { BuildResult } from '../packer/build.ts'
 import type { CacheInfo, CacheGroup, CacheFile } from '../cache/disk.ts'
 
@@ -18,6 +25,8 @@ export type Project = {
   maps: string[]
   canCompile?: boolean
   canPlay?: boolean
+  start?: Point
+  playIssues?: string[]
   labels: { name: string; x: number; z: number }[]
   catalog: Catalog
   npcHandlers?: NpcHandler[]
@@ -71,6 +80,25 @@ export interface ContentProvider extends ArtProvider {
   build(name: string): Promise<BuildResult>
 }
 export interface Desktop extends ContentProvider {
+  pickTemplate(): Promise<Template | null>
+  pickParent(): Promise<string | null>
+  createProject(options: ProjectOptions): Promise<Project>
+  cancelProject(): Promise<void>
+  saveHistory(): Promise<SavePoint[]>
+  previewRestore(id: number): Promise<RestoreReview>
+  restore(id: number): Promise<void>
+  checkpoint(packet: Checkpoint, closing?: boolean): Promise<void>
+  recovery(): Promise<Recovery | undefined>
+  resume(id: string): Promise<Checkpoint>
+  discardDraft(id?: string): Promise<void>
+  onKeepDraft(listener: () => void): () => void
+  gitChanges(): Promise<GitChanges>
+  gitDiff(file: GitFile): Promise<GitDiff>
+  onChanges(listener: (event: ExternalChanges) => void): () => void
+  mergeInputs(patches: Patch[]): Promise<MergeReview>
+  extensions(): Promise<Extensions>
+  installExtension(): Promise<Extensions | null>
+  editExtension(change: ExtensionChange): Promise<Extensions>
   listPrefabs(): Promise<Library>
   editPrefab(change: PrefabChange): Promise<Library>
   play(muted?: boolean, options?: PlayOptions): Promise<BuildResult>
@@ -81,7 +109,7 @@ export interface Desktop extends ContentProvider {
   groups(archive: number): Promise<CacheGroup[]>
   inspect(archive: number, id: number): Promise<CacheFile[]>
   reveal(): Promise<void>
-  dirty(value: boolean): void
+  dirty(value: boolean, mapDraft?: boolean): void
 }
 declare global {
   interface Window {

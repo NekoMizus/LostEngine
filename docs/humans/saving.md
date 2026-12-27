@@ -1,6 +1,6 @@
 # Review, save or discard changes
 
-Map edits stay in memory until you save. Saving writes directly to your open Content folder. Check the folder name at the top and keep a backup of anything important.
+Saving writes directly to your open Content folder. Check the folder name at the top. LostEngine keeps draft checkpoints and save history in your local editor data. Keep a separate backup or Git history for anything important.
 
 ## Edit two squares together
 
@@ -30,12 +30,32 @@ Map edits stay in memory until you save. Saving writes directly to your open Con
 
 If the review appeared while creating a square, opening an existing source file, switching projects or revisions, reloading, building or starting Play, choose what to do with the draft and then repeat your original action.
 
-For a [generated island](islands.md), **Save all changes** includes the map label and any NPC, script and Port Sarim changes in the review. Saving this batch reloads the project. Undo the draft before saving if you want to remove the island.
+For a [generated island](islands.md), **Save all changes** includes the map label and any NPC, script and Port Sarim changes in the review. Saving this batch reloads the project. You can [restore the whole batch](#restore-a-saved-batch) later.
 
 ## Undo a mistake
 
-Use **Ctrl+Z** for a map edit and **Ctrl+Shift+Z** to redo it. If the edit has already been saved and is still in the undo history, undo it and **save again** to update the file. History covers the last 100 edits across squares. Undo and redo restore the selection and jump to the affected square. An ordinary map save keeps history. Reloading the project clears it. Use your backup to restore earlier files.
+Use **Ctrl+Z** for a map edit and **Ctrl+Shift+Z** to redo it. If the edit has already been saved and is still in the undo history, undo it and **save again** to update the file. History covers the last 100 edits across squares. Undo and redo restore the selection and jump to the affected square. An ordinary map save keeps history. Reloading the project clears it.
+
+## Resume a map draft
+
+1. In a practice copy, make two map edits. Press **Ctrl+Z** once. Close the editor and choose **Keep map draft**. This writes a checkpoint immediately.
+2. Reopen the same folder and revision. In **Recover map draft**, choose **Inspect** to see what would return. Choose **Resume** to restore your selection and edits without writing to Content.
+3. Press **Ctrl+Shift+Z** to redo the second edit. **Ctrl+S** opens the normal review. Saving or discarding clears the checkpoint.
+
+LostEngine also checkpoints completed gestures after a short pause. A crash can lose the most recent gesture. Large drafts keep their current text first and may lose older undo steps. Recovery includes changes linked to the map, such as an island ferry. Separate source, artwork and gameplay drafts, sign-in details and playtest state are excluded.
+
+If a file changed, **Inspect** compares the recovered edits with the baseline and shows changes on disk separately. **Resume** stays disabled. Copy any text you need from the diff, or restore the expected files and choose **Reload**. **Open another folder** leaves the checkpoint in place. **Discard** asks for confirmation and removes it, including any remaining undo and redo.
+
+## Restore a saved batch
+
+1. Save a map edit or an entire island and reopen the project. Choose **File → Save history**. Select the save by time and affected path.
+2. Check the proposed changes. A restore can remove files added in the original save. Binary assets show byte counts. For an island, verify the list includes the affected maps, label, scripts and ID registrations.
+3. Choose **Restore batch**. The editor restores the original bytes and reloads the project. Reopen **Save history** to find a new entry marked **Restored**. Restoring that entry reverses the restore.
+
+LostEngine keeps the last 20 successful batches for each folder and revision. Restoring requires the files to match the saved result. If a later save touched the same files, restore that newer change first. LostEngine refuses to remove a newly created file that someone has since edited. Choose **Refresh** to check the files again after resolving a mismatch.
+
+If a backup cannot be recorded, saving stops before the first write. **Interrupted** and **Failed** batches are listed separately from successful saves and cannot be restored. Check those files on disk against your own backup.
 
 ## If the file changed elsewhere
 
-LostEngine blocks a save when the file on disk differs from the version you opened. Keep a separate copy of any text or notes you want to reuse before discarding the draft. Choose **File → Reload project**, inspect the latest version and reapply only the changes still needed. [Troubleshooting](troubleshooting.md) covers other save errors.
+LostEngine blocks a save when a file on disk differs from the version you opened. For a map, try [Review merge](projects.md#merge-a-shared-square). For overlapping script changes or ID assignments, keep a copy of any text you want to reuse before discarding the draft. Choose **File → Reload project**, inspect the latest version and reapply only the changes still needed. [Troubleshooting](troubleshooting.md) covers other save errors.

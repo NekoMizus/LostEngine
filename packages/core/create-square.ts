@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { sourceDefinitions } from '../formats/definitions.ts'
-import { modify, type MapChange } from '../formats/map.ts'
+import { modify, type MapChange, type Tile } from '../formats/map.ts'
 import { idMap, parseIds } from '../packer/build.ts'
 import { mapCodec } from '../revisions/index.ts'
 import type { Patch, SquareOptions } from './api.ts'
@@ -50,6 +50,22 @@ function destination(root: string, name: string) {
   return target
 }
 
+export function squareFloors(root: string, files: string[]) {
+  const ids = idMap(root, 'flo')
+  const flo = files
+    .filter((f) => f.endsWith('.flo'))
+    .flatMap((file) => sourceDefinitions.read(readText(root, file), file, ids))
+  return { flo }
+}
+
+export function squareSource(tile: (x: number, z: number) => Tile) {
+  const terrain = Array.from({ length: 4096 }, (_, i): MapChange => {
+    const at = point(i >> 6, i & 63)
+    return { kind: 'tile', at, tile: tile(at.x, at.z) }
+  })
+  return modify('==== MAP ====\n\n==== LOC ====\n\n==== NPC ====\n\n==== OBJ ====\n', terrain)
+}
+
 export function prepareSquare(ws: Workspace, { x, z, preset, label = '' }: SquareOptions) {
   const codec = mapCodec(ws.revision)
   const name = squareNameFor(x, z, codec.maxSquare)
@@ -57,17 +73,8 @@ export function prepareSquare(ws: Workspace, { x, z, preset, label = '' }: Squar
     throw Error(name + ' already exists in this project.')
   destination(ws.root, name)
 
-  const ids = idMap(ws.root, 'flo')
-  const flo = ws.files
-    .filter((f) => f.endsWith('.flo'))
-    .flatMap((file) => sourceDefinitions.read(readText(ws.root, file), file, ids))
-  const tile = squareTile({ flo }, preset)
-  const terrain = Array.from({ length: 4096 }, (_, i): MapChange => ({
-    kind: 'tile',
-    at: point(i >> 6, i & 63),
-    tile,
-  }))
-  const after = modify('==== MAP ====\n\n==== LOC ====\n\n==== NPC ====\n\n==== OBJ ====\n', terrain)
+  const tile = squareTile(squareFloors(ws.root, ws.files), preset)
+  const after = squareSource(() => tile)
   const square = codec.parse(after)
   if (preset === 'ocean') checkOcean(square, tile.o)
   codec.encode(square)
@@ -93,14 +100,32 @@ export function prepareSquare(ws: Workspace, { x, z, preset, label = '' }: Squar
 
 // Publish the complete JM2 last. A competing creator can never be overwritten,
 // and rollback only needs to restore existing files with matching contents.
-export function writeSquare(root: string, { name, patches }: ReturnType<typeof prepareSquare>) {
+export function writeSquare(
+  root: string,
+  { name, patches }: ReturnType<typeof prepareSquare>,
+  finish: () => void,
+) {
   const [map, ...support] = patches
   withStagedFile(destination(root, name), map.after, (tmp) => {
     saveBatch(root, support, () => {
       for (const p of support) {
         if (readText(root, p.file) !== p.after) throw Error(p.file + ' changed during creation.')
       }
-      fs.linkSync(tmp, destination(root, name))
+      const file = destination(root, name)
+      fs.linkSync(tmp, file)
+      try {
+        finish()
+      } catch (error) {
+        const staged = fs.lstatSync(tmp, { bigint: true })
+        const current = fs.lstatSync(file, { bigint: true })
+        if (
+          current.dev === staged.dev &&
+          current.ino === staged.ino &&
+          readText(root, map.file) === map.after
+        )
+          fs.unlinkSync(file)
+        throw error
+      }
     })
   })
 }

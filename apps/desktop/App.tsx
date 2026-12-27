@@ -5,6 +5,7 @@ import { buildCollisionIndex } from '../../packages/core/collision.ts'
 import { projectRoom } from '../../packages/core/room.ts'
 import type { Patch } from '../../packages/core/api.ts'
 import { ScriptDialog, SourceEditor } from '../../packages/editors/source.tsx'
+import { connectProjects, newProject } from '../../packages/core/team.ts'
 import { DebugStop, PlayPanel, TestButton, reloadScripts } from '../../packages/editors/playtest.tsx'
 import { sessionChanged, showPlay, usePlay } from '../../packages/core/play-session.ts'
 import { CacheBrowser } from '../../packages/editors/cache.tsx'
@@ -15,6 +16,7 @@ import {
   Play,
   VolumeX,
   FolderOpen,
+  FolderPlus,
   Undo2,
   Redo2,
   Save,
@@ -39,6 +41,7 @@ import {
 } from 'lucide-react'
 import '@fontsource-variable/inter'
 import '../../packages/ui/studio.css'
+import '../../packages/ui/team.css'
 import { Assets } from '../../packages/renderer/assets.ts'
 import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
 import {
@@ -140,10 +143,20 @@ function diff(patches: Patch[]) {
     </div>
   )
 }
+const projectPanels = {
+  newProject: 'New project',
+  history: 'Save history',
+  recover: 'Recover map draft',
+  git: 'Git Changes',
+  shared: 'Shared edits',
+  extensions: 'Extensions',
+}
+const Projects = lazy(() => import('../../packages/editors/projects.tsx'))
 function Modal() {
-  const { panel, review, result, project, activity, art, artReview } = useStudio()
+  const { panel, review, result, project, activity, art, artReview, busy } = useStudio()
   if (!panel) return null
   const title = {
+    ...projectPanels,
     review: 'Review changes',
     art: artReview ? 'Review asset' : art?.link ? 'Link a definition copy' : 'Art & audio',
     gameplay: activity ? activities[activity] : 'Gameplay',
@@ -164,20 +177,22 @@ function Modal() {
   function close() {
     if (panel === 'art') return closeArt()
     if (panel === 'quest') return closeQuest()
+    if (panel === 'shared' && review) return set({ panel: 'review' })
     set({ panel: editingSource ? 'source' : null, review: undefined })
   }
   return (
-    <div className="scrim">
+    <div className="scrim" inert={!!busy}>
       <div className={'modal ' + panel} role="dialog" aria-label={title} aria-modal="true">
         <header>
           {title}
-          {panel !== 'source' && (
+          {panel !== 'source' && panel !== 'recover' && (
             <IconButton title="Close" click={close}>
               <X />
             </IconButton>
           )}
         </header>
         <Suspense>
+          {Object.hasOwn(projectPanels, panel) && <Projects close={close} diff={diff} />}
           {panel === 'art' && project && art && (
             <ArtEditor project={project} selection={art} review={artReview} diff={diff} />
           )}
@@ -200,6 +215,9 @@ function Modal() {
                   ? 'Discard all changes'
                   : 'Discard changes'}
               </button>
+              {review.kind === 'maps' && (
+                <button onClick={() => set({ panel: 'shared', error: '' })}>Review merge</button>
+              )}
               <button className="right" onClick={close}>
                 Cancel
               </button>
@@ -302,10 +320,15 @@ function Menu() {
   const session = usePlay((view) => view.status)
   const groups: Record<string, [string, () => unknown, boolean?][]> = {
     File: [
+      ['New project', newProject],
       ['Browse cache', () => set({ panel: 'cache' })],
       ['Open Content folder', () => open('choose')],
       ['Reload project', () => open('reload'), maps],
       ['Review & save', () => review(), dirty(s)],
+      ['Save history', () => set({ panel: 'history', error: '' }), maps],
+      ['Git Changes', () => set({ panel: 'git', error: '' }), maps],
+      ['Shared edits', () => set({ panel: 'shared', error: '' }), maps],
+      ['Extensions', () => set({ panel: 'extensions', error: '' }), maps],
     ],
     Edit: [
       ['Generate Island', () => set({ panel: 'island', error: '' }), maps],
@@ -410,13 +433,14 @@ function selectTool(name: Tool) {
   if ((name === 'Move' || name === 'Rotate') && !s.layers.has('Scenery')) toggle('Scenery')
   set({ angle: 0, tool: name, selected: undefined })
 }
-function Toolbar() {
+function Toolbar({ blocked }: { blocked: boolean }) {
   const s = useStudio()
   const playUnavailable = s.project?.canPlay
     ? undefined
-    : 'Requires revision 289 Content and a local 289 Engine with client and key'
+    : (s.project?.playIssues?.[0] ??
+      'Requires revision 289 Content and a local 289 Engine with client and key')
   return (
-    <div className="toolbar">
+    <div className="toolbar" inert={blocked}>
       <IconButton title="Undo (Ctrl Z)" disabled={!s.undoStack.length} click={() => undo()}>
         <Undo2 />
       </IconButton>
@@ -544,10 +568,11 @@ const RouteInspector = lazy(() => import('../../packages/editors/route.tsx'))
 const CollisionInspector = lazy(() => import('../../packages/editors/collision.tsx'))
 const RoomInspector = lazy(() => import('../../packages/editors/room.tsx'))
 
-function Workspace() {
+function Workspace({ blocked }: { blocked: boolean }) {
   const testing = usePlay((s) => s.open)
   const {
     project,
+    external,
     selection,
     map,
     brush,
@@ -595,9 +620,10 @@ function Workspace() {
   }, [assets])
   return (
     <AssetContext.Provider value={assets}>
-      <Toolbar />
+      <Toolbar blocked={blocked} />
       <div
         className={'workspace' + (testing ? ' testing' : '')}
+        inert={blocked}
         ref={(el) => {
           if (el)
             for (const name of ['left', 'bottom', 'right']) {
@@ -634,12 +660,23 @@ function Workspace() {
         <Split name="bottom" flip />
         <Browser />
       </div>
-      <div className="status">
+      <div className="status" inert={blocked}>
         <span className="dot" />
         Ready
         <i />
         {map}.jm2
         <i />X {selection.x} &nbsp; Z {selection.z} &nbsp; Plane {selection.level}
+        {!!external.length && (
+          <button className="teamAlert" onClick={() => set({ panel: 'shared', error: '' })}>
+            <TriangleAlert />
+            Changes on disk · {external.length}
+          </button>
+        )}
+        {!!project?.playIssues?.length && (
+          <button className="teamAlert" onClick={() => set({ panel: 'problems', message: '' })}>
+            Map only · Check Play
+          </button>
+        )}
         <span className="right">
           {brush && (tool === 'Place' || tool === 'Paint')
             ? tool + ' · ' + label(brush)
@@ -662,6 +699,8 @@ function keys(e: KeyboardEvent) {
   const s = get()
   if (s.busy) return
   if (s.panel) {
+    if (s.panel === 'recover') return
+    if (e.key === 'Escape' && s.panel === 'shared' && s.review) return set({ panel: 'review' })
     if (e.key === 'Escape' && s.panel === 'art') return closeArt()
     if (e.key === 'Escape' && s.panel === 'quest') return closeQuest()
     if (e.key === 'Escape' && s.panel !== 'source')
@@ -719,7 +758,9 @@ function keys(e: KeyboardEvent) {
 function App() {
   const s = useStudio(),
     changed = dirty(s)
+  const blocked = !!s.panel && Object.hasOwn(projectPanels, s.panel)
   useEffect(() => {
+    const disconnect = connectProjects()
     const off = window.studio.onPlay((status, error) => {
       sessionChanged(status)
       if (error) report(error)
@@ -727,12 +768,13 @@ function App() {
     void open('default')
     window.addEventListener('keydown', keys)
     return () => {
+      disconnect()
       off()
       window.removeEventListener('keydown', keys)
     }
   }, [])
   useEffect(() => {
-    window.studio.dirty(changed || !!s.sourceDirty || !!Object.keys(s.gameDrafts).length)
+    window.studio.dirty(changed || !!s.sourceDirty || !!Object.keys(s.gameDrafts).length, changed)
   }, [changed, s.sourceDirty, s.gameDrafts])
   useEffect(() => {
     if (s.message) {
@@ -742,7 +784,7 @@ function App() {
   }, [s.message])
   return (
     <>
-      <header className="top">
+      <header className="top" inert={blocked}>
         <Logo />
         <i />
         <Menu />
@@ -761,14 +803,18 @@ function App() {
         </button>
       </header>
       {s.map ? (
-        <Workspace />
+        <Workspace blocked={blocked} />
       ) : (
-        <div className="empty">
+        <div className="empty" inert={blocked}>
           {!s.busy && (
             <>
               <Logo />
               <h2>Open a LostCity project</h2>
-              <p>Choose a LostCity Content folder.</p>
+              <p>Make a copy from a local Content folder or open it to edit in place.</p>
+              <button onClick={newProject}>
+                <FolderPlus />
+                New project
+              </button>
               <button className="primary" onClick={() => open('choose')}>
                 <FolderOpen />
                 Open Content folder
@@ -782,6 +828,9 @@ function App() {
         <div className="scrim busy">
           <LoaderCircle />
           {s.busy}
+          {s.cancelProject && (
+            <button onClick={() => window.studio.cancelProject().catch(report)}>Cancel creation</button>
+          )}
           {s.cancelPlay && (
             <button onClick={() => window.studio.cancelPlay().catch(report)}>Cancel playtest</button>
           )}

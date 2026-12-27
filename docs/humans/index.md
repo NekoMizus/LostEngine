@@ -2,6 +2,15 @@
 
 New to the editor? [Set it up](installation.md), then [rotate a tree and pack the map](getting-started.md). You’ll see how to undo a change before you save anything.
 
+**Projects and teamwork**
+
+- [Copy a local template or start an empty landscape](projects.md)
+- [Resume an unsaved map draft](saving.md#resume-a-map-draft)
+- [Restore a saved batch](saving.md#restore-a-saved-batch)
+- [Compare saved changes in Git](projects.md#compare-saved-changes-in-git)
+- [Resolve edits to a shared square](projects.md#merge-a-shared-square)
+- [Install an NPC or item inspector](projects.md#install-an-inspector)
+
 **Find your way**
 
 - [Identify the panels and tools](interface.md)
@@ -70,6 +79,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 :maxdepth: 1
 
 installation
+projects
 getting-started
 interface
 navigation

@@ -34,3 +34,4 @@ Use output outside Content. Map CLI creates parent unless `-`. Full CLI runs `no
 - `LOSTENGINE_STANDALONE=1` at build → omit 289 bridge. Editing + map pack available.
 - Trusted `.ai/LostCity/Engine` revision 289 at build → optional compile. Play additionally needs `public/client`, `view/client.ejs`, `data/config/private.pem` there. Never commit local keys. World binds `127.0.0.1` on ephemeral port.
 - Desktop outputs → Electron userData `builds/`. Full builds ~190 MB each, player saves inside build.
+- Project tools use separate userData paths for [save history](backups.md) (`saves.sqlite`), [map recovery](recovery.md) (`draft-*.json.gz`), [profile hints](revisions.md) (`profile-*.json`) and [inspectors](extensions.md) (`extensions/`). [Git Changes](git.md) uses an optional local `git` executable on `PATH`.

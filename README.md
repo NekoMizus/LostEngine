@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-On first launch the editor looks for `.ai/LostCity/Content`. Choose **File → Open Content folder** to use another checkout. **Save file writes directly to the selected Content folder.** [Make a practice copy](docs/humans/installation.md) before trying the tutorial.
+On first launch the editor looks for `.ai/LostCity/Content`. Choose **File → New project** to [copy local Content or start an empty landscape](docs/humans/projects.md). Use **File → Open Content folder** for an existing checkout. **Save file writes directly to the selected folder.** [Save history and draft recovery](docs/humans/saving.md) are local to this editor.
 
 ## Make a first edit
 

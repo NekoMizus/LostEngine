@@ -31,6 +31,7 @@ import { create } from 'zustand'
 import { sessionChanged, usePlay } from './play-session.ts'
 import type { PlayDraft } from './playtest.ts'
 import type { Project, Region, Patch } from './api.ts'
+import type { Recovery } from './checkpoint.ts'
 import {
   emptyTile,
   modify,
@@ -59,6 +60,12 @@ export type Tool =
   | 'Collision'
   | 'Sculpt'
 export type Panel =
+  | 'newProject'
+  | 'history'
+  | 'recover'
+  | 'git'
+  | 'shared'
+  | 'extensions'
   | 'open'
   | 'review'
   | 'art'
@@ -89,13 +96,15 @@ export type EditableLayer = Exclude<Layer, 'Grid' | 'Upper levels'>
 const layerKinds = { Terrain: 'flo', Scenery: 'loc', 'NPC spawns': 'npc', 'Ground items': 'obj' }
 type PlaceLayer = Exclude<EditableLayer, 'Collision' | 'Terrain'>
 type Snapshot = { selection: Selection; related: Patch[] }
-type MapEdit = { name: string; before: string; after: string; point: Point }
-type Frame = { edits: MapEdit[]; before: Snapshot; after: Snapshot }
+export type MapEdit = { name: string; before: string; after: string; point: Point }
+export type Frame = { edits: MapEdit[]; before: Snapshot; after: Snapshot }
 type Draft = { before: string; point: Point }
 type Review = { kind: 'maps' | 'source'; patches: Patch[] }
 type State = {
   pending?: { names: string[]; run: () => void }
   project?: Project
+  external: string[]
+  recovery?: Recovery
   region: Region
   map: string
   selection: Selection
@@ -144,12 +153,14 @@ type State = {
   result?: BuildResult
   busy: string
   cancelPlay?: boolean
+  cancelProject?: boolean
   error: string
   message: string
 }
 const initial = { x: 3225, z: 3232, level: 0 }
 export const useStudio = create<State>(() => ({
   map: '',
+  external: [],
   gameDrafts: {},
   angle: 0,
   related: [],
@@ -436,18 +447,28 @@ export function notice(message: string) {
 export function report(e: unknown) {
   set({ error: String(e instanceof Error ? e.message : e).replace(/^.*?Error: /, ''), message: '' })
 }
-export async function task(label: string, fn: () => Promise<void>, options?: { cancelPlay: boolean }) {
+export async function task(
+  label: string,
+  fn: () => Promise<void>,
+  options?: { cancelPlay?: boolean; cancelProject?: boolean },
+) {
   if (get().busy) return
-  set({ busy: label, error: '', message: '', cancelPlay: options?.cancelPlay })
+  set({
+    busy: label,
+    error: '',
+    message: '',
+    cancelPlay: options?.cancelPlay,
+    cancelProject: options?.cancelProject,
+  })
   try {
     await fn()
   } catch (e) {
     report(e)
   } finally {
-    set({ busy: '', cancelPlay: undefined })
+    set({ busy: '', cancelPlay: undefined, cancelProject: undefined })
   }
 }
-function ready() {
+export function ready() {
   if (!dirty()) return true
   review()
   notice('Save or discard your map edits first.')
@@ -562,8 +583,12 @@ export async function createSquare(reviewId: string) {
     }
   })
 }
-async function loadProject(mode: 'default' | 'choose' | 'reload' | number, target?: string) {
-  const project = await window.studio.open(mode)
+export async function loadProject(
+  mode: 'default' | 'choose' | 'reload' | number,
+  target?: string,
+  created?: Project,
+) {
+  const project = created ?? (await window.studio.open(mode))
   if (!project) {
     if (target || mode === 'reload') throw Error('Project unavailable.')
     return
@@ -571,11 +596,13 @@ async function loadProject(mode: 'default' | 'choose' | 'reload' | number, targe
   if (target && !project.maps.includes(target)) throw Error('Missing ' + target)
   if (project.root !== get().project?.root || project.revision !== get().project?.revision) sessionChanged()
   const keepView = mode === 'reload' || typeof mode === 'number'
-  const current = keepView ? get().map : 'm50_50'
+  const current = keepView ? get().map : project.start ? owner(project.start) : 'm50_50'
   const previous = get().selection
   const map = target ?? (project.maps.includes(current) ? current : project.maps[0])
   set({
     project,
+    external: [],
+    recovery: undefined,
     gameDrafts: get().project?.root === project.root && project.revision === 289 ? get().gameDrafts : {},
     region: {},
     map: '',
@@ -603,14 +630,27 @@ async function loadProject(mode: 'default' | 'choose' | 'reload' | number, targe
     redoStack: [],
     tool: 'Select',
   })
-  const region = await window.studio.region(map)
+  // A teammate may have left a malformed or incomplete JM2 in the initial
+  // region. Preserve access to the checkpoint and its diff in that case.
+  const recovery = await window.studio.recovery()
+  let region: Region
+  try {
+    region = await window.studio.region(map)
+  } catch (error) {
+    if (!recovery) throw error
+    set({ recovery, panel: 'recover' })
+    report(error)
+    return
+  }
   const o = origin(map)
   const sameSquare = !target && keepView && map === current
   const focus = sameSquare
     ? { x: previous.x, z: previous.z, level: previous.level }
-    : !target && map === 'm50_50'
-      ? initial
-      : { x: o.x + 32, z: o.z + 32, level: 0 }
+    : !target && project.start && owner(project.start) === map
+      ? project.start
+      : !target && map === 'm50_50'
+        ? initial
+        : { x: o.x + 32, z: o.z + 32, level: 0 }
   const loc = region[map].locs.find(
     (p) => (sameSquare ? p.line === previous.line : p.id === 1278) && key(p) === key(local(focus)),
   )
@@ -620,6 +660,9 @@ async function loadProject(mode: 'default' | 'choose' | 'reload' | number, targe
     selection: loc ? world(loc, map) : focus,
     focus: { ...focus, reset: true },
   })
+  if (recovery) set({ recovery, panel: 'recover' })
+  else if (project.playIssues?.length)
+    notice('Map editing available · Check project diagnostics before Play.')
 }
 function owner(p: Point) {
   return squareName(p.x, p.z)

@@ -12,7 +12,7 @@ Codexia is a robot-shaped island with two square eye pools, a long mouth pool an
 
 ![Generate Island preview with a robot head, three pools, six fishing spots and a central building site](../_static/images/codexia.png)
 
-Use **Ctrl+S** to review the island, its map label and any supporting files. The island and Port Sarim appear under **Unsaved squares** when the ferry is enabled. **Save all changes** writes the entire review, including any other map edits, and reloads the project, clearing undo history. Keep a backup of the entire Content folder. Restoring only one map can leave the ferry pointing into the ocean.
+Use **Ctrl+S** to review the island, its map label and any supporting files. The island and Port Sarim appear under **Unsaved squares** when the ferry is enabled. **Save all changes** writes the entire review, including any other map edits, and reloads the project, clearing undo history. [Restore the saved batch](saving.md#restore-a-saved-batch) to reverse all those files together. Restoring only one map can leave the ferry pointing into the ocean.
 
 With the defaults, search for `Codexia` after saving. The map should center on `3104, 2976`. Choose **Overhead view** and zoom out to see the whole face.
 

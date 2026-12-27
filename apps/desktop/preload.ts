@@ -2,6 +2,38 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Desktop } from '../../packages/core/api.ts'
 const call = (op: string, arg?: unknown) => ipcRenderer.invoke('studio', op, arg)
 const studio: Desktop = {
+  pickTemplate: () => call('pickTemplate'),
+  pickParent: () => call('pickParent'),
+  createProject: (options) => call('createProject', options),
+  cancelProject: () => call('cancelProject'),
+  saveHistory: () => call('saveHistory'),
+  previewRestore: (id) => call('previewRestore', id),
+  restore: (id) => call('restore', id),
+  checkpoint: (packet, closing) => call('checkpoint', { packet, closing }),
+  recovery: () => call('recovery'),
+  resume: (id) => call('resume', id),
+  discardDraft: (id) => call('discardDraft', id),
+  onKeepDraft(listener) {
+    const keep = () => listener()
+    ipcRenderer.on('keepDraft', keep)
+    return () => {
+      ipcRenderer.removeListener('keepDraft', keep)
+    }
+  },
+  gitChanges: () => call('gitChanges'),
+  gitDiff: (file) => call('gitDiff', file),
+  onChanges(listener) {
+    const update = (_: Electron.IpcRendererEvent, changes: Parameters<typeof listener>[0]) =>
+      listener(changes)
+    ipcRenderer.on('changes', update)
+    return () => {
+      ipcRenderer.removeListener('changes', update)
+    }
+  },
+  mergeInputs: (patches) => call('mergeInputs', patches),
+  extensions: () => call('extensions'),
+  installExtension: () => call('installExtension'),
+  editExtension: (change) => call('editExtension', change),
   spriteList: () => call('spriteList'),
   sheet: (kind, symbol) => call('sheet', [kind, symbol]),
   media: (kind) => call('media', kind),
@@ -41,6 +73,6 @@ const studio: Desktop = {
   find: (symbol) => call('find', symbol),
   build: (name) => call('build', name),
   reveal: () => call('reveal'),
-  dirty: (value) => ipcRenderer.send('dirty', value),
+  dirty: (value, mapDraft) => ipcRenderer.send('dirty', value, mapDraft),
 }
 contextBridge.exposeInMainWorld('studio', studio)

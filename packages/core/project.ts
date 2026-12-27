@@ -1,3 +1,4 @@
+import { landscapeIssues } from './landscape-check.ts'
 import { dialogueLabels, type DialogueIndex } from '../formats/dialogue.ts'
 import { shopScripts, type ShopScript } from '../formats/shop.ts'
 import { npcHandlers, type NpcHandler } from '../formats/npc.ts'
@@ -12,11 +13,12 @@ import { prepareGameplay } from './create-gameplay.ts'
 import { prepareQuest } from './create-quest.ts'
 import type { QuestOptions } from '../formats/quest.ts'
 import { prepareSquare, writeSquare } from './create-square.ts'
+import { backedSave, fingerprint } from './backups.ts'
 import { detect } from '../revisions/detect.ts'
 import path from 'node:path'
 import fs from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { origin, squareName } from '../formats/map.ts'
+import { origin, squareName, type Point } from '../formats/map.ts'
 import { mapCodec } from '../revisions/index.ts'
 import { sourceDefinitions, type Catalog } from '../formats/definitions.ts'
 import { parseIds, idMap, mapIds, mapNames, MapBuild } from '../packer/build.ts'
@@ -39,20 +41,33 @@ export class Workspace {
   maps: string[]
   files: string[]
   ids: ReturnType<typeof mapIds>
-  index = new DatabaseSync(':memory:')
+  registrations: Record<string, string>
+  index: DatabaseSync
   revision: number
-  constructor(root: string, revision?: number) {
+  private backups?: string
+  constructor(root: string, revision?: number, backups?: string) {
+    this.backups = backups
     this.root = fs.realpathSync(root)
     this.revision = detect(this.root, revision)
     this.maps = mapNames(this.root)
     if (!this.maps.length) throw Error('Choose the Content folder with maps, pack, scripts and models.')
     this.ids = mapIds(this.root)
+    const packs = [...Object.keys(this.ids), 'flo', 'map'].filter((kind) =>
+      fs.existsSync(path.join(this.root, 'pack', kind + '.pack')),
+    )
+    this.registrations = Object.fromEntries(
+      packs.map((kind) => {
+        const file = 'pack/' + kind + '.pack'
+        return [file, fingerprint(readText(this.root, file))]
+      }),
+    )
     this.files = walk(this.root, 'scripts')
       .filter((p) => /\.\w+$/.test(p) && !/\.(jpg|png|gitkeep)$/i.test(p))
       .sort()
+    this.index = new DatabaseSync(':memory:')
     this.index.exec('CREATE TABLE sources (file TEXT PRIMARY KEY, body TEXT NOT NULL)')
   }
-  project(): Project {
+  project(login?: Point): Project {
     const root = this.root
     const catalog: Catalog = {},
       diagnostics: string[] = []
@@ -145,8 +160,8 @@ export class Workspace {
     const animationIds = idMap(root, 'anim')
     const textures = binaries('texture', 'textures', '.png')
     for (const list of Object.values(catalog)) list.sort((a, b) => a.id - b.id)
-    const labels = readText(root, 'maps/labels.txt')
-      .split(/\r?\n/)
+    const labelRows = readText(root, 'maps/labels.txt').split(/\r?\n/)
+    const labels = labelRows
       .filter((row) => row.startsWith('='))
       .map((row) => {
         const [name, x, z] = row.slice(1).split(',')
@@ -229,6 +244,15 @@ export class Workspace {
       textures,
       diagnostics,
       nextIds,
+    }
+    const start = labelRows.find((row) => row.startsWith('=Landscape/start,'))
+    if (start && this.revision === 289) {
+      const [, x, z] = start.split(',')
+      project.playIssues = landscapeIssues(root, this.maps, login)
+      if (Number.isInteger(+x) && Number.isInteger(+z) && this.maps.includes(squareName(+x, +z)))
+        project.start = { x: +x, z: +z, level: 0 }
+      else project.playIssues.unshift('The Landscape start label needs an existing map tile.')
+      diagnostics.unshift(...project.playIssues)
     }
     this.indexed = project
     return project
@@ -394,7 +418,15 @@ export class Workspace {
     const current = prepareSquare(this, pending.options)
     if (!isDeepStrictEqual(current.patches, pending.review.patches))
       throw Error('Project files changed outside LostEngine. Review this square again.')
-    writeSquare(this.root, current)
+    const [map, ...support] = current.patches
+    backedSave(
+      this.backups,
+      this,
+      [{ file: map.file, create: true, before: '', after: map.after }, ...support],
+      undefined,
+      (finish) => writeSquare(this.root, current, finish),
+    )
+    for (const p of support) if (p.file === 'pack/map.pack') this.registrations[p.file] = fingerprint(p.after)
     this.maps.push(current.name)
     return current.name
   }
@@ -414,7 +446,8 @@ export class Workspace {
       if (
         typeof before !== 'string' ||
         typeof after !== 'string' ||
-        after.length > 16 * 1024 * 1024 ||
+        Buffer.byteLength(after) > 16 * 1024 * 1024 ||
+        Buffer.from(after).toString() !== after ||
         after.includes('\0')
       )
         throw Error('Invalid source text')
@@ -424,9 +457,7 @@ export class Workspace {
           typeof file !== 'string' ||
           before !== '' ||
           allocate !== undefined ||
-          created.has(file.toLowerCase()) ||
-          Buffer.byteLength(after) > 16 * 1024 * 1024 ||
-          Buffer.from(after).toString() !== after
+          created.has(file.toLowerCase())
         )
           throw Error('Invalid script creation')
         this.checkScript(file)
@@ -458,6 +489,11 @@ export class Workspace {
         throw Error('Unknown map')
       stage(file, before, after)
     }
+    if (packs.size || [...staged.keys()].some((file) => file.endsWith('.jm2'))) {
+      for (const [file, digest] of Object.entries(this.registrations))
+        if (fingerprint(readText(this.root, file)) !== digest)
+          throw Error(file + ' changed outside LostEngine. Reload the project before assigning IDs.')
+    }
     const ids = mapIds(this.root)
     for (const [kind, names] of packs) ids[kind as keyof typeof ids] = new Set(names.values())
     for (const { file, after } of staged.values()) {
@@ -472,28 +508,34 @@ export class Workspace {
   }
   private publish(patches: Patch[], inputs?: ReadonlyMap<string, string>, art?: ArtBatch) {
     const sources = patches.filter((p) => p.create || this.files.includes(p.file))
-    saveBatch(
-      this.root,
-      patches,
-      () => {
-        for (const p of patches)
-          if (readText(this.root, p.file) !== p.after) throw Error(p.file + ' changed during save.')
-        for (const [file, text] of inputs ?? [])
-          if (readText(this.root, file) !== text) throw Error(file + ' changed during save.')
-        if (art) verifyAssets(this.root, art)
-        if (!sources.length) return
-        this.index.exec('BEGIN')
-        try {
-          const upsert = this.index.prepare('INSERT OR REPLACE INTO sources VALUES (?,?)')
-          for (const { file, after } of sources) upsert.run(file, after)
-          this.index.exec('COMMIT')
-        } catch (e) {
-          this.index.exec('ROLLBACK')
-          throw e
-        }
-      },
-      art?.asset,
+    backedSave(this.backups, this, patches, art?.asset, (finish) =>
+      saveBatch(
+        this.root,
+        patches,
+        () => {
+          for (const p of patches)
+            if (readText(this.root, p.file) !== p.after) throw Error(p.file + ' changed during save.')
+          for (const [file, text] of inputs ?? [])
+            if (readText(this.root, file) !== text) throw Error(file + ' changed during save.')
+          if (art) verifyAssets(this.root, art)
+          if (!sources.length) return finish()
+          this.index.exec('BEGIN')
+          try {
+            const upsert = this.index.prepare('INSERT OR REPLACE INTO sources VALUES (?,?)')
+            for (const { file, after } of sources) upsert.run(file, after)
+            finish()
+            this.index.exec('COMMIT')
+          } catch (e) {
+            this.index.exec('ROLLBACK')
+            throw e
+          }
+        },
+        art?.asset,
+      ),
     )
+    for (const patch of patches)
+      if (Object.hasOwn(this.registrations, patch.file))
+        this.registrations[patch.file] = fingerprint(patch.after)
     if (sources.some((p) => p.create)) {
       for (const patch of sources) if (patch.create) this.files.push(patch.file)
       this.files.sort()

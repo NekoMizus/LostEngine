@@ -5,21 +5,33 @@ import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 import type { BuildResult } from '../../packages/packer/build.ts'
 import type { Project } from '../../packages/core/api.ts'
+import type { Template } from '../../packages/core/landscape.ts'
 app.setName('LostEngine')
 app.whenReady().then(() => {
   const output = path.join(app.getPath('userData'), 'builds')
   const temporary = fs.mkdtempSync(path.join(app.getPath('temp'), 'lostengine-play-'))
   fs.mkdirSync(output, { recursive: true })
   const worker = new Worker(path.join(__dirname, 'worker.cjs'), {
-    workerData: { output, temporary, prefabs: path.join(app.getPath('userData'), 'prefabs.sqlite') },
+    workerData: {
+      output,
+      temporary,
+      userData: app.getPath('userData'),
+      prefabs: path.join(app.getPath('userData'), 'prefabs.sqlite'),
+    },
   })
   let number = 0,
     failed = '',
     dirty = false,
+    mapDraft = false,
+    closing = false,
     latest = '',
     opening = false
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
-  worker.on('message', ({ id, value, error }) => {
+  worker.on('message', ({ id, value, error, changes }) => {
+    if (changes) {
+      if (!window.isDestroyed()) window.webContents.send('changes', changes)
+      return
+    }
     const call = pending.get(id)
     if (error) call?.reject(Error(error))
     else call?.resolve(value)
@@ -65,18 +77,35 @@ app.whenReady().then(() => {
   window.webContents.on('did-start-navigation', (_, _url, inPlace, main) => {
     if (main && !inPlace) play.stop()
   })
+  function finishClose() {
+    dirty = false
+    window.close()
+  }
   window.on('close', (e) => {
-    if (
-      dirty &&
-      dialog.showMessageBoxSync(window, {
-        type: 'warning',
-        message: 'Discard unsaved changes?',
-        buttons: ['Keep editing', 'Discard'],
-        defaultId: 0,
-        cancelId: 0,
-      }) === 0
-    )
-      e.preventDefault()
+    if (!dirty) return
+    e.preventDefault()
+    if (closing) return
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      message: mapDraft ? 'Keep your map draft for next time?' : 'Discard unsaved changes?',
+      detail: mapDraft
+        ? 'Keep map draft stores edits, linked changes and history locally. Any separate source, art and gameplay drafts will be discarded.'
+        : '',
+      buttons: ['Keep editing', 'Discard', ...(mapDraft ? ['Keep map draft'] : [])],
+      defaultId: 0,
+      cancelId: 0,
+    })
+    if (!choice) return
+    closing = true
+    if (choice === 2) window.webContents.send('keepDraft')
+    else if (mapDraft) {
+      send('discardDraft', undefined)
+        .then(finishClose)
+        .catch((error) => {
+          closing = false
+          dialog.showErrorBox('Could not discard the checkpoint', error.message)
+        })
+    } else finishClose()
   })
   let drained = false
   app.on('will-quit', (e) => {
@@ -104,41 +133,105 @@ app.whenReady().then(() => {
   let current =
     process.env.LOSTENGINE_CONTENT ||
     (fs.existsSync(recent) ? fs.readFileSync(recent, 'utf8') : path.resolve('.ai/LostCity/Content'))
-  ipcMain.on('dirty', (e, v) => {
-    if (e.sender === window.webContents) dirty = !!v
+  let template: Template | undefined, parent: string | undefined, creation: AbortController | undefined
+  function integration(rev: number) {
+    const canCompile = rev === 289 && fs.existsSync(path.join(__dirname, 'engine289.mjs'))
+    const canPlay =
+      canCompile &&
+      ['data/config/private.pem', 'view/client.ejs', 'public/client'].every((file) =>
+        fs.existsSync(path.resolve(__dirname, '../.ai/LostCity/Engine', file)),
+      )
+    return { canCompile, canPlay }
+  }
+  ipcMain.on('dirty', (e, v, maps) => {
+    if (e.senderFrame === window.webContents.mainFrame && !closing) {
+      dirty = !!v
+      mapDraft = !!maps
+    }
   })
   ipcMain.handle('studio', async (e, op, arg) => {
-    if (e.senderFrame !== window.webContents.mainFrame || opening) throw Error('Project unavailable')
-    if (op === 'open') {
+    if (e.senderFrame !== window.webContents.mainFrame) throw Error('Project unavailable')
+    if (op === 'cancelProject') return creation?.abort()
+    if (op === 'checkpoint') {
+      if (closing && !arg.closing) return
+      try {
+        await send(op, arg.packet)
+        if (closing && arg.closing) finishClose()
+      } catch (error) {
+        closing = false
+        throw error
+      }
+      return
+    }
+    if (opening) throw Error('Project unavailable')
+    if (op === 'pickTemplate' || op === 'pickParent' || op === 'installExtension') {
       opening = true
       try {
-        let root = current
-        if (arg === 'choose') {
-          const chosen = await dialog.showOpenDialog(window, {
-            title: 'Open LostCity Content',
-            properties: ['openDirectory'],
-          })
-          if (chosen.canceled) return null
-          root = chosen.filePaths[0]
-        } else if (!fs.existsSync(root)) return null
-        const preferred = typeof arg === 'number' ? arg : arg === 'reload' ? revision : undefined
-        const project = (await send('open', { root, revision: preferred })) as Project
+        const chosen = await dialog.showOpenDialog(
+          window,
+          op === 'installExtension'
+            ? {
+                title: 'Install inspector extension',
+                properties: ['openFile'],
+                filters: [{ name: 'JSON manifest', extensions: ['json'] }],
+              }
+            : {
+                title: op === 'pickTemplate' ? 'Choose Content template' : 'Choose destination parent',
+                properties: ['openDirectory'],
+              },
+        )
+        if (chosen.canceled || !chosen.filePaths.length) return null
+        const file = chosen.filePaths[0]
+        if (op === 'pickParent') return (parent = file)
+        if (op === 'installExtension') return await send(op, file)
+        template = (await send(op, file)) as Template
+        return { ...template, ...integration(template.revision) }
+      } finally {
+        opening = false
+      }
+    }
+    if (op === 'open' || op === 'createProject') {
+      opening = true
+      try {
+        let project: Project
+        if (op === 'createProject') {
+          if (!template || !parent) throw Error('Choose a Content template and a destination parent.')
+          creation = new AbortController()
+          project = (await send(op, { template, parent, options: arg }, creation.signal)) as Project
+          template = undefined
+          parent = undefined
+        } else {
+          let root = current
+          if (arg === 'choose') {
+            const chosen = await dialog.showOpenDialog(window, {
+              title: 'Open LostCity Content',
+              properties: ['openDirectory'],
+            })
+            if (chosen.canceled) return null
+            root = chosen.filePaths[0]
+          } else if (!fs.existsSync(root)) return null
+          const preferred = typeof arg === 'number' ? arg : arg === 'reload' ? revision : undefined
+          project = (await send('open', { root, revision: preferred })) as Project
+        }
         if (current !== project.root || revision !== project.revision) {
           play.stop()
           latest = ''
         }
-        project.canCompile = project.revision === 289 && fs.existsSync(path.join(__dirname, 'engine289.mjs'))
-        project.canPlay =
-          project.canCompile &&
-          ['data/config/private.pem', 'view/client.ejs', 'public/client'].every((file) =>
-            fs.existsSync(path.resolve(__dirname, '../.ai/LostCity/Engine', file)),
-          )
+        Object.assign(project, integration(project.revision))
+        if (project.playIssues?.length) project.canPlay = false
         current = project.root
         revision = project.revision
-        if (arg === 'choose') fs.writeFileSync(recent, current)
+        if (arg === 'choose' || op === 'createProject') {
+          try {
+            fs.writeFileSync(recent, current)
+          } catch {
+            project.diagnostics.unshift('Could not remember this folder for the next launch.')
+          }
+        }
         return project
       } finally {
         opening = false
+        creation = undefined
       }
     }
     if (op === 'pickAsset') {

@@ -21,6 +21,25 @@ interface ContentProvider extends ArtProvider {
   build(name: string): Promise<BuildResult>
 }
 interface Desktop extends ContentProvider {
+  pickTemplate(): Promise<Template | null>
+  pickParent(): Promise<string | null>
+  createProject(options: ProjectOptions): Promise<Project>
+  cancelProject(): Promise<void>
+  saveHistory(): Promise<SavePoint[]>
+  previewRestore(id: number): Promise<RestoreReview>
+  restore(id: number): Promise<void>
+  checkpoint(packet: Checkpoint, closing?: boolean): Promise<void>
+  recovery(): Promise<Recovery | undefined>
+  resume(id: string): Promise<Checkpoint>
+  discardDraft(id?: string): Promise<void>
+  onKeepDraft(listener: () => void): () => void
+  gitChanges(): Promise<GitChanges>
+  gitDiff(file: GitFile): Promise<GitDiff>
+  onChanges(listener: (event: ExternalChanges) => void): () => void
+  mergeInputs(patches: Patch[]): Promise<MergeReview>
+  extensions(): Promise<Extensions>
+  installExtension(): Promise<Extensions | null>
+  editExtension(change: ExtensionChange): Promise<Extensions>
   listPrefabs(): Promise<Library>
   editPrefab(change: PrefabChange): Promise<Library>
   play(muted?: boolean, options?: PlayOptions): Promise<BuildResult>
@@ -31,13 +50,19 @@ interface Desktop extends ContentProvider {
   groups(archive: number): Promise<CacheGroup[]>
   inspect(archive: number, id: number): Promise<CacheFile[]>
   reveal(): Promise<void>
-  dirty(value: boolean): void
+  dirty(value: boolean, mapDraft?: boolean): void
 }
 ```
 
 | Call | Contract |
 | --- | --- |
 | `open` | default resolves startup folder. choose prompts + persists. reload retains revision. number overrides profile. Cancel/missing current root → null. |
+| `pickTemplate / pickParent / createProject / cancelProject` | [Project creation](projects.md) uses native picker paths retained by main. Creation activates the validated copy on success. |
+| `saveHistory / previewRestore / restore` | [Backups](backups.md) scoped to project and revision. Preview a saved batch before restore. |
+| `checkpoint / recovery / resume / discardDraft / onKeepDraft` | [Map recovery](recovery.md) in user data. Recheck checkpoint ID on resume or confirmed discard. |
+| `gitChanges / gitDiff` | [Read-only Git](git.md) rooted at the open Content folder. |
+| `onChanges / mergeInputs` | [Folder notifications and merge review](shared.md). Dispose subscriptions on unmount. |
+| `extensions / installExtension / editExtension` | [Local inspector manifests](extensions.md). Install uses the native file picker. |
 | `region('m50_50')` | [Workspace](workspace.md) returns available 3×3 squares keyed by name. |
 | `squares(['m50_50'])` | Reads only requested project squares. Returns a Region keyed by unique name. Unknown names reject. |
 | `pickAsset / previewArt / saveArt` | [Art review](art.md) for revision 289. The worker holds the binary and consumes one review ID on save. |
@@ -54,9 +79,9 @@ interface Desktop extends ContentProvider {
 | `cancelPlay` | Abort the active launch and stop the current world. For a running session prefer the ID-scoped `stop` command. |
 | `cacheOpen` | true + latest output → `data/pack` under it. Otherwise picker, cancel → null. Call before [groups/inspect](cache.md). |
 | `reveal()` | Opens latest output folder if present. |
-| `dirty` | Synchronous notification controlling close confirmation. |
+| `dirty` | Close confirmation. The second flag offers to flush map work before closing. |
 
-IPC `invoke('studio', op, arg)`, except `send('dirty', value)`. Main frame only. Concurrent invokes during open reject. Worker `{id, op, arg} → {id, value} | {id, error}`. Await project open before project operations.
+IPC `invoke('studio', op, arg)`, except `send('dirty', value, mapDraft)` and event subscriptions. Main frame only. Concurrent invokes during open reject except checkpoint and creation cancellation. Worker `{id, op, arg} → {id, value} | {id, error}` and unsolicited `{changes}`. Await project open before project operations.
 
 ## Prefab storage
 

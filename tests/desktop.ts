@@ -42,7 +42,10 @@ export async function openMutedClient(app: ElectronApplication, address: string,
   return client
 }
 
-export async function launchStudio(prepare?: (map: string) => void) {
+export async function launchStudio(
+  prepare?: (map: string) => void,
+  start: 'content' | 'welcome' = 'content',
+) {
   test.skip(!fs.existsSync(content), 'Requires local revision 289 Content')
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lostengine-'))
   const root = path.join(tmp, 'LostCity/Content')
@@ -50,7 +53,7 @@ export async function launchStudio(prepare?: (map: string) => void) {
   const map = path.join(root, 'maps', 'm50_50.jm2')
   prepare?.(map)
   const before = fs.readFileSync(map, 'utf8')
-  const launch = () =>
+  const launch = (selected: string) =>
     electron.launch({
       args: [
         '--user-data-dir=' + tmp + '/user',
@@ -60,20 +63,20 @@ export async function launchStudio(prepare?: (map: string) => void) {
       ],
       env: {
         ...process.env,
-        LOSTENGINE_CONTENT: root,
+        LOSTENGINE_CONTENT: selected,
         TMPDIR: tmp,
         XDG_CONFIG_HOME: tmp + '/config',
         XDG_CACHE_HOME: tmp + '/cache',
       },
     })
-  let app = await launch()
+  let app = await launch(start === 'welcome' ? path.join(tmp, 'missing') : root)
   async function stop() {
     await app.evaluate(({ app }) => app.exit(0)).catch(() => {})
     await app.close().catch(() => {})
   }
-  async function restart() {
+  async function restart(remember = false) {
     await stop()
-    app = await launch()
+    app = await launch(remember ? '' : root)
     return app.firstWindow()
   }
   async function close() {

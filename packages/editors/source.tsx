@@ -1,4 +1,5 @@
 import { DialogueEditor } from './dialogue.tsx'
+import { useExtensions } from './extensions.tsx'
 import { SourcePlay } from './playtest.tsx'
 import { InterfaceEditor } from './interface.tsx'
 import { componentAtLine, interfaceLayout } from '../formats/interface.ts'
@@ -39,8 +40,17 @@ import type { ScriptOptions } from '../core/api.ts'
 import { scriptFilename, scriptTemplate } from '../core/script.ts'
 import { useStudio, dirty, report, review, set, task, playDraft } from '../core/store.ts'
 
-function EditorField({ field, change }: { field: Field; change: (v: string) => void }) {
+function EditorField({
+  field,
+  change,
+  occurrence,
+}: {
+  field: Field
+  change: (v: string) => void
+  occurrence?: number
+}) {
   const { name, value } = field
+  const label = occurrence ? name + ' ' + occurrence : name
   const opts = ['yes', 'no'].includes(value)
     ? ['yes', 'no']
     : ['true', 'false'].includes(value)
@@ -49,9 +59,9 @@ function EditorField({ field, change }: { field: Field; change: (v: string) => v
   const list = /^model\d*$/.test(name) ? 'model-names' : undefined
   return (
     <label>
-      <code>{name}</code>
+      <code>{label}</code>
       {opts ? (
-        <select value={value} onChange={(e) => change(e.target.value)}>
+        <select aria-label={label} value={value} onChange={(e) => change(e.target.value)}>
           {opts.map((v) => (
             <option key={v}>{v}</option>
           ))}
@@ -254,6 +264,13 @@ export function SourceEditor() {
   const [settings, configure] = useState(loadout)
   const ref = useRef<HTMLTextAreaElement>(null)
   const kind = file.split('.').at(-1)!
+  const [library] = useExtensions(kind === 'npc' || kind === 'obj')
+  const [layoutId, selectInspector] = useState('')
+  const layouts = library.entries.filter(
+    ({ enabled, manifest }) =>
+      enabled && manifest.target === kind && manifest.revisions.includes(project!.revision),
+  )
+  const inspector = !raw && !combat && layouts.find((entry) => entry.manifest.id === layoutId)?.manifest
   const tables = useMemo(
     () =>
       kind === 'rs2' &&
@@ -423,7 +440,7 @@ export function SourceEditor() {
         const section = sectionText(text, line)
         change(section.includes('\n') ? section : section + (original!.includes('\r\n') ? '\r\n' : '\n'))
       }
-    }
+    } else selectInspector('')
     duplicate(!copy)
     rename(form.symbol + '_copy')
   }
@@ -498,12 +515,14 @@ export function SourceEditor() {
       report(e)
     }
   }
+  const modelFields =
+    !!inspector && inspector.groups.some((g) => g.fields.some((f) => /^model\d*$/.test(f.name)))
   const models = useMemo(
     () =>
-      visual && visual.kind !== 'loc'
+      visual && visual.kind !== 'loc' && !modelFields
         ? []
         : project!.catalog.model.map((d) => <option key={d.symbol} value={d.symbol} />),
-    [project, visual],
+    [project, visual, modelFields],
   )
   if (moving) return <ScriptDialog destination={file} close={() => move(false)} />
   return (
@@ -652,11 +671,19 @@ export function SourceEditor() {
           <button
             disabled={(copy && !visual) || wood?.changed}
             className={
-              !raw && !showLayout && !effects && !combat && !showRecipe && !showShop && !showTrees
+              !raw &&
+              !showLayout &&
+              !effects &&
+              !combat &&
+              !showRecipe &&
+              !showShop &&
+              !showTrees &&
+              !inspector
                 ? 'active'
                 : ''
             }
             onClick={() => {
+              selectInspector('')
               chooseLayout(false)
               rawMode(false)
               showEffects(false)
@@ -669,6 +696,26 @@ export function SourceEditor() {
             <List />
             Fields
           </button>
+          {layouts.length > 0 && (
+            <select
+              className="inspectorChoice"
+              aria-label="Inspector layout"
+              disabled={copy && !visual}
+              value={inspector ? inspector.id : ''}
+              onChange={(e) => {
+                selectInspector(e.target.value)
+                rawMode(false)
+                showCombat(false)
+              }}
+            >
+              <option value="">Inspectors</option>
+              {layouts.map(({ manifest }) => (
+                <option key={manifest.id} value={manifest.id}>
+                  {manifest.name}
+                </option>
+              ))}
+            </select>
+          )}
           {npc && (
             <button
               className={combat === 'edit' && !raw ? 'active' : ''}
@@ -817,6 +864,35 @@ export function SourceEditor() {
         <RecipeEditor recipe={recipe} text={text} change={change} />
       ) : showShop && shop ? (
         <ShopEditor stock={shop} text={text} line={currentLine} symbol={form.symbol} change={change} />
+      ) : inspector ? (
+        <div className="fields extensionFields">
+          <strong>
+            {inspector.name} · [{form.symbol}]
+          </strong>
+          {inspector.groups.map((group, index) => (
+            <fieldset key={index}>
+              <legend>{group.name}</legend>
+              {group.fields.map(({ name }) => {
+                const rows = form.fields.filter((f) => f.name === name)
+                if (!rows.length)
+                  return (
+                    <p key={name}>
+                      <code>{name}</code> · Missing from this definition
+                    </p>
+                  )
+                return rows.map((field, i) => (
+                  <EditorField
+                    key={field.line}
+                    field={field}
+                    occurrence={rows.length > 1 ? i + 1 : undefined}
+                    change={(value) => change(fieldUpdate(text, field, value))}
+                  />
+                ))
+              })}
+            </fieldset>
+          ))}
+          {modelFields && <datalist id="model-names">{models}</datalist>}
+        </div>
       ) : item ? (
         <ItemEditor
           original={item}

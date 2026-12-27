@@ -1,4 +1,18 @@
+import fs from 'node:fs'
 import path from 'node:path'
+import {
+  inspectTemplate,
+  createProject,
+  copyProfile,
+  rememberProfile,
+} from '../../packages/core/new-project.ts'
+import { landscapeIssues, playerStart } from '../../packages/core/landscape-check.ts'
+import { saveHistory, previewRestore, restore } from '../../packages/core/backups.ts'
+import { forgetDraft, recovery, resume, writeCheckpoint } from '../../packages/core/recovery.ts'
+import { gitChanges, gitDiff } from '../../packages/core/git.ts'
+import { watchProject, mergeInputs } from '../../packages/core/shared.ts'
+import { extensions, installExtension, editExtension } from '../../packages/core/extensions.ts'
+import type { Project } from '../../packages/core/api.ts'
 import { prefabLibrary } from '../../packages/core/prefab-library.ts'
 import { fullBuild } from '../../packages/packer/full.ts'
 import { parentPort, workerData } from 'node:worker_threads'
@@ -10,6 +24,33 @@ let ws: Workspace
 let cache: DiskCache
 let previous: string | undefined
 let world: PlayInputs | undefined
+const backups = path.join(workerData.userData, 'saves.sqlite')
+const inspectors = path.join(workerData.userData, 'extensions')
+// Only inspect the bundled local runtime. Never import code from Content.
+function runtimeLogin() {
+  try {
+    return playerStart(fs.readFileSync(path.join(__dirname, 'runtime/engine/entity/Player.js'), 'utf8'))
+  } catch {
+    return
+  }
+}
+const login = runtimeLogin()
+let watcher: ReturnType<typeof watchProject> | undefined
+let reviewed: number | undefined
+let landscape = false
+function activate(next: Workspace, project: Project) {
+  if (ws?.root !== next.root || ws.revision !== next.revision) {
+    previous = undefined
+    world = undefined
+  }
+  watcher?.close()
+  ws?.index.close()
+  reviewed = undefined
+  ws = next
+  landscape = !!project.playIssues
+  watcher = watchProject(ws, (changes) => parentPort!.postMessage({ changes }))
+  return project
+}
 const builds = new Map<number, AbortController>()
 // Keep project swaps and reviewed writes ordered across asynchronous PNG decoding.
 let queue = Promise.resolve()
@@ -18,7 +59,7 @@ parentPort!.on('message', (request) => {
     for (const [id, job] of builds) if (!request.arg || id === request.arg) job.abort()
     return
   }
-  if (['playBuild', 'reloadBuild', 'build'].includes(request.op))
+  if (['playBuild', 'reloadBuild', 'build', 'createProject'].includes(request.op))
     builds.set(request.id, new AbortController())
   queue = queue.then(() => processRequest(request))
 })
@@ -29,7 +70,70 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
     signal?.throwIfAborted()
     switch (op) {
       case 'shutdown':
+        watcher?.close()
         ws?.index.close()
+        break
+      case 'pickTemplate':
+        value = inspectTemplate(arg, copyProfile(workerData.userData, arg))
+        break
+      case 'createProject': {
+        const { workspace, project } = await createProject(arg.template, arg.parent, arg.options, signal, {
+          backups,
+          login,
+        })
+        try {
+          rememberProfile(workerData.userData, workspace)
+        } catch {
+          project.diagnostics.unshift(
+            'Could not remember the copied source profile. Check the revision when reopening.',
+          )
+        }
+        value = activate(workspace, project)
+        break
+      }
+      case 'saveHistory':
+        value = saveHistory(backups, ws)
+        break
+      case 'previewRestore':
+        reviewed = undefined
+        value = previewRestore(backups, ws, arg)
+        reviewed = arg
+        break
+      case 'restore':
+        if (!Number.isSafeInteger(arg) || reviewed !== arg) throw Error('Review this restore point again.')
+        reviewed = undefined
+        restore(backups, ws, arg)
+        previous = undefined
+        break
+      case 'checkpoint':
+        writeCheckpoint(workerData.userData, ws, arg)
+        break
+      case 'recovery':
+        value = recovery(workerData.userData, ws)
+        break
+      case 'resume':
+        value = resume(workerData.userData, ws, arg)
+        break
+      case 'discardDraft':
+        forgetDraft(workerData.userData, ws, arg)
+        break
+      case 'gitChanges':
+        value = gitChanges(ws.root)
+        break
+      case 'gitDiff':
+        value = gitDiff(ws.root, arg)
+        break
+      case 'mergeInputs':
+        value = mergeInputs(ws, arg)
+        break
+      case 'extensions':
+        value = extensions(inspectors)
+        break
+      case 'installExtension':
+        value = installExtension(inspectors, arg, ws.revision)
+        break
+      case 'editExtension':
+        value = editExtension(inspectors, arg)
         break
       case 'dropStage':
         removeStage(arg, workerData.temporary)
@@ -50,7 +154,11 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
             signal,
             prepare(copy) {
               if (draft) applyDraft(ws, copy, draft)
-              else world = new PlayInputs(arg.session, copy)
+              if (landscape) {
+                const issues = landscapeIssues(copy, undefined, login)
+                if (issues.length) throw Error(issues[0] + ' Check project diagnostics before Play.')
+              }
+              if (!draft) world = new PlayInputs(arg.session, copy)
             },
           },
         )
@@ -121,19 +229,18 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         value = cache.inspect(arg[0], arg[1])
         break
       case 'open': {
-        const next = new Workspace(arg.root, arg.revision)
+        const next = new Workspace(
+          arg.root,
+          arg.revision ?? copyProfile(workerData.userData, arg.root),
+          backups,
+        )
         try {
-          value = next.project()
+          value = next.project(login)
         } catch (e) {
           next.index.close()
           throw e
         }
-        if (ws?.root !== next.root || ws.revision !== next.revision) {
-          previous = undefined
-          world = undefined
-        }
-        ws?.index.close()
-        ws = next
+        activate(next, value)
         break
       }
       case 'listPrefabs':
@@ -175,6 +282,14 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         break
       case 'save':
         ws.save(arg)
+        watcher?.saved(Array.isArray(arg) ? arg : [arg])
+        try {
+          forgetDraft(workerData.userData, ws)
+        } catch (error) {
+          // The Content transaction has already committed. A stale checkpoint
+          // is still subject to baseline checks on the next open.
+          console.warn('Could not clear saved draft', error)
+        }
         break
       case 'find':
         value = ws.find(arg)
@@ -197,7 +312,8 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
     }
     parentPort!.postMessage({ id, value })
   } catch (e) {
-    parentPort!.postMessage({ id, error: (e as Error).message })
+    const cancelled = op === 'createProject' && builds.get(id)?.signal.aborted
+    parentPort!.postMessage({ id, error: cancelled ? 'Project creation cancelled.' : (e as Error).message })
   } finally {
     builds.delete(id)
   }

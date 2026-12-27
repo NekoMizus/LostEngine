@@ -12,6 +12,11 @@ npm run test:desktop -- --output="$TMPDIR/results"
 
 | File | Coverage |
 | --- | --- |
+| `tests/projects.spec.ts` | Native picker results, cancel and restart, template isolation, optional 289 landscape compile, saved island restoration, conflict recovery, Git navigation, shared edits and persistent NPC/item inspectors |
+| `tests/new-project.test.ts` | Guarded copies, fractional profile hints, both empty layouts, area tables, pack IDs, login and respawn checks |
+| `tests/backups.test.ts`, `tests/recovery.test.ts` | Byte restoration, failed transactions, history limits and isolation, cursor persistence, shutdown flush and disk conflicts |
+| `tests/git.test.ts`, `tests/shared.test.ts` | Disposable Git repositories, unusual paths, staged and unstaged diffs, coalesced events, three-way tile and stack merges |
+| `tests/extensions.test.ts` | Manifest rejection, private copies, toggles and damaged installations |
 | `tests/maps.test.ts` | JM2 roundtrip, streams, spawns, field editing, stale/linked writes, profiles, optional checkout comparison |
 | `tests/spawns.test.ts` | Row identity, stale targets, item bytes, capacity, fishing banks and undo |
 | `tests/art.test.ts` | OBJ, OB2, animation masks and delays, layouts, icon projection, PNG frames, synth and MIDI bounds, links, stale reviews and binary rollback |

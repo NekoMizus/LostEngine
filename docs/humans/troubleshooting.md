@@ -29,11 +29,11 @@ Check the complete brush or group. Every tile or scenery anchor needs an existin
 
 ## I can't open a source file, build or save
 
-You can switch areas with unsaved edits. If another action opens a review, finish [saving or discarding](saving.md) and repeat the action. If a file changed outside LostEngine, preserve your work separately before discarding the old draft and reloading. For a duplicate name or unavailable ID, reload the project and pick an unused symbol.
+You can switch areas with unsaved edits. If another action opens a review, finish [saving or discarding](saving.md) and repeat the action. For an outside change to a map, try [Shared edits](projects.md#merge-a-shared-square) first. For a duplicate name or unavailable ID, preserve your work separately, reload the project and pick an unused symbol. If a backup fails, check free space and write access to the editor's user data folder before retrying.
 
 ## Compile or Play is dimmed
 
-Verify that you have revision 289 Content and the [Engine setup](building-and-playing.md). The `LOSTENGINE_STANDALONE=1` setting disables integration at build time. Remove that setting and restart with `npm start`. Hover over **Play** for its requirements.
+Verify that you have revision 289 Content and the [Engine setup](building-and-playing.md). The `LOSTENGINE_STANDALONE=1` setting disables integration at build time. Remove that setting and restart with `npm start`. Hover over **Play** for its requirements. For an [empty landscape](projects.md#start-an-empty-landscape), check the unresolved destinations under **Map only · Check Play**.
 
 ## My change doesn't appear in the game
 

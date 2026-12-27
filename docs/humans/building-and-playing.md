@@ -11,6 +11,8 @@ Save first for packing, compilation and normal Play. Choose [Play draft](playtes
 | Test without sound | **Play muted** | A local game window with all audio muted |
 | Try a pending map or source edit | **Play draft** | A temporary, muted copy of the world |
 
+For an [empty landscape](projects.md#start-an-empty-landscape), click **Map only · Check Play** to see unresolved login, respawn and script destinations. You can still pack maps while you migrate gameplay.
+
 ## Find your map files
 
 Click **Pack map**. After **Map build complete**, click **Show files**. For Lumbridge, look for four files called streams. Each describes a different part of the square.

@@ -1,0 +1,245 @@
+.empty > button {
+  vertical-align: middle;
+}
+.empty > button:not(.primary) {
+  margin-right: 10px;
+  border-color: #545b67;
+  padding: 7px 14px;
+}
+.modal.newProject {
+  width: min(730px, 92vw);
+}
+.modal:is(.history, .recover, .git, .shared) {
+  width: min(960px, 92vw);
+}
+.modal:is(.history, .recover, .git, .shared, .newProject, .extensions) {
+  line-height: 1.5;
+}
+.teamScroll,
+.teamRail,
+.projectForm {
+  min-height: 0;
+  overflow: auto;
+  padding-right: 5px;
+  overflow-wrap: anywhere;
+}
+.teamRow,
+.projectPicker,
+.projectSummary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.teamRow > code,
+.projectPicker > code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  flex: 1;
+  white-space: pre-wrap;
+}
+.projectPicker > button,
+.extensionEntry button,
+.teamRow button:not(.primary, .active),
+.mergeConflict button:not(.active) {
+  border-color: #545b67;
+}
+.projectForm {
+  display: grid;
+  gap: 16px;
+}
+.projectForm p,
+.extensionEntry p {
+  margin: 0;
+}
+.projectPicker button {
+  min-width: 168px;
+  justify-content: flex-start;
+}
+.projectSummary {
+  padding: 10px 14px;
+  background: var(--input);
+  color: var(--muted);
+  border-radius: 6px;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.projectSummary strong,
+.teamRail section > strong,
+.teamAlert,
+.status .teamAlert,
+.landPreview svg:not(:first-child) {
+  color: var(--accent);
+}
+.projectPair,
+.landEditor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.projectPair label {
+  display: grid;
+  gap: 5px;
+}
+.landEditor {
+  grid-template-columns: 1.2fr 1fr;
+  gap: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.landEditor .projectPair {
+  margin-bottom: 14px;
+}
+.landPreview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.landPreview strong {
+  color: var(--text);
+}
+.landPreview > svg {
+  width: 204px;
+  height: 204px;
+  margin-bottom: 6px;
+}
+.landPreview span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.teamNote,
+.teamError {
+  padding: 10px;
+  border-radius: 5px;
+  background: var(--tint);
+  color: #ffcd94;
+}
+.teamError {
+  background: #402429;
+  color: #ffbba6;
+}
+.teamSplit {
+  display: grid;
+  min-height: 0;
+  height: min(58vh, 610px);
+  grid-template-columns: minmax(220px, 31%) minmax(0, 1fr);
+  margin: 14px 0;
+  gap: 16px;
+}
+.teamRail {
+  border-right: 1px solid var(--border);
+  padding-right: 10px;
+}
+.teamRail button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  white-space: normal;
+  gap: 3px;
+  font-size: 12px;
+}
+.teamRail section > strong {
+  display: block;
+  margin: 4px 8px;
+}
+.teamRail code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.teamRail section {
+  margin-bottom: 12px;
+}
+.teamRail section p {
+  padding: 4px 8px;
+  margin: 0;
+}
+.teamDetail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+}
+.teamDetail .diff {
+  flex: 1;
+}
+.historyPath,
+.extensionEntry {
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+}
+.historyPath {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+}
+.teamScroll .diff {
+  margin: 10px 0 16px;
+  overflow-y: visible;
+}
+.teamScroll details {
+  margin: 8px 0;
+}
+.teamScroll summary {
+  cursor: pointer;
+  padding: 6px 0;
+}
+.mergeConflict,
+.extensionFields fieldset {
+  min-width: 0;
+  border: 1px solid #4c515a;
+  border-radius: 6px;
+  padding: 12px;
+  margin: 10px 0;
+}
+.mergeConflict legend,
+.extensionFields legend {
+  padding: 0 8px;
+  color: var(--accent);
+}
+.mergeConflict > div {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.mergeConflict strong {
+  display: block;
+  padding: 7px;
+}
+.mergeConflict pre {
+  padding: 10px;
+  margin: 8px 0 0;
+  overflow: auto;
+  max-height: 160px;
+  background: var(--input);
+  border-radius: 5px;
+}
+.inspectorChoice {
+  max-width: 170px;
+}
+.extensionEntry > div {
+  min-width: 0;
+  flex: 1;
+}
+.extensionFields p {
+  margin: 4px 0;
+}
+@media (max-height: 800px) {
+  .modal:is(.newProject, .history, .git, .recover, .shared, .extensions) {
+    max-height: 94vh;
+  }
+  .projectForm {
+    gap: 10px;
+  }
+  .landPreview > svg {
+    width: 182px;
+    height: 182px;
+  }
+}

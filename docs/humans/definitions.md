@@ -2,6 +2,8 @@
 
 A **definition** is a shared description of something in the game. For example, a tree can have a name, a description and a 3D model. Editing that definition can change every tree that uses it. To change just one tree's position, [move its placement](map-editing.md).
 
+You can [install an inspector](projects.md#install-an-inspector) to group existing NPC or item fields beside **Fields** and **Source**.
+
 ## Check where a design is used
 
 1. Select a tree or choose an asset at the bottom.
