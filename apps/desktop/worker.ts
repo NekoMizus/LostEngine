@@ -30,11 +30,13 @@ import { MapTransfer } from '../../packages/core/transfer.ts'
 import { Workspace } from '../../packages/core/project.ts'
 import { pickedAsset } from '../../packages/core/media.ts'
 import { scanCache } from '../../packages/cache/scan.ts'
+import { LegacyCopy } from '../../packages/cache/copy.ts'
 import { DiskCache } from '../../packages/cache/disk.ts'
 import { applyDraft, PlayInputs, removeStage } from './play-build.ts'
 let ws: Workspace
 let transfer: MapTransfer | undefined
 let cache: DiskCache
+let cacheCopy: LegacyCopy | undefined
 let previous: string | undefined
 let world: PlayInputs | undefined
 const backups = path.join(workerData.userData, 'saves.sqlite')
@@ -137,9 +139,17 @@ parentPort!.on('message', (request) => {
     return
   }
   if (
-    ['playBuild', 'reloadBuild', 'build', 'previewGame', 'release', 'createProject', 'scanCache'].includes(
-      request.op,
-    )
+    [
+      'playBuild',
+      'reloadBuild',
+      'build',
+      'previewGame',
+      'release',
+      'createProject',
+      'scanCache',
+      'previewCacheCopy',
+      'exportCacheCopy',
+    ].includes(request.op)
   )
     builds.set(request.id, new AbortController())
   queue = queue.then(() => processRequest(request))
@@ -319,6 +329,21 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         break
       case 'saveArt':
         value = await ws.saveArt(arg)
+        break
+      case 'pickCacheSource':
+        cacheCopy = new LegacyCopy(arg)
+        value = cacheCopy.source
+        break
+      case 'previewCacheCopy':
+      case 'exportCacheCopy':
+        if (!cacheCopy) throw Error('Choose a legacy cache first.')
+        value =
+          op === 'previewCacheCopy'
+            ? await cacheCopy.preview(arg.archive, arg.group, arg.file, signal)
+            : await cacheCopy.export(arg.id, arg.destination, signal)
+        break
+      case 'closeCacheCopy':
+        cacheCopy = undefined
         break
       case 'cacheOpen':
         cache = new DiskCache(arg)

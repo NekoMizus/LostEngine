@@ -1,3 +1,4 @@
+import { CacheCopy } from './cache-copy.tsx'
 import { Transfer } from './transfer.tsx'
 import { Releases } from './releases.tsx'
 import { ExtensionManager } from './extensions.tsx'
@@ -11,6 +12,8 @@ export default function Projects({ close, diff }: { close: () => void; diff: Dif
   const panel = useStudio((s) => s.panel)
   const revision = useStudio((s) => s.project?.revision)
   switch (panel) {
+    case 'cacheCopy':
+      return <CacheCopy close={close} />
     case 'transfer':
       return <Transfer close={close} />
     case 'releases':

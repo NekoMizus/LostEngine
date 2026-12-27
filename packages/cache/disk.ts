@@ -77,7 +77,7 @@ export class DiskCache implements CacheProvider {
     }
     return groups
   }
-  raw(archive: number, id: number, idx: Buffer = this.index(archive)) {
+  raw(archive: number, id: number, idx: Buffer = this.index(archive), visited?: Uint8Array) {
     if (!Number.isInteger(id) || id < 0 || id * 6 + 6 > idx.length) throw Error('No such group')
     let sector = idx.readUIntBE(id * 6 + 3, 3)
     const bytes = Buffer.alloc(idx.readUIntBE(id * 6, 3))
@@ -94,9 +94,14 @@ export class DiskCache implements CacheProvider {
           block[7] !== archive + Number(this.info.revision === 289)
         )
           throw Error('Invalid cache sector ' + sector)
+        if (visited) {
+          if (visited[sector] !== 0) throw Error('Repeated or out-of-range cache sector ' + sector)
+          visited[sector] = 1
+        }
         block.copy(bytes, pos, 8, 8 + n)
         sector = block.readUIntBE(4, 3)
       }
+      if (visited && sector) throw Error('Nonzero final sector link for group ' + id)
     } finally {
       fs.closeSync(fd)
     }

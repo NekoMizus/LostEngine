@@ -20,6 +20,7 @@ import type { Square, Point } from '../formats/map.ts'
 import type { ReleaseFolders, ReleaseAction, ReleaseStatus } from '../packer/releases.ts'
 import type { GameManifest } from '../packer/inventory.ts'
 import type { BuildResult } from '../packer/build.ts'
+import type { LegacySource, CacheCopyReview, CacheCopyResult } from '../cache/copy.ts'
 import type { Js5Profile } from '../cache/definitions.ts'
 import type { ScanProgress, ScanResult } from '../cache/scan.ts'
 import type { CacheInfo, CacheGroup, CacheFile } from '../cache/disk.ts'
@@ -123,6 +124,11 @@ export interface Desktop extends ContentProvider {
   playControl(id: number, request: PlayRequest): Promise<PlayReply>
   onPlay(listener: (status?: PlayStatus, error?: string) => void): () => void
   cancelPlay(): Promise<void>
+  pickCacheSource(): Promise<LegacySource | null>
+  previewCacheCopy(archive: number, group: number): Promise<CacheCopyReview | null>
+  exportCacheCopy(id: string): Promise<CacheCopyResult | null>
+  closeCacheCopy(): Promise<void>
+  cancelCacheCopy(): Promise<void>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
   inspect(archive: number, id: number, profile?: Js5Profile): Promise<CacheFile[]>

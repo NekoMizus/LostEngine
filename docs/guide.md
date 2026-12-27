@@ -4,7 +4,7 @@
 
 ## Choose a project
 
-[Set up the editor](humans/installation.md) and [check the revision](humans/compatibility.md). Choose **File → New project** to [copy a template or start an empty landscape](humans/projects.md). Use **File → Open Content folder** for existing sources and **File → Browse cache** for [read-only archives](humans/cache-browser.md). For JS5, select the reading profile and [scan coverage](humans/cache-browser.md#measure-js5-coverage) to find unsupported records.
+[Set up the editor](humans/installation.md) and [check the revision](humans/compatibility.md). Choose **File → New project** to [copy a template or start an empty landscape](humans/projects.md). Use **File → Open Content folder** for existing sources and **File → Browse cache** for [read-only archives](humans/cache-browser.md). For JS5, select the reading profile and [scan coverage](humans/cache-browser.md#measure-js5-coverage) to find unsupported records. Use **File → Export cache copy** for a [verified offline replacement](humans/cache-browser.md#export-a-legacy-cache-copy) of one 289 gzip group.
 
 Use **File → Transfer map square** to [match symbols and replace one square in another project](humans/projects.md#transfer-a-map-square). Check that four streams packed, then review the square before saving.
 

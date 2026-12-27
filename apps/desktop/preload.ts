@@ -65,6 +65,11 @@ const studio: Desktop = {
     }
   },
   cancelPlay: () => call('cancelPlay'),
+  pickCacheSource: () => call('pickCacheSource'),
+  previewCacheCopy: (archive, group) => call('previewCacheCopy', { archive, group }),
+  exportCacheCopy: (id) => call('exportCacheCopy', id),
+  closeCacheCopy: () => call('closeCacheCopy'),
+  cancelCacheCopy: () => call('cancelCacheCopy'),
   cacheOpen: (last) => call('cacheOpen', last),
   groups: (archive) => call('groups', archive),
   inspect: (archive, id, profile) => call('inspect', [archive, id, profile]),

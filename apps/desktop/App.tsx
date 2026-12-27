@@ -149,6 +149,7 @@ function diff(patches: Patch[]) {
 const projectPanels = {
   newProject: 'New project',
   transfer: 'Transfer map square',
+  cacheCopy: 'Export cache copy',
   history: 'Save history',
   recover: 'Recover map draft',
   git: 'Git Changes',
@@ -396,6 +397,7 @@ function Menu() {
     File: [
       ['New project', newProject],
       ['Browse cache', () => set({ panel: 'cache' })],
+      ['Export cache copy', () => set({ panel: 'cacheCopy', error: '' })],
       ['Open Content folder', () => open('choose')],
       ['Transfer map square', () => ready() && set({ panel: 'transfer', error: '' }), maps],
       ['Reload project', () => open('reload'), maps],
@@ -915,6 +917,11 @@ function App() {
           {s.busy}
           {s.cancelProject && (
             <button onClick={() => window.studio.cancelProject().catch(report)}>Cancel creation</button>
+          )}
+          {s.cancelCacheCopy && (
+            <button onClick={() => window.studio.cancelCacheCopy().catch(report)}>
+              Cancel cache operation
+            </button>
           )}
           {s.cancelPlay && (
             <button onClick={() => window.studio.cancelPlay().catch(report)}>Cancel playtest</button>

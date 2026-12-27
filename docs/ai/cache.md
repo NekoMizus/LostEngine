@@ -1,6 +1,6 @@
 # Cache API
 
-Read-only. `packages/cache/disk.ts` · `DiskCache implements CacheProvider`. Renderer uses [Desktop](desktop-api.md).
+Read-only. `packages/cache/disk.ts` · `DiskCache implements CacheProvider`. Renderer uses [Desktop](desktop-api.md). Offline 289 exports use the separate [cache copy](cache-copy.md) API.
 
 ```ts
 new DiskCache(dir: string)

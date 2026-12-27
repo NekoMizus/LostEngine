@@ -369,3 +369,41 @@
   color: var(--text);
   cursor: pointer;
 }
+.modal.cacheCopy {
+  width: min(760px, 92vw);
+  line-height: 1.55;
+}
+.copyColumns {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 18px;
+  min-height: 300px;
+  height: min(42vh, 380px);
+}
+.copyColumns > div {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 10px;
+  overflow: auto;
+}
+.copyColumns .search {
+  margin: 0;
+}
+.copyColumns .transferList {
+  flex: 1;
+}
+.copyColumns table {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+.copyColumns :is(th, td) {
+  padding: 5px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+.copyColumns :is(th, td):first-child {
+  text-align: left;
+  color: var(--muted);
+}

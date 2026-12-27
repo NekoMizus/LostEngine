@@ -29,6 +29,7 @@ app.whenReady().then(() => {
     opening = false
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
   let scan: AbortController | undefined
+  let cacheJob: AbortController | undefined
   worker.on('message', ({ id, value, error, changes, progress }) => {
     if (progress) {
       if (!window.isDestroyed()) window.webContents.send('scan', progress)
@@ -161,6 +162,8 @@ app.whenReady().then(() => {
       }
       return
     }
+    if (op === 'cancelCacheCopy') return cacheJob?.abort()
+    if (op === 'closeCacheCopy') return send(op, null)
     if (op === 'closeTransfer') return send(op, null)
     if (opening) throw Error('Project unavailable')
     if (op === 'pickTemplate' || op === 'pickParent' || op === 'installExtension' || op === 'pickTransfer') {
@@ -257,6 +260,43 @@ app.whenReady().then(() => {
         if (chosen.canceled || !chosen.filePaths.length) return null
         return await send(op, { field: arg, folder: chosen.filePaths[0] })
       } finally {
+        opening = false
+      }
+    }
+    if (op === 'pickCacheSource' || op === 'previewCacheCopy' || op === 'exportCacheCopy') {
+      opening = true
+      const job = new AbortController()
+      cacheJob = job
+      try {
+        if (op === 'exportCacheCopy') {
+          const choice = await dialog.showSaveDialog(window, {
+            title: 'Create a new cache folder',
+            defaultPath: 'Cache 289 copy',
+          })
+          if (choice.canceled || !choice.filePath) return null
+          return await send(op, { id: arg, destination: choice.filePath }, job.signal)
+        }
+        const choice = await dialog.showOpenDialog(
+          window,
+          op === 'pickCacheSource'
+            ? {
+                title: 'Choose the original legacy 289 cache',
+                properties: ['openDirectory'],
+              }
+            : { title: 'Choose uncompressed replacement data', properties: ['openFile'] },
+        )
+        if (choice.canceled || !choice.filePaths.length) return null
+        const file = choice.filePaths[0]
+        return await send(
+          op,
+          op === 'pickCacheSource' ? file : { archive: arg.archive, group: arg.group, file },
+          job.signal,
+        )
+      } catch (error) {
+        if (job.signal.aborted) return null
+        throw error
+      } finally {
+        cacheJob = undefined
         opening = false
       }
     }

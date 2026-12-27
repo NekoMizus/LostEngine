@@ -32,3 +32,17 @@ LostEngine recognizes the data file format. A JS5 folder opens with the **500 pr
 **Decoded** means the reader reached the end of that definition. **Unsupported** includes files with no matching decoder and records with an unknown opcode. The reader stops at that opcode. **Damaged** includes truncated values and invalid lengths within a record. A mismatched profile can also cause errors.
 
 The percentage uses files from readable groups. **Container errors** count failed indexes or groups separately, so a checksum failure never becomes a batch of damaged records. An unreadable group might be encrypted. The browser does not load keys, change files or handle extended group numbers. Failure samples are limited, while counts include every file processed. See [version limits](compatibility.md).
+
+## Export a legacy cache copy
+
+Use **File → Export cache copy** for an offline experiment with one revision 289 group. You can start from the welcome screen. **Browse cache** only reads files.
+
+1. Click **Choose original** and select the folder containing `main_file_cache.dat` and the matching numbered indexes. For a full 289 build, use its `data/pack` folder.
+2. Pick **1 · Models**, **2 · Animations**, **3 · Music** or **4 · Maps**. Filter by **Group ID** and choose an existing row. For example, choose a model group and supply the corresponding uncompressed model data.
+3. Click **Choose payload**. Provide the raw bytes the client expects after decompression. LostEngine compresses them for you. Compare the original and proposed sizes and CRC32 values. Packed sizes include the version trailer. The gzip CRC excludes it.
+4. Check the preserved version and the number of sector chains checked. Click **Export to new folder** and give the copy a new name outside the original. **Cancel cache operation** stops an active review or export.
+5. The result shows the new path and how many other groups matched. Open the copy with **Browse cache**. The chosen group's decoded size and CRC should match the proposed payload.
+
+The exporter appends new sectors, updates one index entry and reopens the result to verify it. If a check fails, choose the payload again after resolving the error. Existing destinations, JS5, JAG replacements, encrypted data and groups without a nonzero two-byte version are unsupported. The payload limit is 32 MiB. The packed group must fit in 2,000,000 bytes.
+
+Only the cache data and index files are copied. This tool checks bytes and sector chains. It cannot guarantee that the replacement is a valid game asset. It leaves version lists, including any inside JAG, unchanged. Clients that check those manifests may reject the copy. To publish a runnable game, change the source and [compile](building-and-playing.md) or [export a local game](building-and-playing.md#export-a-local-game).

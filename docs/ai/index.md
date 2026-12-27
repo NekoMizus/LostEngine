@@ -25,6 +25,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Textures, sprite sheets, synths and MIDI | [Media](media.md) |
 | Camera, terrain, context menu picking | [Rendering](rendering.md) |
 | JAG, JS5 profiles and coverage | [Cache](cache.md) |
+| Replace one 289 gzip group offline | [Cache copy](cache-copy.md) |
 | Detect versions | [Revisions](revisions.md) |
 | Encode, compile | [Packing](packing.md) |
 | Review, export and launch a local 289 game | [Local game](local-game.md) |
@@ -58,6 +59,7 @@ art
 media
 rendering
 cache
+cache-copy
 revisions
 packing
 local-game

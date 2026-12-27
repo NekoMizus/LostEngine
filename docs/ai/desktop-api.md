@@ -57,6 +57,11 @@ interface Desktop extends ContentProvider {
   playControl(id: number, request: PlayRequest): Promise<PlayReply>
   onPlay(listener: (status?: PlayStatus, error?: string) => void): () => void
   cancelPlay(): Promise<void>
+  pickCacheSource(): Promise<LegacySource | null>
+  previewCacheCopy(archive: number, group: number): Promise<CacheCopyReview | null>
+  exportCacheCopy(id: string): Promise<CacheCopyResult | null>
+  closeCacheCopy(): Promise<void>
+  cancelCacheCopy(): Promise<void>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
   inspect(archive: number, id: number, profile?: Js5Profile): Promise<CacheFile[]>
@@ -94,12 +99,14 @@ interface Desktop extends ContentProvider {
 | `play` | [Local 289 or 291 playtest](playtesting.md). Replaces the previous world. Only `true` mutes all of its windows before navigation. Draft results omit the export path. |
 | `onPlay / playControl` | Subscribe before starting. Use the current status ID for every command. Dispose the subscription on unmount. Only the editor main frame may issue these calls. |
 | `cancelPlay` | Abort the active launch and stop the current world. For a running session prefer the ID-scoped `stop` command. |
+| `pickCacheSource / previewCacheCopy / exportCacheCopy` | Native pickers for source, raw payload and new destination. [Offline 289 cache copy](cache-copy.md). Only the review ID returns from the renderer at export. |
+| `cancelCacheCopy / closeCacheCopy` | Abort validation or staging (returns null), or clear the worker review on close. |
 | `cacheOpen` | true + latest output → `data/pack` under it. Otherwise picker, cancel → null. Call before [groups/inspect](cache.md). |
 | `scanCache / onScan / cancelScan` | One JS5 [coverage scan](cache.md#coverage) per editor. Subscribe before scanning, dispose and cancel on close. Cancellation returns partial counts. |
 | `reveal()` | Opens latest output folder if present. |
 | `dirty` | Close confirmation. The second flag offers to flush map work before closing. |
 
-IPC `invoke('studio', op, arg)`, except `send('dirty', value, mapDraft)` and event subscriptions. Main frame only. Concurrent invokes during open reject except checkpoint, transfer cleanup and creation cancellation. Worker `{id, op, arg} → {id, value} | {id, error}` and unsolicited `{changes}` or `{progress}`. Await project open before project operations.
+IPC `invoke('studio', op, arg)`, except `send('dirty', value, mapDraft)` and event subscriptions. Main frame only. Concurrent invokes during open reject except checkpoint, transfer and cache cleanup, cache cancellation and creation cancellation. Worker `{id, op, arg} → {id, value} | {id, error}` and unsolicited `{changes}` or `{progress}`. Await project open before project operations.
 
 ## Prefab storage
 

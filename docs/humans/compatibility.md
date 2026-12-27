@@ -18,9 +18,9 @@ LostEngine checks the project's Git branch, then the list of model IDs. For an u
 
 If you know the correct revision, save your changes, then choose it from the menu beside **World**. This reloads the same files with that reading profile for the session. The IDs stay unchanged. For a single square, [transfer the map](projects.md#transfer-a-map-square) into a separate project to resolve its asset IDs there.
 
-## Read-only caches
+## Cache compatibility
 
-- **Legacy** (`.dat`). Browse JAG archives and compressed groups. Tested with a local 289 build.
+- **Legacy** (`.dat`). Browse JAG archives and compressed groups. The separate [offline copy tool](cache-browser.md#export-a-legacy-cache-copy) can replace a versioned gzip group in a new 289 folder. Tested with a local 289 build.
 - **JS5** (`.dat2`). Browse groups using index versions 5–7 and scan selected archives. Choose a definition profile for 500, 468, 681/682 or Old School 217. Coverage varies by record type. The 500 profile has a matching client source reference and generated tests. A real revision 500 cache remains unverified.
 
 Follow the [cache browser guide](cache-browser.md) to open a cache.

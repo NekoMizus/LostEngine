@@ -78,6 +78,7 @@ export type Panel =
   | 'script'
   | 'problems'
   | 'cache'
+  | 'cacheCopy'
   | 'island'
   | 'dungeon'
   | 'biome'
@@ -156,6 +157,7 @@ type State = {
   result?: BuildResult
   game?: Awaited<ReturnType<typeof window.studio.previewGame>>
   busy: string
+  cancelCacheCopy?: boolean
   cancelPlay?: boolean
   cancelProject?: boolean
   error: string
@@ -454,13 +456,14 @@ export function report(e: unknown) {
 export async function task(
   label: string,
   fn: () => Promise<void>,
-  options?: { cancelPlay?: boolean; cancelProject?: boolean },
+  options?: { cancelCacheCopy?: boolean; cancelPlay?: boolean; cancelProject?: boolean },
 ) {
   if (get().busy) return
   set({
     busy: label,
     error: '',
     message: '',
+    cancelCacheCopy: options?.cancelCacheCopy,
     cancelPlay: options?.cancelPlay,
     cancelProject: options?.cancelProject,
   })
@@ -469,7 +472,7 @@ export async function task(
   } catch (e) {
     report(e)
   } finally {
-    set({ busy: '', cancelPlay: undefined, cancelProject: undefined })
+    set({ busy: '', cancelPlay: undefined, cancelProject: undefined, cancelCacheCopy: undefined })
   }
 }
 export function ready() {
