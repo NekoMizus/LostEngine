@@ -2,6 +2,11 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Desktop } from '../../packages/core/api.ts'
 const call = (op: string, arg?: unknown) => ipcRenderer.invoke('studio', op, arg)
 const studio: Desktop = {
+  pickTransfer: () => call('pickTransfer'),
+  matchTransfer: (from, to) => call('matchTransfer', { from, to }),
+  previewTransfer: (id, choices) => call('previewTransfer', { id, choices }),
+  saveTransfer: (id) => call('saveTransfer', id),
+  closeTransfer: () => call('closeTransfer'),
   pickRelease: (field) => call('pickRelease', field),
   release: (action) => call('release', action),
   closeReleases: () => call('closeReleases'),

@@ -249,3 +249,23 @@ export function modify(source: string, input: MapChange | MapChange[]) {
   }
   return lines.join('')
 }
+
+export type MapAsset = 'underlay' | 'overlay' | 'loc' | 'npc' | 'obj'
+
+// Work in pack IDs throughout. Only floor references are one-based in JM2.
+// Patch the ID tokens in already parsed rows so h0, stacking order, omitted
+// defaults, line endings and even zero-padded coordinates survive transfer.
+export function remapSquare(square: Square, resolve: (kind: MapAsset, id: number) => number) {
+  const rows = square.source.split('\n')
+  function replace(line: number, kind: MapAsset, id: number) {
+    const target = resolve(kind, id)
+    if (target !== id) rows[line - 1] = rows[line - 1].replace(/: \d+/, ': ' + target)
+  }
+  for (const p of square.locs) replace(p.line, 'loc', p.id)
+  for (const p of square.spawns) replace(p.line, p.type === 'NPC' ? 'npc' : 'obj', p.id)
+  return rows.join('\n').replace(/\b([uo])(\d+)/g, (token, layer, value) => {
+    const id = Number(value) - 1
+    const target = resolve(layer === 'u' ? 'underlay' : 'overlay', id)
+    return target === id ? token : layer + String(target + 1)
+  })
+}

@@ -24,6 +24,18 @@ Use a revision 289 template. The new world retains scripts, assets, definitions 
 
 Keep the entire clearing inside the preview. The start controls the editor camera. The Engine chooses where new players log in, and retained scripts can send a player elsewhere on login or death. LostEngine checks those locations and looks for literal references to missing squares, including references in optional scripts. It cannot simulate every script path. Migrate the destinations or add the necessary maps, then **File → Reload project** to check again. Play also needs the [local 289 integration](building-and-playing.md).
 
+## Transfer a map square
+
+Use **File → Transfer map square** to replace one existing square in the open project. The source is a separate, read-only Content folder. Both projects need a [supported JM2 revision](compatibility.md). The editor matches assets using the names in each project’s ID tables, so a tree can have different numbers in the two worlds.
+
+1. For example, rotate the tree at `3225, 3232` in a 289 practice copy and save it. Open a separate 291 destination and finish any pending edits.
+2. Choose **File → Transfer map square → Choose source**. Pick the 289 Content folder. Check the paths and revisions. Select `m50_50` on both sides. A different destination keeps the same positions within its square.
+3. Click **Match symbols**. Check the usage counts. For each missing, ambiguous or out-of-range symbol, select a row and search the destination by symbol or ID. Choose a replacement for every use of that row. Underlays and overlays have separate limits. Clear **Conflicts only** to inspect automatic matches.
+4. Click **Pack & review**. Expect four streams from a temporary build. Check the replacement names and the differences, or compare both complete files for large changes. Identical squares need no save.
+5. Choose **Replace m50_50**. Look for the rotated tree in the destination. To undo the saved transfer, use [Save history](saving.md#restore-a-saved-batch).
+
+The replacement includes all four planes, terrain, scenery and spawn stacks. Scripts, definitions, labels, ID tables and neighboring squares stay unchanged. Check seams, collision and gameplay separately. If either square or an ID table changes, reload the project and compare again.
+
 ## Compare saved changes in Git
 
 Open **File → Git Changes** with a Content folder inside a Git checkout. The panel shows changes within that folder, even if the repository contains other projects. Use **Refresh** after an outside edit. Opening the panel after a save reads the updated files.

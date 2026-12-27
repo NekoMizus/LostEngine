@@ -7,6 +7,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Locate code | [Packages](architecture.md) |
 | IPC, prefab storage, `window.studio` | [Desktop](desktop-api.md) |
 | Copy Content, generate an empty 289 world and check Play | [Projects](projects.md) |
+| Transfer a JM2 square by symbol | [Map transfer](transfer.md) |
 | Journal saves and restore a complete batch | [Backups](backups.md) |
 | Checkpoint and resume a map draft | [Recovery](recovery.md) |
 | Inspect a Content checkout without writing to Git | [Git Changes](git.md) |
@@ -39,6 +40,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 architecture
 desktop-api
 projects
+transfer
 backups
 recovery
 git

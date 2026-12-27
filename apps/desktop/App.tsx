@@ -148,6 +148,7 @@ function diff(patches: Patch[]) {
 }
 const projectPanels = {
   newProject: 'New project',
+  transfer: 'Transfer map square',
   history: 'Save history',
   recover: 'Recover map draft',
   git: 'Git Changes',
@@ -396,6 +397,7 @@ function Menu() {
       ['New project', newProject],
       ['Browse cache', () => set({ panel: 'cache' })],
       ['Open Content folder', () => open('choose')],
+      ['Transfer map square', () => ready() && set({ panel: 'transfer', error: '' }), maps],
       ['Reload project', () => open('reload'), maps],
       ['Review & save', () => review(), dirty(s)],
       ['Save history', () => set({ panel: 'history', error: '' }), maps],

@@ -1,3 +1,4 @@
+import type { TransferSource, Matches, TransferReview } from './transfer.ts'
 import type { Checkpoint, Recovery } from './checkpoint.ts'
 import type { Template, ProjectOptions } from './landscape.ts'
 import type { SavePoint, RestoreReview } from './backups.ts'
@@ -84,6 +85,11 @@ export interface ContentProvider extends ArtProvider {
   build(name: string): Promise<BuildResult>
 }
 export interface Desktop extends ContentProvider {
+  pickTransfer(): Promise<TransferSource | null>
+  matchTransfer(from: string, to: string): Promise<Matches>
+  previewTransfer(id: string, choices: Record<string, number>): Promise<TransferReview>
+  saveTransfer(id: string): Promise<string>
+  closeTransfer(): Promise<void>
   pickRelease(field: keyof ReleaseFolders): Promise<string | null>
   release(action: ReleaseAction): Promise<ReleaseStatus>
   closeReleases(): Promise<void>

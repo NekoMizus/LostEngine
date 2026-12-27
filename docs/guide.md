@@ -6,6 +6,8 @@
 
 [Set up the editor](humans/installation.md) and [check the revision](humans/compatibility.md). Choose **File → New project** to [copy a template or start an empty landscape](humans/projects.md). Use **File → Open Content folder** for existing sources and **File → Browse cache** for [read-only archives](humans/cache-browser.md).
 
+Use **File → Transfer map square** to [match symbols and replace one square in another project](humans/projects.md#transfer-a-map-square). Check that four streams packed, then review the square before saving.
+
 Use **File** to [restore a saved batch](humans/saving.md#restore-a-saved-batch), [inspect Git changes](humans/projects.md#compare-saved-changes-in-git), [merge a shared square](humans/projects.md#merge-a-shared-square) or [install an NPC or item inspector](humans/projects.md#install-an-inspector). Choose **Keep map draft** when closing to [resume after restart](humans/saving.md#resume-a-map-draft).
 
 ## Edit Content

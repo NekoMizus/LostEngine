@@ -156,8 +156,9 @@ app.whenReady().then(() => {
       }
       return
     }
+    if (op === 'closeTransfer') return send(op, null)
     if (opening) throw Error('Project unavailable')
-    if (op === 'pickTemplate' || op === 'pickParent' || op === 'installExtension') {
+    if (op === 'pickTemplate' || op === 'pickParent' || op === 'installExtension' || op === 'pickTransfer') {
       opening = true
       try {
         const chosen = await dialog.showOpenDialog(
@@ -169,14 +170,19 @@ app.whenReady().then(() => {
                 filters: [{ name: 'JSON manifest', extensions: ['json'] }],
               }
             : {
-                title: op === 'pickTemplate' ? 'Choose Content template' : 'Choose destination parent',
+                title:
+                  op === 'pickTransfer'
+                    ? 'Choose read-only Content source'
+                    : op === 'pickTemplate'
+                      ? 'Choose Content template'
+                      : 'Choose destination parent',
                 properties: ['openDirectory'],
               },
         )
         if (chosen.canceled || !chosen.filePaths.length) return null
         const file = chosen.filePaths[0]
         if (op === 'pickParent') return (parent = file)
-        if (op === 'installExtension') return await send(op, file)
+        if (op === 'installExtension' || op === 'pickTransfer') return await send(op, file)
         template = (await send(op, file)) as Template
         return { ...template, ...integration(template.revision) }
       } finally {

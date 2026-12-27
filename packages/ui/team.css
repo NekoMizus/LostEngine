@@ -244,3 +244,128 @@
     height: 182px;
   }
 }
+
+.modal.transfer {
+  width: min(860px, 94vw);
+  line-height: 1.5;
+}
+.transferSteps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 18px;
+  color: var(--muted);
+}
+.transferSteps strong {
+  border-bottom: 2px solid var(--border);
+  padding-bottom: 6px;
+  font-weight: 500;
+}
+.transferSteps [aria-current] {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.transfer .projectPair section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--input);
+  border-radius: 6px;
+  padding: 16px;
+  min-width: 0;
+}
+.transfer .projectPair section code {
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.transfer .projectPair label {
+  width: 100%;
+  margin-top: auto;
+}
+.transfer .projectPair select,
+.transfer .projectPair button {
+  border: 1px solid #545b67;
+}
+.transferRoute {
+  margin-bottom: 12px;
+}
+.transferRoute code {
+  flex: none;
+  color: var(--accent);
+}
+.transferSymbols,
+.transferFull {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-height: 0;
+  height: min(48vh, 400px);
+  gap: 18px;
+}
+.transferSymbols > div,
+.transferFull section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+.transferSymbols .teamRow input:not([type='checkbox']) {
+  flex: 1;
+  min-width: 100px;
+}
+.transferSymbols p {
+  margin: 0;
+}
+.transferList {
+  overflow: auto;
+  flex: 1;
+  min-height: 80px;
+}
+.transferList button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 8px 10px;
+}
+.transferList button span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.transferList button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.transferList button small {
+  display: block;
+  color: var(--muted);
+}
+.transferList button svg {
+  color: #8be6b4;
+}
+.transferFull {
+  margin-top: 16px;
+}
+.transferFull pre {
+  overflow: auto;
+  margin: 0;
+  padding: 10px;
+  user-select: text;
+}
+.transferOverrides {
+  margin-top: 10px;
+  max-height: 16vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.transferOverrides summary {
+  color: var(--text);
+  cursor: pointer;
+}

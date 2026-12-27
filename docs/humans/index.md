@@ -5,6 +5,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 **Projects and teamwork**
 
 - [Copy a local template or start an empty landscape](projects.md)
+- [Transfer one map square between projects](projects.md#transfer-a-map-square)
 - [Resume an unsaved map draft](saving.md#resume-a-map-draft)
 - [Restore a saved batch](saving.md#restore-a-saved-batch)
 - [Compare saved changes in Git](projects.md#compare-saved-changes-in-git)

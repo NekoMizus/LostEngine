@@ -23,6 +23,8 @@ type MapChange =
 
 readMap(source: string, ids?: Ids): Square
 modify(source: string, input: MapChange | MapChange[]): string
+type MapAsset = 'underlay' | 'overlay' | 'loc' | 'npc' | 'obj'
+remapSquare(square: Square, resolve: (kind: MapAsset, id: number) => number): string
 ```
 
 - `squareName(3225,3232) → 'm50_50'`. `origin('m50_50') → {x:3200,z:3200}`. Local `x=25,z=32`. `key(p) = level*4096 + x*64 + z`.
@@ -30,6 +32,7 @@ modify(source: string, input: MapChange | MapChange[]): string
 - LOC update uses before + after. Delete omits after. Append omits before (use `after.line = 0`, ignored on write). Before must match 1-based row and placement values. Stacked placements distinct.
 - Tile replaces full record. Empty output removes row. The ordered `spawns` array retains 1-based source lines. NPC count is 1 in memory and omitted on disk. Grouped `npcs` and `objects` still feed packing.
 - For an individual spawn, pass `before` from the current square. The section, original line and values must match. Supply the new local `at`, ID and count to replace that line, or `remove: true` to delete it. Without `before`, append or remove the first exact formatted match for bulk tools.
+- [Map transfer](transfer.md) calls `remapSquare` on parsed JM2 with zero-based pack IDs. Only present references invoke the resolver. Reparse and pack before saving.
 
 ## Rotate one placement
 

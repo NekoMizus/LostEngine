@@ -14,6 +14,7 @@ npm run test:desktop -- --output="$TMPDIR/results"
 | --- | --- |
 | `tests/releases.spec.ts`, `tests/game.test.ts` | Dry run, two immutable releases, managed launch and lock, readiness failures, corruption, stale selection, rollback and save isolation |
 | `tests/game.test.ts`, `tests/game.spec.ts` | Local export inventory and cleanup, launch without editor dependencies, two muted logins, saved coordinates, shutdown and corruption |
+| `tests/transfer.test.ts`, `tests/transfer.spec.ts` | Shuffled map IDs, zero sentinels, conflicts, stale reviews, save history and reloaded tree identity. Set `LOSTENGINE_TEST_CONTENT_291` for a real 289 → 291 desktop transfer. Otherwise the destination uses another 289 copy. |
 | `tests/runtime.test.ts`, `tests/runtime.spec.ts` | Missing or mismatched adapters, fractional revisions, stage isolation, standalone UI. Set `LOSTENGINE_TEST_CONTENT_291` and `LOSTENGINE_ENGINE_291` alongside 289 to exercise the switch, all 2,168 streams, muted login and live Cook. Without the 291 test input, the switch test skips. |
 | `tests/projects.spec.ts` | Native picker results, cancel and restart, template isolation, optional 289 landscape compile, saved island restoration, conflict recovery, Git navigation, shared edits and persistent NPC/item inspectors |
 | `tests/new-project.test.ts` | Guarded copies, fractional profile hints, both empty layouts, area tables, pack IDs, login and respawn checks |

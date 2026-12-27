@@ -61,6 +61,7 @@ export type Tool =
   | 'Sculpt'
 export type Panel =
   | 'newProject'
+  | 'transfer'
   | 'history'
   | 'recover'
   | 'git'

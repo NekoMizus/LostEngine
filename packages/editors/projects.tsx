@@ -1,3 +1,4 @@
+import { Transfer } from './transfer.tsx'
 import { Releases } from './releases.tsx'
 import { ExtensionManager } from './extensions.tsx'
 import { GitView } from './git.tsx'
@@ -10,6 +11,8 @@ export default function Projects({ close, diff }: { close: () => void; diff: Dif
   const panel = useStudio((s) => s.panel)
   const revision = useStudio((s) => s.project?.revision)
   switch (panel) {
+    case 'transfer':
+      return <Transfer close={close} />
     case 'releases':
       return <Releases close={close} />
     case 'newProject':

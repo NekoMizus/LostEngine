@@ -26,11 +26,13 @@ import {
 import { reviewGame, exportGame } from '../../packages/packer/game.ts'
 import { fullBuild } from '../../packages/packer/full.ts'
 import { parentPort, workerData } from 'node:worker_threads'
+import { MapTransfer } from '../../packages/core/transfer.ts'
 import { Workspace } from '../../packages/core/project.ts'
 import { pickedAsset } from '../../packages/core/media.ts'
 import { DiskCache } from '../../packages/cache/disk.ts'
 import { applyDraft, PlayInputs, removeStage } from './play-build.ts'
 let ws: Workspace
+let transfer: MapTransfer | undefined
 let cache: DiskCache
 let previous: string | undefined
 let world: PlayInputs | undefined
@@ -115,6 +117,7 @@ function activate(next: Workspace, project: Project) {
     world = undefined
   }
   discardGame()
+  transfer = undefined
   closeReleases()
   watcher?.close()
   ws?.index.close()
@@ -146,6 +149,27 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         watcher?.close()
         ws?.index.close()
         break
+      case 'pickTransfer':
+        transfer = new MapTransfer(ws, arg, copyProfile(workerData.userData, arg))
+        value = transfer.source
+        break
+      case 'closeTransfer':
+        transfer = undefined
+        break
+      case 'matchTransfer':
+      case 'previewTransfer':
+      case 'saveTransfer': {
+        if (!transfer) throw Error('Choose a transfer source first.')
+        if (op === 'matchTransfer') value = transfer.compare(arg.from, arg.to)
+        else if (op === 'previewTransfer') value = transfer.preview(arg.id, arg.choices, workerData.temporary)
+        else {
+          const saved = transfer.save(arg)
+          watcher?.saved([saved.patch])
+          transfer = undefined
+          value = saved.name
+        }
+        break
+      }
       case 'pickTemplate':
         value = inspectTemplate(arg, copyProfile(workerData.userData, arg))
         break

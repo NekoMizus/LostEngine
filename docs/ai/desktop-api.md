@@ -21,6 +21,11 @@ interface ContentProvider extends ArtProvider {
   build(name: string): Promise<BuildResult>
 }
 interface Desktop extends ContentProvider {
+  pickTransfer(): Promise<TransferSource | null>
+  matchTransfer(from: string, to: string): Promise<Matches>
+  previewTransfer(id: string, choices: Record<string, number>): Promise<TransferReview>
+  saveTransfer(id: string): Promise<string>
+  closeTransfer(): Promise<void>
   pickRelease(field: keyof ReleaseFolders): Promise<string | null>
   release(action: ReleaseAction): Promise<ReleaseStatus>
   closeReleases(): Promise<void>
@@ -64,6 +69,7 @@ interface Desktop extends ContentProvider {
 | --- | --- |
 | `open` | default resolves startup folder. choose prompts + persists. reload retains revision. number overrides profile. Includes [runtime capabilities](revisions.md#runtime-adapters). Cancel/missing current root → null. |
 | `pickTemplate / pickParent / createProject / cancelProject` | [Project creation](projects.md) uses native picker paths retained by main. Creation activates the validated copy on success. |
+| `pickTransfer / matchTransfer / previewTransfer / saveTransfer / closeTransfer` | [Transfer](transfer.md) uses a picker-bound read-only source and the active workspace as destination. Compare, preview, submit the review ID once. |
 | `saveHistory / previewRestore / restore` | [Backups](backups.md) scoped to project and revision. Preview a saved batch before restore. |
 | `checkpoint / recovery / resume / discardDraft / onKeepDraft` | [Map recovery](recovery.md) in user data. Recheck checkpoint ID on resume or confirmed discard. |
 | `gitChanges / gitDiff` | [Read-only Git](git.md) rooted at the open Content folder. |
@@ -89,7 +95,7 @@ interface Desktop extends ContentProvider {
 | `reveal()` | Opens latest output folder if present. |
 | `dirty` | Close confirmation. The second flag offers to flush map work before closing. |
 
-IPC `invoke('studio', op, arg)`, except `send('dirty', value, mapDraft)` and event subscriptions. Main frame only. Concurrent invokes during open reject except checkpoint and creation cancellation. Worker `{id, op, arg} → {id, value} | {id, error}` and unsolicited `{changes}`. Await project open before project operations.
+IPC `invoke('studio', op, arg)`, except `send('dirty', value, mapDraft)` and event subscriptions. Main frame only. Concurrent invokes during open reject except checkpoint, transfer cleanup and creation cancellation. Worker `{id, op, arg} → {id, value} | {id, error}` and unsolicited `{changes}`. Await project open before project operations.
 
 ## Prefab storage
 

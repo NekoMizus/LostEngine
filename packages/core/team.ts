@@ -135,9 +135,21 @@ export function discardRecovery() {
   })
 }
 
-async function reloadSaved(message: string) {
+export function saveTransfer(id: string) {
+  if (!ready()) return
+  return task('Saving map transfer', async () => {
+    const name = await window.studio.saveTransfer(id)
+    set({ panel: null })
+    await reloadSaved(
+      'Replaced ' + name + '. Previous square saved in Save history.',
+      get().map === name ? undefined : name,
+    )
+  })
+}
+
+async function reloadSaved(message: string, target?: string) {
   try {
-    await loadProject('reload')
+    await loadProject('reload', target)
   } catch (error) {
     throw Error(message + ' Reload failed. ' + (error as Error).message)
   }
