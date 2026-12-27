@@ -10,6 +10,8 @@ interface ContentProvider {
   scriptFolders(): Promise<string[]>
   prepareScript(options: ScriptOptions): Promise<NewScript>
   source(file: string): Promise<string>
+  previewQuest(options: QuestOptions): Promise<QuestReview>
+  createQuest(reviewId: string): Promise<string>
   previewSquare(options: SquareOptions): Promise<SquareReview>
   createSquare(reviewId: string): Promise<string>
   save(patch: Patch | Patch[]): Promise<void>
@@ -33,6 +35,7 @@ interface Desktop extends ContentProvider {
 | `open` | default resolves startup folder. choose prompts + persists. reload retains revision. number overrides profile. Cancel/missing current root → null. |
 | `region('m50_50')` | [Workspace](workspace.md) returns available 3×3 squares keyed by name. |
 | `squares(['m50_50'])` | Reads only requested project squares. Returns a Region keyed by unique name. Unknown names reject. |
+| `previewQuest / createQuest` | [Quest creation](workspace.md#create-a-quest) reviews every file and ID for a 289 delivery quest. Submit its ID once to write and receive the script path. |
 | `previewSquare / createSquare` | [Workspace creation](workspace.md#create-a-square) returns the complete review. Submit its ID once to write and receive the new name. |
 | `scriptFolders / prepareScript` | List existing folders and prepare a [new script](workspace.md#create-a-script) without writing. Submit the edited creation patch via `save`. |
 | `source / save / find` | Project-relative script paths. Revision 289 also permits `source('pack/synth.pack')` for read-only sound links. Map text via `region`, map saves via `Patch`. |

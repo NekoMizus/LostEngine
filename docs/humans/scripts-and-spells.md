@@ -81,6 +81,20 @@ You can also type an item symbol and select a suggestion, or change the quantity
 
 Only simple chains of literal thresholds and item grants are editable. For example, Gunthor's table calls `~randomjewel`. Its row shows the odds of reaching that call, while the actual jewel remains unresolved. The table is read-only. Click a line number to inspect the script. Use **Source** for structural changes or complex logic and check the diff before saving.
 
+## Build an item delivery quest
+
+Use a revision 289 practice copy. Save or discard pending map edits first. The designer creates a quest for one NPC and applies to every spawn of that NPC type.
+
+1. Choose **Assets → Source files → New quest**. Enter `Fresh Baking` as the title and `fresh_baking` as the symbol. Leave the script folder at `scripts/general/scripts`.
+2. Choose `seth` under **Talk-to NPC**. Suggestions include registered NPCs with an unused first Talk-to action. If an NPC or a shared handler already owns that action, choose another NPC. Opening the conflicting handler discards your draft after confirmation.
+3. Set the first requirement to `egg` and the quantity to `2`. Click **+ Add item** and enter `pot_flour` with quantity `1`. Leave the reward at 100 coins. Use distinct items with positive whole quantities. The delivery and reward must fit together in 28 slots. Stackable items use one slot each.
+4. In **Dialogue**, change **Acceptance** to `Bring me two eggs and a pot of flour.` Dialogue-only quests also list the required items on acceptance and when items are missing. Use plain text without markup.
+5. In **Journal**, enter `Bring two eggs and a pot of flour to Seth.` The default adds a button at the end of the quest list under **Custom Quests**. If review cannot register a button safely, choose **Dialogue only** to keep persistent progress without a journal entry.
+6. In the preview, refuse and talk again. Accept and try **Missing items**, **Full inventory** and **Ready to deliver**, clicking **Talk again** after each selection. Only the last case completes the quest. Talk again to check that **Rewards claimed** stays at one. **Restart** resets only the simulation.
+7. Select **Review changes**. Check the new script, permanent variable, allocated IDs and any journal edits. **Back to quest** preserves the draft. **Create quest** writes the entire batch and reloads the project, clearing undo history. If another editor claims the destination, change the symbol or folder and review again.
+
+Search **Source files** for `quest_fresh_baking` to inspect or edit the generated text. The designer creates new quests. It cannot import existing scripts. [Place a spawn](objects-and-spawns.md) if needed, then [compile and play](building-and-playing.md). Log out and back in as the same player in the same running world to check progress. After acceptance, speaking to Seth with the items and room for the reward immediately exchanges them for 100 coins. A full inventory can still receive coins if the existing stack has capacity.
+
 ## Write branching NPC dialogue
 
 In a revision 289 practice copy, try both endings of a conversation before compiling.

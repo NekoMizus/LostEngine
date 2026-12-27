@@ -85,9 +85,20 @@ export function scriptFolders(root: string, folder = 'scripts'): string[] {
 }
 
 export function scriptTarget(root: string, file: string) {
+  if (!file.endsWith('.rs2')) throw Error('Expected a .rs2 file under scripts.')
+  return creationTarget(root, file)
+}
+
+// Configuration creation is only available to the worker's quest transaction.
+export function creationTarget(root: string, file: string) {
   const split = file.lastIndexOf('/')
   const name = file.slice(split + 1)
-  if (split < 0 || scriptFilename(name) !== name) throw Error('Expected a .rs2 file under scripts.')
+  if (
+    split < 0 ||
+    (!/^scripts\/general\/configs\/quest_[a-z][a-z0-9_]{0,39}\.varp$/.test(file) &&
+      scriptFilename(name) !== name)
+  )
+    throw Error('Invalid creation target.')
   const dir = scriptFolder(root, file.slice(0, split))
   if (fs.readdirSync(dir).some((entry) => entry.toLowerCase() === name.toLowerCase()))
     throw Error(file + ' already exists. Choose another filename.')
@@ -95,10 +106,10 @@ export function scriptTarget(root: string, file: string) {
 }
 
 function createScript(root: string, file: string, after: string) {
-  const target = scriptTarget(root, file)
+  const target = creationTarget(root, file)
   const staged = withStagedFile(target, after, (tmp) => {
     const identity = fs.lstatSync(tmp, { bigint: true })
-    fs.linkSync(tmp, scriptTarget(root, file))
+    fs.linkSync(tmp, creationTarget(root, file))
     return identity
   })
   // A replacement may have identical text. Only remove the file we published.

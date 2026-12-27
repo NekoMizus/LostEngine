@@ -39,6 +39,7 @@ import { Assets } from '../../packages/renderer/assets.ts'
 import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
 import {
   useStudio,
+  closeQuest,
   cancelPending,
   startSculpt,
   startArea,
@@ -97,11 +98,46 @@ function reviewFiles(patches: Patch[]) {
   }
   return [...files.values()]
 }
+function diff(patches: Patch[]) {
+  return (
+    <div className="diff">
+      {reviewFiles(patches).map((patch) => (
+        <div key={patch.file}>
+          <code>
+            {patch.create && 'New file · '}
+            {patch.file}
+          </code>
+          {patch.create && !patch.after && <p>Empty file</p>}
+          {patch.allocations.map(({ id, symbol }) => (
+            <p key={id}>
+              Also append{' '}
+              <code>
+                {id}={symbol}
+              </code>{' '}
+              to pack/{patch.file.split('.').at(-1)}.pack
+            </p>
+          ))}
+          {structuredPatch('', '', patch.before, patch.after, '', '', { context: 2 }).hunks.map((h, i) => (
+            <div key={i}>
+              <code>@@ line {h.oldStart}</code>
+              {h.lines.map((l, j) => (
+                <pre key={j} className={l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}>
+                  {l}
+                </pre>
+              ))}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
 function Modal() {
   const { panel, review, result, project } = useStudio()
   if (!panel) return null
   const title = {
     review: 'Review changes',
+    quest: 'Quest designer',
     square: 'Create square',
     island: 'Generate Island',
     dungeon: 'Generate Dungeon',
@@ -116,6 +152,7 @@ function Modal() {
   }[panel]
   const editingSource = panel === 'source' || (panel === 'review' && review?.kind === 'source')
   function close() {
+    if (panel === 'quest') return closeQuest()
     set({ panel: editingSource ? 'source' : null, review: undefined })
   }
   return (
@@ -130,6 +167,7 @@ function Modal() {
           )}
         </header>
         <Suspense>
+          {panel === 'quest' && project && <QuestEditor project={project} diff={diff} />}
           {panel === 'square' && project && <SquareEditor project={project} close={close} />}
           {panel === 'island' && <IslandEditor />}
           {panel === 'dungeon' && <DungeonEditor />}
@@ -138,38 +176,7 @@ function Modal() {
         {panel === 'script' && <ScriptDialog close={close} />}
         {panel === 'review' && review && (
           <>
-            <div className="diff">
-              {reviewFiles(review.patches).map((patch) => (
-                <div key={patch.file}>
-                  <code>
-                    {patch.create && 'New file · '}
-                    {patch.file}
-                  </code>
-                  {patch.create && !patch.after && <p>Empty file</p>}
-                  {patch.allocations.map(({ id, symbol }) => (
-                    <p key={id}>
-                      Also append{' '}
-                      <code>
-                        {id}={symbol}
-                      </code>{' '}
-                      to pack/{patch.file.split('.').at(-1)}.pack
-                    </p>
-                  ))}
-                  {structuredPatch('', '', patch.before, patch.after, '', '', { context: 2 }).hunks.map(
-                    (h, i) => (
-                      <div key={i}>
-                        <code>@@ line {h.oldStart}</code>
-                        {h.lines.map((l, j) => (
-                          <pre key={j} className={l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}>
-                            {l}
-                          </pre>
-                        ))}
-                      </div>
-                    ),
-                  )}
-                </div>
-              ))}
-            </div>
+            {diff(review.patches)}
             <footer>
               <button className="danger" onClick={discard}>
                 {review.patches.length > 1 && review.patches.some((p) => p.create)
@@ -469,6 +476,9 @@ function Split({ name, flip = false }: { name: string; flip?: boolean }) {
     />
   )
 }
+const QuestEditor = lazy(() =>
+  import('../../packages/editors/quest.tsx').then((m) => ({ default: m.QuestEditor })),
+)
 const SquareEditor = lazy(() =>
   import('../../packages/editors/square.tsx').then((m) => ({ default: m.SquareEditor })),
 )
@@ -596,6 +606,7 @@ function keys(e: KeyboardEvent) {
   const s = get()
   if (s.busy) return
   if (s.panel) {
+    if (e.key === 'Escape' && s.panel === 'quest') return closeQuest()
     if (e.key === 'Escape' && s.panel !== 'source')
       set({ panel: s.panel === 'review' && s.review?.kind === 'source' ? 'source' : null, review: undefined })
     return

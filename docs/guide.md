@@ -22,6 +22,8 @@
 
 [Design spell effects](humans/scripts-and-spells.md#design-spell-effects) and preview a replacement projectile for Wind Strike in revision 289.
 
+[Build an item delivery quest](humans/scripts-and-spells.md#build-an-item-delivery-quest) with persistent progress, an optional journal and one reward in revision 289.
+
 [Write branching NPC dialogue](humans/scripts-and-spells.md#write-branching-npc-dialogue) and preview both endings before compiling a revision 289 script.
 
 [Edit weighted drops](humans/scripts-and-spells.md#edit-weighted-drops) and check exact odds before saving a revision 289 script.

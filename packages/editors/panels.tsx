@@ -4,7 +4,7 @@ import { SpawnInspector } from './spawn.tsx'
 import { Prefabs } from './prefabs.tsx'
 import { AnimationPreview } from './animation.tsx'
 import { sourceProfiles } from '../revisions/index.ts'
-import { open, newSquare } from '../core/store.ts'
+import { open, newSquare, newQuest } from '../core/store.ts'
 import { useState, useContext, useMemo, useEffect, useRef } from 'react'
 import {
   Plus,
@@ -439,6 +439,11 @@ export function Browser() {
             <button className="asset newScript" onClick={() => set({ panel: 'script', error: '' })}>
               <Plus />
               New script
+            </button>
+          )}
+          {kind === 'files' && project!.revision === 289 && (
+            <button className="asset newScript" onClick={newQuest}>
+              <Plus /> New quest
             </button>
           )}
           {filtered.slice(offset, offset + size).map((d) => {

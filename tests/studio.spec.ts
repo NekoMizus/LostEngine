@@ -3030,3 +3030,178 @@ test('Dialogue previews both branches, reopens stable links and plays the saved 
     await close()
   }
 })
+
+test('Quest designer reviews all registrations and delivers exactly once across logout', async ({}, info) => {
+  test.setTimeout(210000)
+  const { app, root, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const dialog = page.getByRole('dialog')
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true })
+    const field = (name: string) => dialog.getByLabel(name, { exact: true })
+    await page.getByLabel('Asset category').selectOption('files')
+    await page.getByRole('button', { name: 'New quest' }).click()
+    await field('Quest title').fill('Fresh Baking')
+    await field('Symbol').fill('fresh_baking')
+    await field('Talk-to NPC').fill('cook')
+    await expect(dialog).toContainText('already owns')
+    await field('Talk-to NPC').fill('seth')
+    await field('Requirement 1').fill('egg')
+    await field('Requirement 1 quantity').fill('2')
+    await button('+ Add item').click()
+    await field('Requirement 2').fill('pot_flour')
+    await button('Dialogue').click()
+    await field('Acceptance').fill('Bring the eggs and flour.')
+    await field('Successful delivery').fill('Enjoy the reward.')
+    await button('Journal').click()
+    await field('Journal description').fill('Bring eggs and flour to Seth.')
+    await button('No, thanks.').click()
+    await button('Talk again').click()
+    await button('Yes, I will help.').click()
+    await button('Talk again').click()
+    await expect(dialog).toContainText('still need')
+    await field('Test inventory').selectOption('full')
+    await button('Talk again').click()
+    await expect(dialog).toContainText('make room')
+    await field('Test inventory').selectOption('ready')
+    await button('Talk again').click()
+    await button('Talk again').click()
+    await expect(dialog).toContainText('Rewards claimed · 1')
+    await button('Restart').click()
+    await button('Delivery').click()
+    await dialog.screenshot({ path: info.outputPath('quest.png') })
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await button('Dialogue').click()
+    await dialog.screenshot({ path: info.outputPath('dialogue.png') })
+    await button('Review changes').click()
+    await expect(dialog).toContainText('7 files')
+    await expect(dialog).toContainText('scope=perm')
+    await dialog.screenshot({ path: info.outputPath('review.png') })
+    await button('Back to quest').click()
+    await button('Journal').click()
+    await dialog.getByRole('combobox', { name: 'Quest list' }).selectOption('dialogue')
+    await button('Review changes').click()
+    await expect(dialog).toContainText('3 files')
+    await expect(dialog).not.toContainText('questlist:')
+    await button('Back to quest').click()
+    await dialog.getByRole('combobox', { name: 'Quest list' }).selectOption('journal')
+    await button('Dialogue').click()
+    await button('Review changes').click()
+    const file = 'scripts/general/scripts/quest_fresh_baking.rs2'
+    const pack = path.join(root, 'pack/varp.pack')
+    const original = fs.readFileSync(pack, 'utf8')
+    fs.writeFileSync(path.join(root, file), '// another editor')
+    await button('Create quest').click()
+    await expect(page.locator('.toast.error')).toContainText('already exists')
+    expect(fs.readFileSync(pack, 'utf8')).toBe(original)
+    expect(fs.readFileSync(path.join(root, file), 'utf8')).toBe('// another editor')
+    fs.unlinkSync(path.join(root, file))
+    await expect(field('Acceptance')).toHaveValue('Bring the eggs and flour.')
+    await button('Review changes').click()
+    await button('Create quest').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 15000 })
+    await page.getByPlaceholder('Search source files').fill('quest_fresh_baking')
+    await page.getByTitle(file, { exact: true }).click()
+    await expect(field('Source')).toHaveValue(fs.readFileSync(path.join(root, file), 'utf8'))
+    await button('Close').click()
+    if (!fs.existsSync('dist/engine289.mjs')) return
+    const login = path.join(root, 'scripts/login_logout/login.rs2')
+    fs.writeFileSync(
+      login,
+      fs
+        .readFileSync(login, 'utf8')
+        .replace('last_login_info;', 'mes("Ready.");')
+        .replace('[login,_]', '[login,_]\n%tutorial = ^tutorial_complete;\nqueue(test_delivery, 0, 5);') +
+        '\n[queue,test_delivery]\nnpc_add(movecoord(coord, 0, 0, 1), seth, 300);\np_opnpc(1);\n',
+    )
+    await page.getByText('Build', { exact: true }).click()
+    await page.getByText('Compile project · 289').click()
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 60000 })
+    if (await page.locator('.toast.error').count())
+      throw Error(await page.locator('.toast.error').innerText())
+    await expect(dialog).toContainText('Verified 2136')
+    if (await page.locator('button.play').isDisabled()) return
+    const stage = await dialog.locator('code.filepath').innerText()
+    const world = fork(path.resolve('tests/quest-world.mjs'), [], { cwd: stage })
+    try {
+      const [address] = await once(world, 'message', { signal: AbortSignal.timeout(45000) })
+      const messages: string[] = []
+      const colours: number[] = []
+      let receive: ((state: unknown) => void) | undefined
+      world.on('message', (m) => {
+        if (typeof m !== 'object' || !m) return
+        if ('text' in m) messages.push(String(m.text))
+        if ('colour' in m) colours.push(Number(m.colour))
+        if ('state' in m) receive?.(m.state)
+      })
+      function run(command: string) {
+        return new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(Error('No state after ' + command)), 5000)
+          receive = (state) => {
+            clearTimeout(timeout)
+            receive = undefined
+            resolve(state)
+          }
+          world.send(command)
+        })
+      }
+      async function enter() {
+        const client = await openMutedClient(app, address, 'baker')
+        const canvas = client.locator('canvas#canvas')
+        await client.waitForTimeout(4000)
+        await canvas.click({ position: { x: 462, y: 291 } })
+        await client.waitForTimeout(250)
+        await client.keyboard.type('baker', { delay: 30 })
+        await client.keyboard.press('Tab')
+        await client.keyboard.type('local', { delay: 30 })
+        await canvas.click({ position: { x: 302, y: 321 } })
+        return client
+      }
+      const client = await enter()
+      await expect
+        .poll(() => messages.slice(-20), { timeout: 15000 })
+        .toContain('Will you help me with a delivery?')
+      await run('continue')
+      expect(messages).toContain('Select an Option')
+      expect(await run('decline')).toEqual([0, 0, 0, 0])
+      expect(messages).toContain('Maybe another time.')
+      await run('continue')
+      expect(await run('talk')).toEqual([0, 0, 0, 0])
+      await run('continue')
+      expect(await run('accept')).toEqual([1, 0, 0, 0])
+      expect(messages).toContain('Bring the eggs and flour.')
+      await run('continue')
+      expect(await run('logout')).toEqual([1, 0, 0, 0])
+      await expect.poll(() => run('state'), { timeout: 15000 }).toBe('offline')
+      await client.close()
+      messages.length = 0
+      const resumed = await enter()
+      await expect
+        .poll(() => messages.slice(-20), { timeout: 15000 })
+        .toContain('You still need a few things.')
+      // 15-bit red at first login, yellow on acceptance and on login after saving.
+      expect(colours).toEqual([0x7c00, 0x7fe0, 0x7fe0])
+      expect(await run('journal')).toEqual([1, 0, 0, 0])
+      expect(messages.join(' ')).toContain('2 x Egg')
+      expect(await run('full')).toEqual([1, 2, 1, 0])
+      expect(messages).toContain('Please make room for your reward first.')
+      expect(await run('deliver')).toEqual([2, 0, 0, 100])
+      expect(colours.at(-1)).toBe(0x03e0)
+      expect(messages).toContain('Enjoy the reward.')
+      expect(await run('talk')).toEqual([2, 0, 0, 100])
+      expect(messages).toContain('Thanks again for helping me.')
+      await run('journal')
+      expect(messages.join(' ')).toContain('QUEST COMPLETE!')
+      await resumed.close()
+    } finally {
+      if (world.exitCode === null && !world.signalCode) {
+        const exited = once(world, 'exit')
+        world.kill('SIGKILL')
+        await exited
+      }
+    }
+  } finally {
+    await close()
+  }
+})

@@ -66,6 +66,7 @@ export type Panel =
   | 'island'
   | 'dungeon'
   | 'biome'
+  | 'quest'
   | 'square'
   | null
 export const layers = [
@@ -443,6 +444,26 @@ function ready() {
 export async function open(mode: 'default' | 'choose' | 'reload' | number) {
   if (!ready()) return
   await task('Indexing project', () => loadProject(mode))
+}
+export function newQuest() {
+  if (ready()) set({ panel: 'quest', error: '' })
+}
+export function closeQuest() {
+  if (!get().sourceDirty || confirm('Discard quest edits?')) set({ panel: null, error: '' })
+}
+export async function createQuest(reviewId: string) {
+  await task('Creating quest', async () => {
+    const file = await window.studio.createQuest(reviewId)
+    set({ panel: null })
+    try {
+      await loadProject('reload')
+      set({ assetCategory: 'files' })
+      notice('Created ' + file)
+    } catch (e) {
+      report(e)
+      set({ error: 'Created ' + file + ', but reload failed. Reload the project. ' + get().error })
+    }
+  })
 }
 export function newSquare() {
   if (ready()) set({ panel: 'square', error: '' })

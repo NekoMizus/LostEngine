@@ -59,6 +59,19 @@ prepareScript(options: ScriptOptions): NewScript
 - `ws.prepareScript({folder:'scripts', filename:'sample', template:'procedure', name:'sample_proc'})` returns a draft with `[proc,sample_proc]` and `return;` on separate LF-terminated lines. Names match `^[A-Za-z_]\w*$`. Blank gives empty text. No disk or index changes.
 - Review the final `after`, then pass the patch to `save` alone or in a batch. Allow one creation per path, UTF-8 ≤16 MiB. Recheck the destination before exclusive hard-link publication. Rollback removes only matching file identities and text. Success updates sorted `files` and the SQLite index. Later edits use ordinary update patches.
 
+## Create a quest
+
+```ts
+type QuestReview = { reviewId: string; file: string; patches: Patch[] }
+previewQuest(options: QuestOptions): QuestReview
+createQuest(reviewId: string): string
+```
+
+- Revision 289 only. Preview [delivery quest options](definitions.md#delivery-quests-289) without writing. Display the entire batch. Only the latest quest review in the workspace is valid. Pass its ID to `createQuest`, never its patches to `save`.
+- The worker prepares a blank script in the selected folder and a matching permanent variable under `scripts/general/configs`. Both directories must exist. Allocate the next ID in `pack/varp.pack` and check varp, varbit, varn and vars declarations and packs. Ordinary script creation remains restricted to RuneScript.
+- Journal mode extends the standard `questlist.if` scroll layer and inserts a colour refresh in `[proc,update_questlist]`. Append IDs to `pack/interface.pack` and insert them after the last quest list component in `pack/interface.order`. Reject unsupported layouts. Request a new review with `journal: false` for explicit dialogue-only creation.
+- Commit consumes the ID, checks ownership and regenerates the batch from disk. Require identical patches. Publish the new script last with exclusive creation. Disk writes and source indexing share guarded rollback. Success returns the script path. Reload to refresh the catalog.
+
 ## Update existing files
 
 1. Read `before` via `source(file)` or `region(name)[name].source`. Preserve exact text.

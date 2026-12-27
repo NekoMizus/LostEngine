@@ -22,9 +22,9 @@ export type Dialogue = {
 const identifier = /^[A-Za-z]\w*$/
 const literal = /^"((?:[^"\\<>]|\\["\\])*)"/
 const unescapeText = (s: string) => s.replace(/\\(["\\])/g, '$1')
-const quote = (s: string) => '"' + s.replace(/["\\]/g, '\\$&') + '"'
+export const quote = (s: string) => '"' + s.replace(/["\\]/g, '\\$&') + '"'
 
-function maskComments(text: string) {
+export function maskComments(text: string) {
   let valid = true
   const clean = text.replace(/"(?:\\[^\n]|[^"\\\n])*"|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"/g, (part) => {
     if (part === '"' || (part.startsWith('/*') && !part.endsWith('*/'))) valid = false

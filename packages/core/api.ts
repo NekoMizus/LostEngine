@@ -1,3 +1,4 @@
+import type { QuestOptions } from '../formats/quest.ts'
 import type { DialogueIndex } from '../formats/dialogue.ts'
 import type { ShopIndex } from '../formats/shop.ts'
 import type { ItemIndex } from '../formats/item.ts'
@@ -46,7 +47,10 @@ export type Patch =
     }
 export type SquareOptions = { x: number; z: number; preset: 'grass' | 'ocean'; label?: string }
 export type SquareReview = { reviewId: string; name: string; patches: Patch[] }
+export type QuestReview = { reviewId: string; file: string; patches: Patch[] }
 export interface ContentProvider {
+  previewQuest(options: QuestOptions): Promise<QuestReview>
+  createQuest(reviewId: string): Promise<string>
   previewSquare(options: SquareOptions): Promise<SquareReview>
   createSquare(reviewId: string): Promise<string>
   open(mode: 'default' | 'choose' | 'reload' | number): Promise<Project | null>

@@ -3,6 +3,8 @@ import { shopScripts, type ShopScript } from '../formats/shop.ts'
 import { npcHandlers, type NpcHandler } from '../formats/npc.ts'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
+import { prepareQuest } from './create-quest.ts'
+import type { QuestOptions } from '../formats/quest.ts'
 import { prepareSquare, writeSquare } from './create-square.ts'
 import { detect } from '../revisions/detect.ts'
 import path from 'node:path'
@@ -23,6 +25,7 @@ import type {
   Match,
   SquareOptions,
   SquareReview,
+  QuestReview,
 } from './api.ts'
 
 export class Workspace {
@@ -257,6 +260,23 @@ export class Workspace {
       throw Error('Unknown project source')
     return readText(this.root, file)
   }
+  private quest?: { options: QuestOptions; review: QuestReview }
+  previewQuest(options: QuestOptions) {
+    this.quest = undefined
+    const review = { reviewId: randomUUID(), ...prepareQuest(this, options) }
+    this.quest = { options: structuredClone(options), review }
+    return structuredClone(review)
+  }
+  createQuest(reviewId: string) {
+    const pending = this.quest
+    if (!pending || reviewId !== pending.review.reviewId) throw Error('Review this quest again.')
+    this.quest = undefined
+    const current = prepareQuest(this, pending.options)
+    if (!isDeepStrictEqual(current.patches, pending.review.patches))
+      throw Error('Project changed outside LostEngine. Review this quest again.')
+    this.publish(current.patches)
+    return current.file
+  }
   private creation?: { options: SquareOptions; review: SquareReview }
   previewSquare(options: SquareOptions): SquareReview {
     this.creation = undefined
@@ -340,8 +360,14 @@ export class Workspace {
     for (const { file, after } of staged.values()) {
       if (file.endsWith('.jm2') && file.startsWith('maps/')) mapCodec(this.revision).parse(after, ids)
     }
-    const sources = [...staged.values()].filter((p) => p.create || this.files.includes(p.file))
-    saveBatch(this.root, staged.values(), () => {
+    this.publish([...staged.values()])
+    this.ids = ids
+  }
+  private publish(patches: Patch[]) {
+    const sources = patches.filter((p) => p.create || this.files.includes(p.file))
+    saveBatch(this.root, patches, () => {
+      for (const p of patches)
+        if (readText(this.root, p.file) !== p.after) throw Error(p.file + ' changed during save.')
       if (!sources.length) return
       this.index.exec('BEGIN')
       try {
@@ -353,8 +379,7 @@ export class Workspace {
         throw e
       }
     })
-    this.ids = ids
-    if (created.size) {
+    if (sources.some((p) => p.create)) {
       for (const patch of sources) if (patch.create) this.files.push(patch.file)
       this.files.sort()
     }

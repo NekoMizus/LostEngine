@@ -107,6 +107,26 @@ definitionCopy(text: string, line: number, symbol: string, destination?: string)
 - `editEffect(text, effect, i, value)` replaces one trimmed token of the current field. Index zero is the packed seq, spotanim or [synth](workspace.md#project) symbol. Constants resolve for validation. Preserve the other tokens, comments and line endings. Use the existing source patch for review and saving.
 - Projectile arguments after the symbol are start and end heights (bytes × 4), launch delay (unsigned 16-bit cycles), angle (byte in 1/256 turns), base flight (signed int cycles), offset (byte in model units) and step (signed int cycles per tile). The target tuple ends in a signed 16-bit height in model units. See [preview timing](assets.md#spell-preview).
 
+## Delivery quests (289)
+
+`packages/formats/quest.ts` · [Worker review](workspace.md#create-a-quest)
+
+- `QuestOptions` takes `title`, `symbol`, `folder`, `npc`, `required: Delivery[]`, `reward: Delivery`, `journal: boolean`, `description` and `dialogue` with the seven keys in `replies`. Each delivery has an object symbol and count. Use `questError(options, catalog, npcHandlers)` for draft validation.
+- Example with the default replies and an unused Talk-to action
+
+```ts
+const review = ws.previewQuest({
+  title: 'Fresh Baking', symbol: 'fresh_baking', folder: 'scripts/general/scripts',
+  npc: 'seth', required: [{ symbol: 'egg', count: 2 }],
+  reward: { symbol: 'coins', count: 100 }, journal: true,
+  description: 'Bring two eggs to Seth.', dialogue: replies,
+})
+```
+
+- Use distinct packed, defined inventory items. Reject dummy items and certificates. Quantities range from 1 to 2147483647 and must fit the standard 28 slots including the reward. Require unclaimed `opnpc1` and `apnpc1` at all scopes.
+- The generated `%quest_fresh_baking` stores 0 for unstarted, 1 for active and 2 for complete. Refusal preserves 0. Only stage 1 can deliver. Check totals and `inv_itemspace` before a continuous remove, reward and completion sequence. Journal buttons read current inventory each time they open.
+- Title length is 1–20, symbol matches `^[a-z][a-z0-9_]{0,39}$`. Use printable ASCII dialogue up to 200 characters and journal descriptions up to 300. Exclude angle brackets, `@` and vertical bars. The generator escapes quotes and backslashes.
+
 ## NPC dialogue (289)
 
 `packages/formats/dialogue.ts` · `packages/editors/dialogue.tsx`
