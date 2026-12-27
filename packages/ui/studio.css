@@ -2209,3 +2209,87 @@ kbd {
     margin-top: 8px;
   }
 }
+
+.recipeEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
+  gap: 12px;
+  height: 58vh;
+  min-height: 0;
+}
+.recipeEditor > div {
+  padding: 14px;
+  background: var(--bg);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  line-height: 1.45;
+}
+.recipeEditor strong {
+  color: var(--accent);
+}
+.recipePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.recipeField,
+.recipeItem,
+.recipeLevel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.recipeField {
+  margin-top: 12px;
+  align-items: end;
+}
+.recipeField label {
+  color: var(--muted);
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+.recipeField input {
+  margin-top: 4px;
+  width: 100%;
+  color: var(--text);
+  font-size: 13px;
+}
+.recipeEditor .preview.large {
+  height: 160px;
+}
+.recipeItem .preview {
+  width: 44px;
+  height: 44px;
+}
+.recipeLevel {
+  margin: 12px 0 6px;
+}
+.recipeLevel input {
+  accent-color: var(--accent);
+  flex: 1;
+  min-width: 0;
+}
+@media (max-width: 820px) {
+  .recipeEditor {
+    display: block;
+    overflow: auto;
+  }
+}
+@media (max-height: 760px) {
+  .recipeEditor > div {
+    padding: 9px;
+  }
+  .recipeEditor .preview.large {
+    height: 92px;
+    margin-bottom: 6px;
+  }
+  .recipeEditor p,
+  .recipeLevel {
+    margin: 6px 0;
+  }
+  .recipeField {
+    margin-top: 6px;
+  }
+}

@@ -105,3 +105,22 @@ Enter a destination slot and choose **Move** for a gap or **Swap** for an occupi
 - **Stack all** keeps non-stackable products together in a shop slot. **Accept all stock** lets the standard shop scripts buy eligible unlisted items. With restocking enabled, a general store also removes one unit of unlisted or zero-target stock every 100 ticks.
 - The base cost comes from the item. Buy and sell estimates use the selected **Pricing source**, the simulated quantity and standard shop rules. Scripts may restrict trades or calculate a different price. Repeated products and unresolved prices have no estimate.
 - Open an item, shopkeeper or script link to inspect its source. Choose **Back to shop** to keep editing. Links cover explicit owners and direct shop calls, including calls in a local procedure or label used by an NPC. Longer call chains and custom scripts can require [manual inspection](scripts-and-spells.md#find-a-script).
+
+## Edit a gem recipe
+
+Use a practice copy of revision 289 Content. A recipe sets the Crafting level, XP, items and animation for one kind of gem.
+
+1. Under **Assets → Recipes**, search for `diamond_cutting`, select it and choose **Edit definition**. The same recipes are available under **Rows**.
+2. In **Recipe**, check the uncut diamond and diamond previews. Play the cutting animation or drag the frame slider. The preview uses a human model. Check held items in Play.
+3. Change **Crafting level** from 43 to 45. Set **Experience (tenths of XP)** to 1125. A successful cut should now give 112.5 XP at the standard rate.
+4. Drag **Preview level** to 44. The player keeps the uncut gem and earns no XP. Move it to 45 to see the success message. Moving this slider never edits the file.
+5. Choose **Review changes**. Expect only `data=level,45` and `data=experience,1125` to change under `[diamond_cutting]`. Choose **Save file**, then [compile and play](building-and-playing.md). At level 45, use a chisel on an uncut diamond to receive a diamond.
+
+### Check the chance of smashing a gem
+
+Open `red_topaz_cutting`. At level 16, 122 of the 256 possible rolls succeed. A success earns 25 XP. A failed cut consumes the gem and gives one crushed gemstone and 6.3 XP. The client shows whole XP totals, so the fractional part can carry over to a later action.
+
+- **Success rates (low,high)** takes two whole numbers separated by a comma. They control the roll at levels 1 and 99. Higher values can guarantee success before level 99. Use **×** to remove an override. Without a rate pair or a table default, a qualifying player always succeeds.
+- **Below-level name** and **Product name** change the wording in the level check and cutting messages. Omitted names come from the output item. These controls and success rates appear only for compatible table columns.
+- **Recipe**, **Fields** and **Source** share one draft. Edit just the selected row. Each input must be unique across the gem table. Use the suggested packed items and sequences, and fix new errors before review.
+- The preview follows the standard crafting script at 1× XP. Membership restrictions, custom scripts and server multipliers can affect actual results. Adding a new input to the table alone won't make it usable with a chisel. Check the cases in [RuneScript](scripts-and-spells.md#find-a-script) in `uncut_gem.rs2`. Other recipe formats use the general source editor.

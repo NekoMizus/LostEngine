@@ -1,3 +1,4 @@
+import { gemSchema, gemTable } from '../formats/recipe.ts'
 import { SpawnInspector } from './spawn.tsx'
 import { Prefabs } from './prefabs.tsx'
 import { AnimationPreview } from './animation.tsx'
@@ -280,6 +281,7 @@ const kinds: Record<string, string> = {
   if: 'Interfaces',
   inv: 'Inventories',
   dbtable: 'Tables',
+  recipe: 'Recipes',
   dbrow: 'Rows',
   varp: 'Variables',
   param: 'Parameters',
@@ -309,6 +311,7 @@ export function Browser() {
         fields: {},
         id: -1,
       }))
+    if (kind === 'recipe') return catalog.dbrow?.filter((d) => d.fields.table === gemTable) ?? []
     const list = catalog[kind] ?? []
     if (kind !== 'loc') return list
     const scores = new Map(featured.map((id, i) => [id, i]))
@@ -396,11 +399,13 @@ export function Browser() {
               value={kind}
               onChange={(e) => set({ assetCategory: e.target.value })}
             >
-              {Object.entries(kinds).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
+              {Object.entries(kinds)
+                .filter(([k]) => k !== 'recipe' || (project!.revision === 289 && gemSchema(catalog)))
+                .map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
             </select>
             <SearchBar value={q} change={search} hint={'Search ' + kinds[kind].toLowerCase()} />
             <small className="right">{filtered.length.toLocaleString('en-US')}</small>

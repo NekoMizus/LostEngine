@@ -11,7 +11,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Generate islands, sculpt terrain, install ferry and fishing | [Islands](islands.md) |
 | Read/write JM2 | [Maps](maps.md) |
 | Source syntax, IDs | [Content](content-formats.md) |
-| Fields, items, NPCs, monster combat, shop stock, weighted drops, spells, copy | [Definitions](definitions.md) |
+| Fields, items, NPCs, monster combat, shop stock, gem recipes, weighted drops, spells, copy | [Definitions](definitions.md) |
 | Models, animation | [Assets](assets.md) |
 | Camera, terrain, context menu picking | [Rendering](rendering.md) |
 | JAG, JS5 | [Cache](cache.md) |

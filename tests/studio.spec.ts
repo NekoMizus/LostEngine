@@ -1,4 +1,4 @@
-import { fork } from 'node:child_process'
+import { execFileSync, fork } from 'node:child_process'
 import { once } from 'node:events'
 import { baseHeight } from '../packages/core/height.ts'
 import { test, expect, _electron as electron } from '@playwright/test'
@@ -2555,6 +2555,109 @@ p_opnpc(3);
         await exited
       }
     }
+  } finally {
+    await close()
+  }
+})
+
+test('Gem recipes preserve neighbors and enforce the new Crafting level in a private world', async ({}, info) => {
+  test.setTimeout(160000)
+  const { app, root, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    const file = path.join(root, 'scripts/skill_crafting/configs/gem/gem.dbrow')
+    const read = () => fs.readFileSync(file, 'utf8')
+    const before = read()
+    const modal = page.getByRole('dialog')
+    const button = (name: string) => modal.getByRole('button', { name, exact: true })
+    const field = (name: string) => modal.getByLabel(name, { exact: true })
+    async function open(symbol: string) {
+      await expect(page.locator('.busy')).toHaveCount(0)
+      await page.getByLabel('Asset category').selectOption('recipe')
+      await page.getByPlaceholder('Search recipes').fill(symbol)
+      await page.locator('.asset[title^="' + symbol + '"]').click()
+      await page.getByText('Edit definition').click()
+      await expect(button('Recipe')).toBeVisible()
+    }
+    await page.setViewportSize({ width: 1200, height: 900 })
+    await page.getByLabel('Asset category').selectOption('dbrow')
+    await page.getByPlaceholder('Search rows').fill('normal_tree_table')
+    await page.locator('.asset[title^="normal_tree_table"]').click()
+    await page.getByText('Edit definition').click()
+    await expect(button('Fields')).toBeVisible()
+    await expect(button('Recipe')).toHaveCount(0)
+    await button('Close').click()
+    await open('diamond_cutting')
+    await expect(modal).toContainText('107.5 XP')
+    await expect(field('Animation sequence')).toHaveValue('human_diamondcutting')
+    await modal.getByTitle('Play animation').click()
+    await expect(field('Frame')).not.toHaveValue('0')
+    await modal.getByTitle('Pause animation').click()
+    await field('Preview level').press('ArrowLeft')
+    await expect(modal).toContainText('level of 43 to cut diamonds')
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Output item').fill('missing')
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Output item').fill('diamond')
+    await field('Crafting level').fill('45')
+    await field('Experience (tenths of XP)').fill('1125')
+    await button('Fields').click()
+    await field('uncut_gem').fill('uncut_ruby')
+    await expect(button('Review changes')).toBeDisabled()
+    await expect(modal).toContainText('ruby_cutting')
+    await field('uncut_gem').fill('uncut_diamond')
+    await button('Recipe').click()
+    await expect(modal).toContainText('112.5 XP')
+    await modal.screenshot({ path: info.outputPath('diamond.png') })
+    const after = before.replace('level,43', 'level,45').replace('experience,1075', 'experience,1125')
+    await button('Source').click()
+    await expect(field('Source')).toHaveValue(after)
+    await field('Source').fill(after.replace('cut_gem,diamond', 'cut_gem,missing'))
+    await expect(button('Review changes')).toBeDisabled()
+    await field('Source').fill(after)
+    await button('Review changes').click()
+    await button('Cancel').click()
+    expect(read()).toBe(before)
+    await button('Review changes').click()
+    fs.writeFileSync(file, before + '// conflict')
+    await button('Save file').click()
+    await expect(page.locator('.toast.error')).toContainText('changed outside')
+    fs.writeFileSync(file, before)
+    await button('Save file').click()
+    await expect(modal).toHaveCount(0)
+    expect(read()).toBe(after)
+    await open('diamond_cutting')
+    await expect(field('Crafting level')).toHaveValue('45')
+    await button('Close').click()
+    await page.setViewportSize({ width: 1000, height: 680 })
+    await open('red_topaz_cutting')
+    await expect(modal).toContainText('122/256 · 25 XP')
+    await expect(modal).toContainText('134/256 · 6.3 XP')
+    await expect(modal).toContainText('smash the Red Topaz')
+    await modal.screenshot({ path: info.outputPath('topaz.png') })
+    await field('Product name').fill('')
+    await field('Product name').pressSequentially('New Topaz')
+    await expect(modal).toContainText('smash the New Topaz')
+    await field('Success rates (low,high)').fill('100')
+    await expect(button('Review changes')).toBeDisabled()
+    await button('Remove Success rates (low,high)').click()
+    await expect(modal).toContainText('256/256')
+    page.once('dialog', (d) => d.accept())
+    await button('Close').click()
+    if (!fs.existsSync('dist/engine289.mjs')) return
+    await page.getByText('Build', { exact: true }).click()
+    await page.getByText('Compile project · 289').click()
+    await expect(page.locator('.busy')).toHaveCount(0, { timeout: 60000 })
+    if (await page.locator('.toast.error').count())
+      throw Error(await page.locator('.toast.error').innerText())
+    await expect(modal).toContainText('Verified 2136')
+    if (await page.locator('button.play').isDisabled()) return
+    const cwd = await modal.locator('code.filepath').innerText()
+    execFileSync(process.execPath, [path.resolve('tests/recipe-world.mjs')], {
+      cwd,
+      timeout: 45000,
+      env: { ...process.env, NODE_XPRATE: '1' },
+    })
   } finally {
     await close()
   }

@@ -1,5 +1,7 @@
+import { RecipeEditor } from './recipe.tsx'
+import { recipeDraft } from '../formats/recipe.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy, Dices, Store, FileCode2, List, Swords } from 'lucide-react'
+import { Copy, Dices, Gem, Store, FileCode2, List, Swords } from 'lucide-react'
 import { ShopEditor } from './shop.tsx'
 import { stocked, shopStock } from '../formats/shop.ts'
 import { DropEditor } from './drops.tsx'
@@ -223,7 +225,17 @@ export function SourceEditor() {
     const entries = sourceDefinitions.read(text, file, new Map())
     return entries.find((d) => d.symbol === inventory.symbol) ?? entries.find((d) => d.line === line)
   }, [inventory, text, file, line])
-  const currentLine = isolated ? 1 : (currentInventory?.line ?? line)
+  const [recipeTab, chooseRecipe] = useState(true)
+  const gem = useMemo(
+    () =>
+      original && kind === 'dbrow' && project?.revision === 289
+        ? recipeDraft(original, text, file, line, project.catalog, project.itemIndex!)
+        : undefined,
+    [original, text, file, line, kind, project],
+  )
+  const recipe = gem?.recipe
+  const showRecipe = recipe && recipeTab && !raw
+  const currentLine = isolated ? 1 : (recipe?.row.line ?? currentInventory?.line ?? line)
   const form = useMemo(
     () => (/\.(rs2|constant)$/.test(file) ? undefined : record(text, currentLine)),
     [text, file, currentLine],
@@ -243,7 +255,7 @@ export function SourceEditor() {
   const baseline = useMemo(() => (visual ? record(original!, line)!.fields : []), [visual, original, line])
   const issues =
     visual && form ? (item ? itemIssues : combatIssues)(form.fields, project!.itemIndex!, baseline) : []
-  let warning = ''
+  let warning = gem?.warning ?? ''
   if (shop && currentInventory) {
     const malformed = Object.keys(currentInventory.fields).find(
       (key) => key.startsWith('stock') && !/^stock\d+$/.test(key),
@@ -409,6 +421,18 @@ export function SourceEditor() {
       )}
       {form && (
         <div className="formatBar">
+          {recipe && (
+            <button
+              className={showRecipe ? 'active' : ''}
+              onClick={() => {
+                rawMode(false)
+                chooseRecipe(true)
+              }}
+            >
+              <Gem />
+              Recipe
+            </button>
+          )}
           {shop && (
             <button
               className={showShop ? 'active' : ''}
@@ -423,11 +447,12 @@ export function SourceEditor() {
           )}
           <button
             disabled={copy && !visual}
-            className={!raw && !combat && !showShop ? 'active' : ''}
+            className={!raw && !combat && !showRecipe && !showShop ? 'active' : ''}
             onClick={() => {
               rawMode(false)
               showCombat(false)
               chooseShop(false)
+              chooseRecipe(false)
             }}
           >
             <List />
@@ -510,6 +535,8 @@ export function SourceEditor() {
             )
           }}
         />
+      ) : showRecipe && recipe ? (
+        <RecipeEditor recipe={recipe} text={text} change={change} />
       ) : showShop && shop ? (
         <ShopEditor stock={shop} text={text} line={currentLine} symbol={form.symbol} change={change} />
       ) : item ? (
