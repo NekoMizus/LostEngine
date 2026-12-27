@@ -20,6 +20,8 @@ import type { Square, Point } from '../formats/map.ts'
 import type { ReleaseFolders, ReleaseAction, ReleaseStatus } from '../packer/releases.ts'
 import type { GameManifest } from '../packer/inventory.ts'
 import type { BuildResult } from '../packer/build.ts'
+import type { Js5Profile } from '../cache/definitions.ts'
+import type { ScanProgress, ScanResult } from '../cache/scan.ts'
 import type { CacheInfo, CacheGroup, CacheFile } from '../cache/disk.ts'
 
 export type Project = {
@@ -123,7 +125,10 @@ export interface Desktop extends ContentProvider {
   cancelPlay(): Promise<void>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
-  inspect(archive: number, id: number): Promise<CacheFile[]>
+  inspect(archive: number, id: number, profile?: Js5Profile): Promise<CacheFile[]>
+  scanCache(archives: number[], profile: Js5Profile): Promise<ScanResult>
+  cancelScan(): Promise<void>
+  onScan(listener: (update: ScanProgress) => void): () => void
   reveal(): Promise<void>
   dirty(value: boolean, mapDraft?: boolean): void
 }

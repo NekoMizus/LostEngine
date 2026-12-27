@@ -28,7 +28,12 @@ app.whenReady().then(() => {
     latest = '',
     opening = false
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
-  worker.on('message', ({ id, value, error, changes }) => {
+  let scan: AbortController | undefined
+  worker.on('message', ({ id, value, error, changes, progress }) => {
+    if (progress) {
+      if (!window.isDestroyed()) window.webContents.send('scan', progress)
+      return
+    }
     if (changes) {
       if (!window.isDestroyed()) window.webContents.send('changes', changes)
       return
@@ -282,6 +287,16 @@ app.whenReady().then(() => {
         return chosen.canceled ? null : await send(op, [arg, chosen.filePaths[0]])
       } finally {
         opening = false
+      }
+    }
+    if (op === 'cancelScan') return scan?.abort()
+    if (op === 'scanCache') {
+      if (scan) throw Error('Cache scan already running')
+      scan = new AbortController()
+      try {
+        return await send(op, arg, scan.signal)
+      } finally {
+        scan = undefined
       }
     }
     if (op === 'cacheOpen') {

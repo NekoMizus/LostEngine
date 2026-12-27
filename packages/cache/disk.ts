@@ -3,8 +3,8 @@ import path from 'node:path'
 import { crc32, gunzipSync } from 'node:zlib'
 import { filePath } from '../core/files.ts'
 import { legacy, js5 } from '../revisions/index.ts'
-import { jagFiles, readIndex, splitGroup, unpackJs5 } from './container.ts'
-import { cacheDefinition } from './definitions.ts'
+import { jagFiles, readIndex, splitGroup, unpackJs5, UnsupportedContainer } from './container.ts'
+import { cacheDefinition, definitionLayout, RecordFailure, type Js5Profile } from './definitions.ts'
 import type { Definition } from '../formats/definitions.ts'
 
 export type CacheInfo = { root: string; revision: number; archives: number[] }
@@ -15,17 +15,36 @@ export type CacheFile = {
   preview: string
   error?: string
   definition?: Definition
+  partial?: Definition
+  status?: 'unsupported' | 'damaged'
+  opcode?: number
+  offset?: number
+  previewOffset?: number
 }
 export type CacheGroup = { id: number; size: number }
 export interface CacheProvider {
   info: CacheInfo
   groups(archive: number): CacheGroup[]
-  inspect(archive: number, id: number): CacheFile[]
+  inspect(archive: number, id: number, profile?: Js5Profile): CacheFile[]
+}
+export class ContainerFailure extends Error {
+  status: 'unsupported' | 'damaged'
+  preview: string
+  constructor(cause: unknown, raw?: Buffer) {
+    super((cause as Error).message)
+    this.status = cause instanceof UnsupportedContainer ? 'unsupported' : 'damaged'
+    this.preview = raw?.subarray(0, 32).toString('hex') ?? ''
+  }
+}
+function file(id: number, bytes: Buffer): CacheFile {
+  return { id, size: bytes.length, crc: crc32(bytes), preview: bytes.subarray(0, 32).toString('hex') }
+}
+export function checkProfile(profile: Js5Profile) {
+  if (!['500', '468', '681', 'os217'].includes(profile)) throw Error('Unknown JS5 profile')
 }
 export class DiskCache implements CacheProvider {
   info: CacheInfo
   data: string
-  indices = new Map<number, ReturnType<typeof readIndex>>()
   constructor(dir: string) {
     const root = fs.realpathSync(dir)
     const modern = fs.existsSync(path.join(root, 'main_file_cache.dat2'))
@@ -45,11 +64,12 @@ export class DiskCache implements CacheProvider {
     if (!Number.isInteger(archive) || (archive !== 255 && !this.info.archives.includes(archive)))
       throw Error('Unknown archive')
     const file = filePath(this.info.root, 'main_file_cache.idx' + archive)
-    if (fs.statSync(file).size > 6 * 65536) throw Error('Unsupported extended group IDs')
-    return fs.readFileSync(file)
+    if (fs.statSync(file).size > 6 * 65536) throw new UnsupportedContainer('Unsupported extended group IDs')
+    const idx = fs.readFileSync(file)
+    if (idx.length % 6) throw Error('Truncated cache index')
+    return idx
   }
-  groups(archive: number) {
-    const idx = this.index(archive)
+  groups(archive: number, idx: Buffer = this.index(archive)) {
     const groups: CacheGroup[] = []
     for (let pos = 0; pos + 6 <= idx.length; pos += 6) {
       const size = idx.readUIntBE(pos, 3)
@@ -57,8 +77,7 @@ export class DiskCache implements CacheProvider {
     }
     return groups
   }
-  raw(archive: number, id: number) {
-    const idx = this.index(archive)
+  raw(archive: number, id: number, idx: Buffer = this.index(archive)) {
     if (!Number.isInteger(id) || id < 0 || id * 6 + 6 > idx.length) throw Error('No such group')
     let sector = idx.readUIntBE(id * 6 + 3, 3)
     const bytes = Buffer.alloc(idx.readUIntBE(id * 6, 3))
@@ -83,35 +102,66 @@ export class DiskCache implements CacheProvider {
     }
     return bytes
   }
-  inspect(archive: number, id: number) {
-    const raw = this.raw(archive, id)
-    const file = (id: number, bytes: Buffer): CacheFile => ({
-      id,
-      size: bytes.length,
-      crc: crc32(bytes),
-      preview: bytes.subarray(0, 32).toString('hex'),
-    })
+  reference(archive: number) {
+    let raw
+    try {
+      raw = this.raw(255, archive)
+      return readIndex(unpackJs5(raw))
+    } catch (error) {
+      throw new ContainerFailure(error, raw)
+    }
+  }
+  *records(
+    archive: number,
+    id: number,
+    profile: Js5Profile,
+    index: Buffer,
+    reference: ReturnType<typeof readIndex>,
+  ): Generator<CacheFile> {
+    let raw
+    const group = reference.get(id)
+    let files
+    try {
+      raw = this.raw(archive, id, index)
+      if (!group) throw Error('Group missing from reference table')
+      if (raw.length < 5) throw Error('Truncated JS5 container')
+      const length = raw.readUInt32BE(1) + (raw[0] ? 9 : 5)
+      if (raw.length !== length && raw.length !== length + 2) throw Error('Invalid JS5 container length')
+      if ((crc32(raw.subarray(0, length)) | 0) !== group.crc) throw Error('Group checksum mismatch')
+      files = splitGroup(unpackJs5(raw), group.files)
+    } catch (error) {
+      throw new ContainerFailure(error, raw)
+    }
+    const layout = definitionLayout(profile, archive, id)
+    for (const [i, data] of files.entries()) {
+      const result = file(group.files[i], data)
+      if (!layout) {
+        result.status = 'unsupported'
+        result.error = 'No definition layout for this archive and group'
+      } else {
+        try {
+          result.definition = cacheDefinition(layout.kind, layout.base + result.id, data, profile)
+        } catch (e) {
+          if (!(e instanceof RecordFailure)) throw e
+          result.error = e.message
+          result.status = e.status
+          result.partial = e.partial
+          result.opcode = e.opcode
+          result.offset = e.offset
+          result.previewOffset = Math.max(0, Math.min(data.length - 32, e.offset - 8))
+          result.preview = data.subarray(result.previewOffset, result.previewOffset + 32).toString('hex')
+        }
+      }
+      yield result
+    }
+  }
+  inspect(archive: number, id: number, profile: Js5Profile = '500') {
     if (this.info.revision === 289) {
+      const raw = this.raw(archive, id)
       if (archive === 0) return jagFiles(raw).map((f) => file(f.hash, f.data))
       return [file(id, gunzipSync(raw.subarray(0, -2), { maxOutputLength: 32 * 1024 * 1024 }))]
     }
-    if (!this.indices.has(archive)) this.indices.set(archive, readIndex(unpackJs5(this.raw(255, archive))))
-    const group = this.indices.get(archive)!.get(id)
-    if (!group) throw Error('Group missing from reference table')
-    const length = raw.readUInt32BE(1) + (raw[0] ? 9 : 5)
-    if (length > raw.length || (crc32(raw.subarray(0, length)) | 0) !== group.crc)
-      throw Error('Group checksum mismatch')
-    const files = splitGroup(unpackJs5(raw), group.files)
-    return files.map((data, i) => {
-      const result = file(group.files[i], data)
-      if (archive === 16 || archive === 19) {
-        try {
-          result.definition = cacheDefinition(archive === 16 ? 'loc' : 'obj', id * 256 + result.id, data)
-        } catch (e) {
-          result.error = (e as Error).message
-        }
-      }
-      return result
-    })
+    checkProfile(profile)
+    return Array.from(this.records(archive, id, profile, this.index(archive), this.reference(archive)))
   }
 }

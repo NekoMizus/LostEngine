@@ -21,6 +21,6 @@ If you know the correct revision, save your changes, then choose it from the men
 ## Read-only caches
 
 - **Legacy** (`.dat`). Browse JAG archives and compressed groups. Tested with a local 289 build.
-- **JS5** (`.dat2`). Browse groups using index versions 5 or 6 and inspect selected revision 500 scenery and item fields. Tests use generated examples. A real revision 500 cache remains unverified.
+- **JS5** (`.dat2`). Browse groups using index versions 5–7 and scan selected archives. Choose a definition profile for 500, 468, 681/682 or Old School 217. Coverage varies by record type. The 500 profile has a matching client source reference and generated tests. A real revision 500 cache remains unverified.
 
 Follow the [cache browser guide](cache-browser.md) to open a cache.

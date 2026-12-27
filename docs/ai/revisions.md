@@ -19,7 +19,7 @@ runtimeAdapter(revision: number): RuntimeAdapter | undefined
 | --- | --- |
 | `sourceProfiles` | 225, 244, 245.2, 254, 274, 289, 291. JM2 parse + encode. |
 | `legacy` | 289. Base source profile. |
-| `js5` | 500. Cache only. No source codec. |
+| `js5` | 500 is the default [JS5 inspection profile](cache.md), independent of detected source revision. No source codec. |
 
 ## Runtime adapters
 

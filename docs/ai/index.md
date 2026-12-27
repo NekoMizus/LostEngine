@@ -24,7 +24,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Asset reviews, OBJ import, OB2 edits, animation sets, inventory icons and interface layouts | [Art](art.md) |
 | Textures, sprite sheets, synths and MIDI | [Media](media.md) |
 | Camera, terrain, context menu picking | [Rendering](rendering.md) |
-| JAG, JS5 | [Cache](cache.md) |
+| JAG, JS5 profiles and coverage | [Cache](cache.md) |
 | Detect versions | [Revisions](revisions.md) |
 | Encode, compile | [Packing](packing.md) |
 | Review, export and launch a local 289 game | [Local game](local-game.md) |

@@ -29,6 +29,7 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { MapTransfer } from '../../packages/core/transfer.ts'
 import { Workspace } from '../../packages/core/project.ts'
 import { pickedAsset } from '../../packages/core/media.ts'
+import { scanCache } from '../../packages/cache/scan.ts'
 import { DiskCache } from '../../packages/cache/disk.ts'
 import { applyDraft, PlayInputs, removeStage } from './play-build.ts'
 let ws: Workspace
@@ -135,7 +136,11 @@ parentPort!.on('message', (request) => {
     for (const [id, job] of builds) if (!request.arg || id === request.arg) job.abort()
     return
   }
-  if (['playBuild', 'reloadBuild', 'build', 'previewGame', 'release', 'createProject'].includes(request.op))
+  if (
+    ['playBuild', 'reloadBuild', 'build', 'previewGame', 'release', 'createProject', 'scanCache'].includes(
+      request.op,
+    )
+  )
     builds.set(request.id, new AbortController())
   queue = queue.then(() => processRequest(request))
 })
@@ -143,7 +148,7 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
   try {
     let value
     const signal = builds.get(id)?.signal
-    signal?.throwIfAborted()
+    if (op !== 'scanCache') signal?.throwIfAborted()
     switch (op) {
       case 'shutdown':
         watcher?.close()
@@ -323,7 +328,12 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         value = cache.groups(arg)
         break
       case 'inspect':
-        value = cache.inspect(arg[0], arg[1])
+        value = cache.inspect(arg[0], arg[1], arg[2])
+        break
+      case 'scanCache':
+        value = await scanCache(cache, arg.archives, arg.profile, signal, (progress) =>
+          parentPort!.postMessage({ progress }),
+        )
         break
       case 'open': {
         const next = new Workspace(

@@ -59,7 +59,10 @@ interface Desktop extends ContentProvider {
   cancelPlay(): Promise<void>
   cacheOpen(last: boolean): Promise<CacheInfo | null>
   groups(archive: number): Promise<CacheGroup[]>
-  inspect(archive: number, id: number): Promise<CacheFile[]>
+  inspect(archive: number, id: number, profile?: Js5Profile): Promise<CacheFile[]>
+  scanCache(archives: number[], profile: Js5Profile): Promise<ScanResult>
+  onScan(listener: (update: ScanProgress) => void): () => void
+  cancelScan(): Promise<void>
   reveal(): Promise<void>
   dirty(value: boolean, mapDraft?: boolean): void
 }
@@ -92,10 +95,11 @@ interface Desktop extends ContentProvider {
 | `onPlay / playControl` | Subscribe before starting. Use the current status ID for every command. Dispose the subscription on unmount. Only the editor main frame may issue these calls. |
 | `cancelPlay` | Abort the active launch and stop the current world. For a running session prefer the ID-scoped `stop` command. |
 | `cacheOpen` | true + latest output → `data/pack` under it. Otherwise picker, cancel → null. Call before [groups/inspect](cache.md). |
+| `scanCache / onScan / cancelScan` | One JS5 [coverage scan](cache.md#coverage) per editor. Subscribe before scanning, dispose and cancel on close. Cancellation returns partial counts. |
 | `reveal()` | Opens latest output folder if present. |
 | `dirty` | Close confirmation. The second flag offers to flush map work before closing. |
 
-IPC `invoke('studio', op, arg)`, except `send('dirty', value, mapDraft)` and event subscriptions. Main frame only. Concurrent invokes during open reject except checkpoint, transfer cleanup and creation cancellation. Worker `{id, op, arg} → {id, value} | {id, error}` and unsolicited `{changes}`. Await project open before project operations.
+IPC `invoke('studio', op, arg)`, except `send('dirty', value, mapDraft)` and event subscriptions. Main frame only. Concurrent invokes during open reject except checkpoint, transfer cleanup and creation cancellation. Worker `{id, op, arg} → {id, value} | {id, error}` and unsolicited `{changes}` or `{progress}`. Await project open before project operations.
 
 ## Prefab storage
 

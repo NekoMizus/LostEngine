@@ -67,7 +67,16 @@ const studio: Desktop = {
   cancelPlay: () => call('cancelPlay'),
   cacheOpen: (last) => call('cacheOpen', last),
   groups: (archive) => call('groups', archive),
-  inspect: (archive, id) => call('inspect', [archive, id]),
+  inspect: (archive, id, profile) => call('inspect', [archive, id, profile]),
+  scanCache: (archives, profile) => call('scanCache', { archives, profile }),
+  cancelScan: () => call('cancelScan'),
+  onScan(listener) {
+    const update = (_: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value)
+    ipcRenderer.on('scan', update)
+    return () => {
+      ipcRenderer.removeListener('scan', update)
+    }
+  },
   open: (mode) => call('open', mode),
   region: (name) => call('region', name),
   squares: (names) => call('squares', names),
