@@ -50,7 +50,7 @@ Open [Art](humans/art.md) in revision 289 to import and reshape models, animate 
 
 ## Build and play
 
-[Pack a map or run a local playtest with or without sound](humans/building-and-playing.md). Full compilation and play require the revision 289 integration. [Inspect pack outputs](ai/packing.md) for file names and verification rules.
+[Pack a map or run a local playtest with or without sound](humans/building-and-playing.md). For 289 or 291, check **Build → Runtime status** for the [matching compiler and player](humans/building-and-playing.md#when-compile-or-play-is-unavailable). [Inspect pack outputs](ai/packing.md) for file names and verification rules.
 
 [Export a local game](humans/building-and-playing.md#export-a-local-game) to run a saved 289 world without the editor on Linux x64. Supply the trusted client and matching key separately.
 

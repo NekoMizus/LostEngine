@@ -59,7 +59,7 @@ beforeEach(() => {
 })
 function session() {
   let status
-  const send = vi.fn(async (op) => (op === 'reloadBuild' ? '/reload' : { output: '/build' }))
+  const send = vi.fn(async (op) => (op === 'reloadBuild' ? '/reload' : { output: '/build', revision: 289 }))
   const play = new Playtests(send, (s) => {
     status = s
   })

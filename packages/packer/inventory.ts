@@ -71,21 +71,24 @@ export function verifyFiles(root: string, files: Entry[]) {
   }
 }
 
-export function operatorFiles(root: string) {
+export function operatorFiles(root: string, revision = 289) {
   for (const file of clientFiles) regular(root, file, 16 * 1024 * 1024)
   const key = regular(root, keyFile, 16384)
   const client = fs.readFileSync(path.join(root, 'public/client/client.js'), 'utf8')
+  const marker = /\.p1\(255\),this\.[\w$]+\.p2\((\d+)\)/.exec(client)
+  if (marker && Number(marker[1]) !== revision)
+    throw Error('Expected client ' + revision + ', found login revision ' + marker[1] + '.')
   // Compare the public values consumed by this client with the supplied key.
   const literals = /BigInt\(["'](\d+)["']\),\s*BigInt\(["'](\d+)["']\)/.exec(client)
   try {
     // Electron's native key reader rejects the bundled 289 login key.
     // Use the same PEM parser as the Engine, both in the worker and in Node.
     const { n, e } = forge.pki.privateKeyFromPem(fs.readFileSync(key, 'ascii'))
-    if (n.toString(10) === literals?.[1] && e.toString(10) === literals[2]) return key
+    if (marker && n.toString(10) === literals?.[1] && e.toString(10) === literals[2]) return key
   } catch {
     // Never print private key contents or the crypto library's diagnostics.
   }
-  throw Error('Supply a supported 289 client and its matching private key.')
+  throw Error('Supply a supported ' + revision + ' client and its matching private key.')
 }
 
 export function gameManifest(files: Entry[]) {

@@ -8,16 +8,25 @@ interface RevisionProfile {
   cache: 'legacy' | 'JS5'
   source?: string
   maps?: MapCodec
+  runtime?: RuntimeAdapter
 }
 detect(root: string, override?: number): number
 mapCodec(revision: number): MapCodec
+runtimeAdapter(revision: number): RuntimeAdapter | undefined
 ```
 
 | Export | Scope |
 | --- | --- |
 | `sourceProfiles` | 225, 244, 245.2, 254, 274, 289, 291. JM2 parse + encode. |
-| `legacy` | 289. Base source profile. Only revision with full compile/play. |
+| `legacy` | 289. Base source profile. |
 | `js5` | 500. Cache only. No source codec. |
+
+## Runtime adapters
+
+- `sourceProfiles` assigns a versioned adapter only to 289 and 291. Both verify `blob-v1`. Compiler, launcher and support files live in `dist/` for 289 and `dist/291/` for 291. Never derive executable paths from Content.
+- `build.mjs` checks [trusted inputs](commands.md#environment) separately. Engine revision comes from the default in `WorldConfig.ts`. The login packet identifies the client. Check the client and matching key, record the client digest and recheck at launch.
+- For 291, `packages/packer/runtime.ts` pins the compiler and runtime sources, configuration, word encoding and client files to Engine-TS `4da090d`. Revalidate [every stream and live login](testing.md) before changing these digests. Content `53addb8` has 542 squares.
+- `capabilities(dist, revision)` checks the built `integration.json`, adapter version, compiler digest, client and runtime. Project and template summaries expose `canCompile`, `canPlay` and optional `compileReason`, `playReason`. A client issue leaves compilation available.
 
 ## Detection order
 

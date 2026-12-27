@@ -122,8 +122,8 @@ export function NewProject({ close }: { close: () => void }) {
               {template.canPlay
                 ? 'Local compiler and player detected'
                 : template.canCompile
-                  ? 'Compiler detected · Play unavailable'
-                  : 'Map packing only'}
+                  ? 'Compiler detected · ' + template.playReason
+                  : 'Map packing only · ' + template.compileReason}
             </span>
           </div>
         )}

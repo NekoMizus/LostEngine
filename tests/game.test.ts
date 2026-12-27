@@ -105,7 +105,7 @@ function releaseFixture() {
   const number = (s: string) => BigInt('0x' + Buffer.from(s, 'base64url').toString('hex')).toString()
   write(
     path.join(operator, 'public/client/client.js'),
-    'BigInt("' + number(n!) + '"),BigInt("' + number(e!) + '")',
+    'this.packet.p1(255),this.packet.p2(289),BigInt("' + number(n!) + '"),BigInt("' + number(e!) + '")',
   )
   write(
     path.join(operator, 'data/config/private.pem'),

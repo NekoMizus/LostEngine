@@ -33,7 +33,7 @@ You can switch areas with unsaved edits. If another action opens a review, finis
 
 ## Compile or Play is dimmed
 
-Verify that you have revision 289 Content and the [Engine setup](building-and-playing.md). The `LOSTENGINE_STANDALONE=1` setting disables integration at build time. Remove that setting and restart with `npm start`. Hover over **Play** for its requirements. For an [empty landscape](projects.md#start-an-empty-landscape), check the unresolved destinations under **Map only · Check Play**.
+Choose **Build → Runtime status**. Check that the Content, compiler and client revisions match, then follow the [289 or 291 setup](building-and-playing.md#when-compile-or-play-is-unavailable). The `LOSTENGINE_STANDALONE=1` setting disables integration at build time. Remove that setting and restart with `npm start`. Hover over **Play** for its requirements. For an [empty landscape](projects.md#start-an-empty-landscape), check the unresolved destinations under **Map only · Check Play**.
 
 ## My change doesn't appear in the game
 

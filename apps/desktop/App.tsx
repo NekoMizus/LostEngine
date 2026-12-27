@@ -307,6 +307,10 @@ function Modal() {
         )}
         {panel === 'problems' && (
           <div className="problemsList">
+            <strong>Revision {project?.revision} · Runtime</strong>
+            <p>Compile · {project?.canCompile ? 'Ready' : project?.compileReason}</p>
+            <p>Play · {project?.canPlay ? 'Ready' : project?.playReason}</p>
+            <strong>Content checks</strong>
             {project?.diagnostics.length ? (
               project.diagnostics.map((s, i) => <p key={i}>{s}</p>)
             ) : (
@@ -431,7 +435,8 @@ function Menu() {
     Build: [
       ['Pack current square', () => build(false), maps],
       ['Pack all maps', () => build(true), maps],
-      ['Compile project · 289', () => build('full'), !!s.project?.canCompile],
+      ['Runtime status', () => set({ panel: 'problems' }), maps],
+      ['Compile project · ' + (s.project?.revision ?? '—'), () => build('full'), !!s.project?.canCompile],
       ['Clean compile', () => build('clean'), !!s.project?.canCompile],
       [
         'Export local game',
@@ -516,8 +521,7 @@ function Toolbar({ blocked }: { blocked: boolean }) {
   const s = useStudio()
   const playUnavailable = s.project?.canPlay
     ? undefined
-    : (s.project?.playIssues?.[0] ??
-      'Requires revision 289 Content and a local 289 Engine with client and key')
+    : (s.project?.compileReason ?? s.project?.playReason ?? 'Open Content to check Play availability')
   return (
     <div className="toolbar" inert={blocked}>
       <IconButton title="Undo (Ctrl Z)" disabled={!s.undoStack.length} click={() => undo()}>

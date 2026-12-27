@@ -1,4 +1,6 @@
 import fs from 'node:fs'
+import { clientFiles } from '../../packages/packer/inventory.ts'
+import { localClient } from '../../packages/packer/runtime.ts'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads'
@@ -28,7 +30,9 @@ if (debug && isMainThread) {
   })
 } else {
   const dist = path.dirname(fileURLToPath(import.meta.url))
-  const engine = path.resolve(dist, '../.ai/LostCity/Engine')
+  const info = JSON.parse(fs.readFileSync(path.join(dist, 'integration.json'), 'utf8'))
+  const engine = localClient(dist, info)
+  process.env.ENGINE_REVISION = String(info.revision)
   process.env.LOSTENGINE_LOCAL_KEY = path.join(engine, 'data/config/private.pem')
   fs.mkdirSync('data/config', { recursive: true })
   fs.writeFileSync(
@@ -40,9 +44,10 @@ if (debug && isMainThread) {
     }),
     { flag: 'wx' },
   )
-  fs.cpSync(path.join(engine, 'public/client'), 'public/client', { recursive: true })
-  fs.mkdirSync('view', { recursive: true })
-  fs.copyFileSync(path.join(engine, 'view/client.ejs'), 'view/client.ejs')
+  for (const file of clientFiles) {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.copyFileSync(path.join(engine, file), file, fs.constants.COPYFILE_EXCL)
+  }
   const load = (file) => import((debug ? './runtime-debug/' : './runtime/') + file + '.js')
   const { default: World } = await load('engine/World')
   const { startWeb } = await load('web')

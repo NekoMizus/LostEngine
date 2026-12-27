@@ -1,8 +1,8 @@
-# Playtest a revision 289 world
+# Playtest a 289 or 291 world
 
 Choose **Build → Playtest tools** or click the gamepad next to **Play**. The right panel shows the current world and its client numbers. Use the gamepad again to return to the usual inspector.
 
-For a live world, first check the [Engine setup](building-and-playing.md#when-compile-or-play-is-unavailable). The [melee calculator](#compare-melee-fights) works with 289 Content alone.
+For a live world, first check the [Engine setup](building-and-playing.md#when-compile-or-play-is-unavailable). The examples below use 289. The [melee calculator](#compare-melee-fights) works with 289 Content alone.
 
 ## Try an unsaved edit
 

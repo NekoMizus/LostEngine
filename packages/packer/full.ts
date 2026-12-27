@@ -1,3 +1,5 @@
+import { compilerFor } from './runtime.ts'
+import { digest } from './inventory.ts'
 import { detect } from '../revisions/detect.ts'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -19,6 +21,17 @@ export const roots = [
   'pack',
 ]
 
+function reusable(previous: string, key: string) {
+  try {
+    return (
+      fs.existsSync(path.join(previous, 'data/pack/.build/state')) &&
+      fs.readFileSync(filePath(fs.realpathSync(previous), 'stage.key'), 'utf8') === key
+    )
+  } catch {
+    return false
+  }
+}
+
 // The original compiler can update pack IDs. Only let it operate on a private snapshot.
 export async function fullBuild(
   root: string,
@@ -28,15 +41,16 @@ export async function fullBuild(
   previous?: string,
   options?: { prepare?: (copy: string) => void; signal?: AbortSignal },
 ): Promise<BuildResult> {
-  if (detect(root, revision) !== 289) throw Error('Full builds require a revision 289 project')
-  const bridge = path.resolve(dist, 'engine289.mjs')
-  if (!fs.existsSync(bridge))
-    throw Error('Full build requires Engine-TS 289 at build time. Map packing is available independently.')
+  root = fs.realpathSync(root)
+  revision = detect(root, revision)
+  const { adapter, directory, info } = compilerFor(dist, revision)
+  const bridge = path.join(directory, adapter.compiler)
+  const stageKey = digest(JSON.stringify([root, revision, adapter.version, info.compiler]))
   const stage = fs.mkdtempSync(path.join(output, 'project-'))
   try {
     const src = path.join(stage, 'content')
-    const incremental = previous && fs.existsSync(path.join(previous, 'data/pack/.build/state'))
-    if (incremental) {
+    const incremental = previous && reusable(previous, stageKey)
+    if (previous && incremental) {
       // Never hard-link previous outputs. The packer rewrites indexes and appends sectors in place.
       const previousRoot = fs.realpathSync(previous)
       for (const rel of walk(previousRoot, 'data/pack')) {
@@ -55,7 +69,7 @@ export async function fullBuild(
     options?.signal?.throwIfAborted()
     options?.prepare?.(src)
     fs.mkdirSync(path.join(stage, 'data/raw'), { recursive: true })
-    fs.copyFileSync(path.resolve(dist, 'wordenc'), path.join(stage, 'data/raw/wordenc'))
+    fs.copyFileSync(path.join(directory, 'wordenc'), path.join(stage, 'data/raw/wordenc'))
     fs.mkdirSync(path.join(stage, 'tools/pack'), { recursive: true })
     const log = await new Promise<string>((resolve, reject) => {
       const child = execFile(
@@ -67,7 +81,13 @@ export async function fullBuild(
           timeout: 240000,
           maxBuffer: 8 * 1024 * 1024,
           encoding: 'utf8',
-          env: { ...process.env, PACK_COMPILER: '', ELECTRON_RUN_AS_NODE: '1', LOSTENGINE_PACK: '1' },
+          env: {
+            ...process.env,
+            ENGINE_REVISION: String(revision),
+            PACK_COMPILER: '',
+            ELECTRON_RUN_AS_NODE: '1',
+            LOSTENGINE_PACK: '1',
+          },
         },
         (error, stdout, stderr) => {
           options?.signal?.removeEventListener('abort', cancel)
@@ -81,9 +101,10 @@ export async function fullBuild(
       const cancel = () => child.kill('SIGKILL')
       options?.signal?.addEventListener('abort', cancel, { once: true })
     })
-    const maps = verifyStore(src, path.join(stage, 'data/pack/server/maps'))
+    const maps = verifyStore(src, path.join(stage, 'data/pack/server/maps'), revision)
+    fs.writeFileSync(path.join(stage, 'stage.key'), stageKey)
     fs.writeFileSync(path.join(stage, 'build.log'), log)
-    return { ...maps, full: true, output: stage, log: log.trim().slice(-2400) }
+    return { ...maps, revision, full: true, output: stage, log: log.trim().slice(-2400) }
   } catch (e) {
     fs.rmSync(stage, { recursive: true, force: true })
     throw e

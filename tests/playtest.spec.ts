@@ -5,7 +5,7 @@ import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { fullBuild } from '../packages/packer/full.ts'
 import type { PlayReply, PlayCommand } from '../packages/core/playtest.ts'
-import { launchStudio, isMuted, openMutedClient } from './desktop.ts'
+import { launchStudio, isMuted, openMutedClient, login } from './desktop.ts'
 
 async function client(app: ElectronApplication, page: Page, launch: () => Promise<void>) {
   const popup = app.waitForEvent('window', { timeout: 60000 }).catch(() => undefined)
@@ -18,16 +18,6 @@ async function client(app: ElectronApplication, page: Page, launch: () => Promis
   expect(await isMuted(app, win)).toBe(true)
   expect(await win.evaluate(() => 'studio' in window)).toBe(false)
   return win
-}
-async function login(win: Page, user: string) {
-  const canvas = win.locator('canvas#canvas')
-  await win.waitForTimeout(4000)
-  await canvas.click({ position: { x: 462, y: 291 } })
-  await win.waitForTimeout(250)
-  await win.keyboard.type(user, { delay: 30 })
-  await win.keyboard.press('Tab')
-  await win.keyboard.type('local', { delay: 30 })
-  await canvas.click({ position: { x: 302, y: 321 } })
 }
 async function script(page: Page, file: string) {
   await page.getByLabel('Asset category').selectOption('files')

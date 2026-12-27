@@ -11,6 +11,7 @@ import {
   type PlayRequest,
   type PlayStatus,
 } from '../../packages/core/playtest.ts'
+import { runtimeAdapter } from '../../packages/revisions/index.ts'
 import type { BuildResult } from '../../packages/packer/build.ts'
 
 type Send = (op: string, arg: unknown, signal?: AbortSignal) => Promise<unknown>
@@ -113,7 +114,7 @@ export class Playtests {
         if (this.current !== s) this.cleanup(s)
       }
       this.check(s)
-      await this.launch(s, result.output!)
+      await this.launch(s, result.output!, result.revision!)
       this.check(s)
       await this.addClient(s)
       this.check(s)
@@ -124,8 +125,10 @@ export class Playtests {
       throw e
     }
   }
-  private async launch(s: Session, stage: string) {
-    const child = (s.child = fork(path.join(__dirname, 'play.mjs'), [], {
+  private async launch(s: Session, stage: string, revision: number) {
+    const adapter = runtimeAdapter(revision)
+    if (!adapter) throw Error('No launcher for revision ' + revision)
+    const child = (s.child = fork(path.join(__dirname, adapter.directory, adapter.launcher), [], {
       cwd: stage,
       silent: true,
       execArgv: [],

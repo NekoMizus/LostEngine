@@ -5,13 +5,14 @@ import type { Workspace } from '../../packages/core/project.ts'
 import { filePath, readText, saveBatch, walk } from '../../packages/core/files.ts'
 import type { PlayDraft } from '../../packages/core/playtest.ts'
 import { maskComments } from '../../packages/formats/dialogue.ts'
+import { runtimeAdapter } from '../../packages/revisions/index.ts'
 import { roots } from '../../packages/packer/full.ts'
 
 export function applyDraft(ws: Workspace, copy: string, draft: PlayDraft) {
   const { patches, files } = draft
   if (fs.realpathSync(copy) === ws.root) throw Error('Play draft requires a private copy.')
   if (
-    ws.revision !== 289 ||
+    !runtimeAdapter(ws.revision) ||
     !Array.isArray(patches) ||
     !patches.length ||
     !Array.isArray(files) ||

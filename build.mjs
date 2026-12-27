@@ -14,20 +14,10 @@ await build({
 // Optional integration built from the local, trusted checkout, never a user-opened Content folder.
 import fs from 'node:fs'
 import path from 'node:path'
-const engine = path.resolve('.ai/LostCity/Engine')
-const packer = path.join(engine, 'tools/pack/core/Packer.ts')
-const config = path.join(engine, 'src/util/WorldConfig.ts')
-const target = 'dist/engine289.mjs'
-const useEngine =
-  process.env.LOSTENGINE_STANDALONE !== '1' &&
-  fs.existsSync(packer) &&
-  fs.existsSync(config) &&
-  /\brevision:\s*289\b/.test(fs.readFileSync(config, 'utf8'))
-if (useEngine) {
-  const { runtime, gameFiles } = await import('./runtime.mjs')
-  await runtime(engine)
-  await runtime(engine, true)
-  await gameFiles()
+import { runtimes } from './packages/revisions/index.ts'
+import { checkEngine, checkClient, compilerDigest } from './packages/packer/runtime.ts'
+import { runtime, gameFiles } from './runtime.mjs'
+async function compiler(engine, target) {
   await build({
     stdin: {
       contents: `
@@ -45,6 +35,7 @@ if (useEngine) {
       loader: 'ts',
     },
     outfile: target,
+    nodePaths: [path.resolve('node_modules')],
     bundle: true,
     platform: 'node',
     format: 'esm',
@@ -89,18 +80,83 @@ if (useEngine) {
       },
     ],
   })
-  fs.copyFileSync(path.join(engine, 'src/3rdparty/bzip2-wasm/bzip2-1.0.8/bzip2.wasm'), 'dist/bzip2.wasm')
-  fs.copyFileSync(path.join(engine, 'data/raw/wordenc'), 'dist/wordenc')
-} else {
-  if (fs.existsSync(target)) fs.unlinkSync(target)
-  console.log('Standalone mode. Full compilation and play require .ai/LostCity/Engine revision 289.')
 }
-fs.copyFileSync('apps/desktop/play.mjs', 'dist/play.mjs')
-await build({
-  entryPoints: ['apps/desktop/controls.mjs'],
-  bundle: true,
-  platform: 'node',
-  format: 'esm',
-  target: 'node24',
-  outfile: 'dist/controls.mjs',
-})
+
+for (const adapter of runtimes) {
+  const { revision } = adapter
+  const directory = path.resolve('dist', adapter.directory)
+  const shared = '.ai/LostCity/Engine'
+  const preferred = revision === 289 ? shared : shared + '-' + revision
+  const engine = path.resolve(
+    process.env['LOSTENGINE_ENGINE_' + revision] || (fs.existsSync(preferred) ? preferred : shared),
+  )
+  const client = path.resolve(process.env['LOSTENGINE_CLIENT_' + revision] || engine)
+  fs.mkdirSync(directory, { recursive: true })
+  const info = { revision, version: adapter.version }
+  const target = path.join(directory, adapter.compiler)
+  for (const file of [
+    adapter.compiler,
+    adapter.launcher,
+    'integration.json',
+    'runtime',
+    'runtime-debug',
+    'controls.mjs',
+    'wordenc',
+    'bzip2.wasm',
+  ]) {
+    fs.rmSync(path.join(directory, file), { force: true, recursive: true })
+  }
+  if (revision === 289) fs.rmSync('dist/game-files.json', { force: true })
+  if (process.env.LOSTENGINE_STANDALONE === '1') {
+    info.compileIssue = 'Standalone build. Rebuild with Engine-TS ' + revision + ' to compile.'
+  } else {
+    try {
+      if (!fs.existsSync(engine))
+        throw Error(
+          'Missing Engine-TS ' + revision + '. Set LOSTENGINE_ENGINE_' + revision + ' at build time.',
+        )
+      checkEngine(adapter, fs.realpathSync(engine))
+    } catch (error) {
+      info.compileIssue = error.message
+    }
+    try {
+      if (!fs.existsSync(client)) throw Error('Set LOSTENGINE_CLIENT_' + revision + ' at build time.')
+      const root = fs.realpathSync(client)
+      info.clientDigest = checkClient(root, revision)
+      info.clientRoot = path.relative(directory, root)
+    } catch (error) {
+      info.playIssue = 'Client ' + revision + ' unavailable. ' + error.message
+    }
+    if (!info.compileIssue) {
+      await compiler(engine, target)
+      fs.copyFileSync(
+        path.join(engine, 'src/3rdparty/bzip2-wasm/bzip2-1.0.8/bzip2.wasm'),
+        path.join(directory, 'bzip2.wasm'),
+      )
+      fs.copyFileSync(path.join(engine, 'data/raw/wordenc'), path.join(directory, 'wordenc'))
+      info.compiler = compilerDigest(directory, adapter)
+      await runtime(engine, directory)
+      await runtime(engine, directory, true)
+      if (revision === 289) await gameFiles()
+      await build({
+        entryPoints: ['apps/desktop/controls.mjs', 'apps/desktop/play.mjs'],
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        target: 'node24',
+        external: ['node-forge', './controls.mjs'],
+        outdir: directory,
+        outExtension: { '.js': '.mjs' },
+      })
+    }
+  }
+  fs.writeFileSync(path.join(directory, 'integration.json'), JSON.stringify(info))
+  console.log(
+    'Revision ' +
+      revision +
+      ' · ' +
+      (info.compileIssue || 'compiler ready') +
+      ' · ' +
+      (info.playIssue || (info.compileIssue ? 'Play needs compiler' : 'Play ready')),
+  )
+}

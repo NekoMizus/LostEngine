@@ -21,6 +21,35 @@ export async function playMuted(app: ElectronApplication, page: Page) {
   return client
 }
 
+// Both supported clients draw the button labels into a 765 × 503 canvas.
+// Wait for the white lettering, including on machines still loading the client.
+export async function login(win: Page, user: string) {
+  const canvas = win.locator('canvas#canvas')
+  async function buttonReady(x: number, y: number) {
+    await expect
+      .poll(
+        () =>
+          canvas.evaluate(
+            (el, { x, y }) => {
+              const context = (el as HTMLCanvasElement).getContext('2d')!
+              const pixels = context.getImageData(x - 60, y - 12, 120, 24).data
+              return new Uint32Array(pixels.buffer).filter((p) => p === 0xffffffff).length
+            },
+            { x, y },
+          ),
+        { timeout: 20000 },
+      )
+      .toBeGreaterThan(60)
+  }
+  await buttonReady(462, 291)
+  await canvas.click({ position: { x: 462, y: 291 } })
+  await buttonReady(302, 321)
+  await win.keyboard.type(user, { delay: 30 })
+  await win.keyboard.press('Tab')
+  await win.keyboard.type('local', { delay: 30 })
+  await canvas.click({ position: { x: 302, y: 321 } })
+}
+
 export async function openMutedClient(app: ElectronApplication, address: string, partition: string) {
   expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
   const popup = app.waitForEvent('window')

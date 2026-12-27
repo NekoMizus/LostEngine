@@ -124,7 +124,7 @@ export function cookQuest(VarPlayerType, ScriptVarType, root) {
 
 export async function attachWorld(world, load, port, send, gate) {
   if (typeof world.processWorld !== 'function' || typeof world.removeNpc !== 'function')
-    throw Error('Live tools require the revision 289 world tick and NPC lifecycle.')
+    throw Error('Live tools require a supported world tick and NPC lifecycle.')
   const controls = process.env.LOSTENGINE_CONTROLS === '1'
   const { default: NpcType } = await load('cache/config/NpcType')
   const { default: ZoneMap } = await load('engine/zone/ZoneMap')

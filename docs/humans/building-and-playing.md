@@ -6,7 +6,7 @@ Save first for packing, compilation and normal Play. Choose [Play draft](playtes
 | --- | --- | --- |
 | Export the area on screen | **Pack map** | One map square |
 | Export every area | **Build → Pack all maps** | All project squares |
-| Check scripts and build the game data | **Build → Compile project · 289** | A game cache and server data |
+| Check scripts and build the game data | **Build → Compile project** for your revision | A game cache and server data |
 | Try your changes in the game | **Play** | A local game window |
 | Test without sound | **Play muted** | A local game window with all audio muted |
 | Try a pending map or source edit | **Play draft** | A temporary, muted copy of the world |
@@ -26,9 +26,9 @@ Click **Pack map**. After **Map build complete**, click **Show files**. For Lumb
 
 The folder also contains `server/maps` and a list of file sizes and checksums in `manifest.json`. From revision 244 onward, terrain and scenery also have compressed `.gz` copies. Revision 225 skips the older client preload archive.
 
-## Compile a revision 289 project
+## Compile a 289 or 291 project
 
-Compilation checks scripts and builds game data from a private copy of the saved project. Choose **Build → Compile project · 289**. It can reuse work from this session. Use **Clean compile** to start fresh if you're checking a build problem.
+Compilation checks scripts and builds game data from a private copy of the saved project. Choose **Build → Compile project · 289** or **Compile project · 291**. LostEngine reuses work from this session only for the same folder, revision and compiler. Switching projects or revisions stops Play and starts the next compilation clean. Use **Clean compile** to start fresh if you're checking a build problem.
 
 When you see **Project build complete**, choose **Show files**. The game data is in `data/pack`. The compiler's messages are in `build.log`. If compilation fails, check the on-screen error before retrying.
 
@@ -44,7 +44,22 @@ The editor stores exports under `builds` in its user data folder. A full build c
 
 ## When Compile or Play is unavailable
 
-Map packing works on its own. Full compilation needs a trusted revision 289 Engine-TS folder at `.ai/LostCity/Engine` inside LostEngine when the editor is built. Play also needs the bundled client, its page template and the local key in that folder.
+Choose **Build → Runtime status** to see the two checks. Map packing works on its own. Full compilation needs a trusted Engine-TS checkout for the selected revision when you build the editor. Play also needs the matching client, page template and private key. If the client is missing or from another revision, you can still compile.
+
+| Revision | Default Engine folder inside LostEngine |
+| --- | --- |
+| 289 | `.ai/LostCity/Engine` |
+| 291 | `.ai/LostCity/Engine-291`, verified Engine-TS commit `4da090d` with its bundled client |
+
+With a single 291 checkout you can also use `.ai/LostCity/Engine`. Keep Engine and client files separate from Content. Use a trusted copy of the indicated revision. To keep 291 elsewhere, run this from the LostEngine folder with your own paths.
+
+```sh
+LOSTENGINE_ENGINE_291=/path/to/Engine-291 LOSTENGINE_CONTENT=/path/to/Content-291 npm start
+```
+
+If the client lives separately, set `LOSTENGINE_CLIENT_291` to the folder containing `public/client`, `view/client.ejs` and `data/config/private.pem`. The variables ending in `_289` work the same way for 289. Keep the key private.
+
+With the original 291 Content open, expect **Compile · Ready** and **Play · Ready**. Compile and check for 2,168 verified streams. Choose **Play muted**, sign in, and search for the Cook under **Playtest tools → Entities** in Lumbridge. His spawn is at `3209, 3215` on plane 0.
 
 Ask the project maintainer for the prepared Engine checkout if you don't have it. Restart with `npm start` after setup. Check [compatibility](compatibility.md) and [troubleshooting](troubleshooting.md) if the buttons stay dimmed.
 

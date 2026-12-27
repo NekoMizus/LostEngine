@@ -1,6 +1,6 @@
 # Local playtesting
 
-Revision 289 · [Desktop IPC](desktop-api.md) · [Examples](../humans/playtesting.md). Types and command validation in `packages/core/playtest.ts`. Session state and late reply checks in `packages/core/play-session.ts`. Editor UI in `packages/editors/playtest.tsx`.
+Revisions 289 and 291 · [Desktop IPC](desktop-api.md) · [Examples](../humans/playtesting.md). Types and command validation in `packages/core/playtest.ts`. Session state and late reply checks in `packages/core/play-session.ts`. Editor UI in `packages/editors/playtest.tsx`.
 
 ## Session
 
@@ -20,7 +20,7 @@ Revision 289 · [Desktop IPC](desktop-api.md) · [Examples](../humans/playtestin
 
 ## Breakpoints
 
-`debug: true` uses only saved sources. `runtime.mjs` adds an instruction hook before the program counter advances and adjusts tick scheduling only in `dist/runtime-debug`. `break` toggles one of 32 exact file and line mappings after checking editor text, disk and the running copy. `apps/desktop/debugger.mjs` sends a bounded source excerpt, stack and typed locals.
+`debug: true` uses only saved sources. `runtime.mjs` adds an instruction hook before the program counter advances and adjusts tick scheduling only in the selected adapter’s `runtime-debug/` directory. `break` toggles one of 32 exact file and line mappings after checking editor text, disk and the running copy. `apps/desktop/debugger.mjs` sends a bounded source excerpt, stack and typed locals.
 
 The world runs on a worker thread. Main-thread child IPC validates the current pause token and wakes an atomic wait for `step` or `continue`. Step stops on a line change, call or loop back-edge of that execution. Pauses share 9 seconds per tick to avoid client timeout. Expiry clears breakpoints and resumes execution. Parent disconnect exits the child.
 

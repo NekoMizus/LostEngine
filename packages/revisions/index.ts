@@ -5,11 +5,38 @@ export interface MapCodec {
   parse(source: string, ids?: Ids): Square
   encode(data: Square): ReturnType<typeof packMap>
 }
+export interface RuntimeAdapter {
+  revision: 289 | 291
+  version: number
+  directory: string
+  compiler: string
+  store: 'blob-v1'
+  launcher: string
+}
+export const runtimes: RuntimeAdapter[] = [
+  {
+    revision: 289,
+    version: 1,
+    directory: '.',
+    compiler: 'engine289.mjs',
+    store: 'blob-v1',
+    launcher: 'play.mjs',
+  },
+  {
+    revision: 291,
+    version: 1,
+    directory: '291',
+    compiler: 'engine291.mjs',
+    store: 'blob-v1',
+    launcher: 'play.mjs',
+  },
+]
 export interface RevisionProfile {
   revision: number
   cache: 'legacy' | 'JS5'
   source?: string
   maps?: MapCodec
+  runtime?: RuntimeAdapter
 }
 export const legacy: RevisionProfile = {
   revision: 289,
@@ -23,7 +50,11 @@ export const js5: RevisionProfile = { revision: 500, cache: 'JS5' }
 export const sourceProfiles = [225, 244, 245.2, 254, 274, 289, 291].map((revision) => ({
   ...legacy,
   revision,
+  runtime: runtimes.find((adapter) => adapter.revision === revision),
 }))
+export function runtimeAdapter(revision: number) {
+  return sourceProfiles.find((p) => p.revision === revision)?.runtime
+}
 export function mapCodec(revision: number) {
   const codec = sourceProfiles.find((p) => p.revision === revision)?.maps
   if (!codec) throw Error('Map editing is unsupported for revision ' + revision)

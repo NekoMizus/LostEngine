@@ -1,6 +1,6 @@
 # LostEngine
 
-LostEngine is a desktop editor for LostCity Content. Explore a 3D map, change scenery and spawns, paint floors, inspect models and animations, and edit definitions and scripts. LostEngine packs maps independently and can launch the local LostCity runtime for a revision 289 playtest.
+LostEngine is a desktop editor for LostCity Content. Explore a 3D map, change scenery and spawns, paint floors, inspect models and animations, and edit definitions and scripts. LostEngine packs maps independently and can [compile and playtest revisions 289 and 291](docs/humans/building-and-playing.md#when-compile-or-play-is-unavailable) with matching local runtimes.
 
 ## Run the editor
 

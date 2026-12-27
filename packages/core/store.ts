@@ -1472,10 +1472,13 @@ export function previewGame() {
 }
 export function build(all: boolean | 'full' | 'clean' = false) {
   if (!ready()) return
-  return task(typeof all === 'string' ? 'Compiling revision 289' : 'Packing maps', async () => {
-    const result = await window.studio.build(typeof all === 'string' ? all : all ? '' : get().map)
-    set({ result, panel: 'build' })
-  })
+  return task(
+    typeof all === 'string' ? 'Compiling revision ' + get().project?.revision : 'Packing maps',
+    async () => {
+      const result = await window.studio.build(typeof all === 'string' ? all : all ? '' : get().map)
+      set({ result, panel: 'build' })
+    },
+  )
 }
 export function playDraft(patch?: Patch) {
   const s = get()

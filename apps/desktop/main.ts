@@ -1,3 +1,4 @@
+import { capabilities } from '../../packages/packer/runtime.ts'
 import { Playtests } from './playtest.ts'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import fs from 'node:fs'
@@ -134,15 +135,7 @@ app.whenReady().then(() => {
     process.env.LOSTENGINE_CONTENT ||
     (fs.existsSync(recent) ? fs.readFileSync(recent, 'utf8') : path.resolve('.ai/LostCity/Content'))
   let template: Template | undefined, parent: string | undefined, creation: AbortController | undefined
-  function integration(rev: number) {
-    const canCompile = rev === 289 && fs.existsSync(path.join(__dirname, 'engine289.mjs'))
-    const canPlay =
-      canCompile &&
-      ['data/config/private.pem', 'view/client.ejs', 'public/client'].every((file) =>
-        fs.existsSync(path.resolve(__dirname, '../.ai/LostCity/Engine', file)),
-      )
-    return { canCompile, canPlay }
-  }
+  const integration = (revision: number) => capabilities(__dirname, revision)
   ipcMain.on('dirty', (e, v, maps) => {
     if (e.senderFrame === window.webContents.mainFrame && !closing) {
       dirty = !!v
@@ -218,7 +211,10 @@ app.whenReady().then(() => {
           latest = ''
         }
         Object.assign(project, integration(project.revision))
-        if (project.playIssues?.length) project.canPlay = false
+        if (project.playIssues?.length) {
+          project.canPlay = false
+          project.playReason = project.playIssues[0]
+        }
         current = project.root
         revision = project.revision
         if (arg === 'choose' || op === 'createProject') {
@@ -291,7 +287,9 @@ app.whenReady().then(() => {
       return chosen.canceled ? null : send(op, chosen.filePaths[0])
     }
     if (op === 'play') {
-      if (revision !== 289) throw Error('Play requires revision 289.')
+      if (!revision) throw Error('Open a project before Play.')
+      const status = integration(revision)
+      if (!status.canPlay) throw Error(status.compileReason ?? status.playReason)
       const result = await play.start(arg.muted === true, arg.options)
       if (result.output) latest = result.output
       return result

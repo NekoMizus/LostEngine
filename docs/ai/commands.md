@@ -21,7 +21,7 @@ npm run pack:full -- <Content> <output>
 npm run pack -- .ai/LostCity/Content -
 # Compare unmodified 289 fixtures only
 npm run pack -- .ai/LostCity/Content - .ai/LostCity/Engine/data/raw/maps.crc
-# Export maps or compile full 289 project
+# Export maps or compile a full 289 or 291 project
 npm run pack -- .ai/LostCity/Content .lostengine/builds
 npm run pack:full -- .ai/LostCity/Content .lostengine/builds
 ```
@@ -35,7 +35,8 @@ After [staging and activation](releases.md), use `node start.mjs /path/to/operat
 ## Environment
 
 - `LOSTENGINE_CONTENT` → startup root and desktop test input. Fallback order is Electron userData `last-project.txt` → `.ai/LostCity/Content` at app startup. CLI requires explicit paths.
-- `LOSTENGINE_STANDALONE=1` at build → omit 289 bridge. Editing + map pack available.
-- Trusted `.ai/LostCity/Engine` revision 289 at build → optional compile. Play additionally needs `public/client`, `view/client.ejs`, `data/config/private.pem` there. Never commit local keys. World binds `127.0.0.1` on ephemeral port.
+- `LOSTENGINE_STANDALONE=1` at build → omit both runtime adapters. Editing + map pack available.
+- Build-time `LOSTENGINE_ENGINE_289` and `LOSTENGINE_ENGINE_291` default to `.ai/LostCity/Engine` and `.ai/LostCity/Engine-291`. Without a separate 291 folder the build checks `Engine` for 291 too. Use trusted [matching revisions](revisions.md#runtime-adapters) only.
+- `LOSTENGINE_CLIENT_289` and `LOSTENGINE_CLIENT_291` default to their respective Engine roots. Play requires the supported client files, template and matching key. Never commit local keys. World binds `127.0.0.1` on an ephemeral port.
 - Desktop outputs → Electron userData `builds/`. Full builds ~190 MB each, player saves inside build.
 - Project tools use separate userData paths for [save history](backups.md) (`saves.sqlite`), [map recovery](recovery.md) (`draft-*.json.gz`), [profile hints](revisions.md) (`profile-*.json`) and [inspectors](extensions.md) (`extensions/`). [Git Changes](git.md) uses an optional local `git` executable on `PATH`.

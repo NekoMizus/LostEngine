@@ -27,6 +27,8 @@ export type Project = {
   maps: string[]
   canCompile?: boolean
   canPlay?: boolean
+  compileReason?: string
+  playReason?: string
   start?: Point
   playIssues?: string[]
   labels: { name: string; x: number; z: number }[]

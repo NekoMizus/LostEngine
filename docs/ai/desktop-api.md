@@ -62,7 +62,7 @@ interface Desktop extends ContentProvider {
 
 | Call | Contract |
 | --- | --- |
-| `open` | default resolves startup folder. choose prompts + persists. reload retains revision. number overrides profile. Cancel/missing current root → null. |
+| `open` | default resolves startup folder. choose prompts + persists. reload retains revision. number overrides profile. Includes [runtime capabilities](revisions.md#runtime-adapters). Cancel/missing current root → null. |
 | `pickTemplate / pickParent / createProject / cancelProject` | [Project creation](projects.md) uses native picker paths retained by main. Creation activates the validated copy on success. |
 | `saveHistory / previewRestore / restore` | [Backups](backups.md) scoped to project and revision. Preview a saved batch before restore. |
 | `checkpoint / recovery / resume / discardDraft / onKeepDraft` | [Map recovery](recovery.md) in user data. Recheck checkpoint ID on resume or confirmed discard. |
@@ -82,7 +82,7 @@ interface Desktop extends ContentProvider {
 | `previewGame / exportGame / discardGame` | [Local game](local-game.md) snapshot, native destination picker and cleanup. |
 | `build` | Square name → one. Empty string → all. `full` → reuse eligible previous output. `clean` → fresh. [BuildResult](packing.md) |
 | `listPrefabs / editPrefab` | [Prefab storage](#prefab-storage) scoped to the active project and revision. |
-| `play` | [Local 289 playtest](playtesting.md). Replaces the previous world. Only `true` mutes all of its windows before navigation. Draft results omit the export path. |
+| `play` | [Local 289 or 291 playtest](playtesting.md). Replaces the previous world. Only `true` mutes all of its windows before navigation. Draft results omit the export path. |
 | `onPlay / playControl` | Subscribe before starting. Use the current status ID for every command. Dispose the subscription on unmount. Only the editor main frame may issue these calls. |
 | `cancelPlay` | Abort the active launch and stop the current world. For a running session prefer the ID-scoped `stop` command. |
 | `cacheOpen` | true + latest output → `data/pack` under it. Otherwise picker, cancel → null. Call before [groups/inspect](cache.md). |

@@ -1,10 +1,10 @@
-// Compile the local 289 runtime without executing its setup scripts or writing into Engine.
+// Compile the local runtime without executing its setup scripts or writing into Engine.
 import { build } from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
-export async function runtime(engine, debug = false) {
+export async function runtime(engine, directory, debug = false) {
   const root = path.join(engine, 'src')
-  const outdir = path.resolve(debug ? 'dist/runtime-debug' : 'dist/runtime')
+  const outdir = path.resolve(directory, debug ? 'runtime-debug' : 'runtime')
   const entries = fs
     .readdirSync(root, { recursive: true })
     .filter((f) => f.endsWith('.ts'))

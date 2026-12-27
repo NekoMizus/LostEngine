@@ -2,7 +2,7 @@ import { detect } from '../revisions/detect.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import { crc32, gzipSync } from 'node:zlib'
-import { mapCodec } from '../revisions/index.ts'
+import { mapCodec, runtimeAdapter } from '../revisions/index.ts'
 import type { Ids } from '../formats/map.ts'
 import { readText, walk } from '../core/files.ts'
 export interface BuildPipeline {
@@ -15,6 +15,7 @@ export type BuildResult = {
   verified: number
   bytes: number
   full?: boolean
+  revision?: number
   log?: string
 }
 function record(key: string, value: Uint8Array) {
@@ -112,26 +113,31 @@ export class MapBuild implements BuildPipeline {
   }
 }
 
-// Read the append-only 289 map store independently of the Engine process.
-export function verifyStore(src: string, file: string) {
+// Both verified adapters use the append-only BlobStore. Don't assume that
+// source format compatibility implies a compatible compiler output.
+export function verifyStore(src: string, file: string, revision = 289) {
+  if (runtimeAdapter(revision)?.store !== 'blob-v1')
+    throw Error('Unsupported map store for revision ' + revision)
   const data = fs.readFileSync(file)
   const records = new Map<string, Buffer>()
   let pos = 0
   while (pos < data.length) {
+    if (data.length - pos < 7) throw Error('Invalid map store header')
     const op = data[pos],
       keySize = data.readUInt16BE(pos + 1),
       size = data.readUInt32BE(pos + 3)
     pos += 7
     const name = data.toString('utf8', pos, pos + keySize)
     pos += keySize
-    if (pos + size > data.length || ![1, 2].includes(op)) throw Error('Invalid map store')
+    if (!keySize || pos + size > data.length || ![1, 2].includes(op)) throw Error('Invalid map store')
     if (op === 1) records.set(name, data.subarray(pos, pos + size))
     else records.delete(name)
     pos += size
   }
   const names = mapNames(src),
     ids = mapIds(src),
-    codec = mapCodec(289)
+    codec = mapCodec(revision)
+  if (!names.length) throw Error('No maps to verify')
   let verified = 0,
     bytes = 0
   for (const name of names) {
@@ -143,5 +149,7 @@ export function verifyStore(src: string, file: string) {
       bytes += stream.length
     }
   }
+  if (records.size !== verified + 1 || !records.get('ready')?.equals(Uint8Array.of(1)))
+    throw Error('Unexpected map streams or incomplete map store')
   return { squares: names.length, streams: verified, bytes, verified }
 }

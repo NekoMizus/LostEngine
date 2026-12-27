@@ -17,6 +17,8 @@ export type Template = {
   bytes: number
   canCompile?: boolean
   canPlay?: boolean
+  compileReason?: string
+  playReason?: string
 }
 export type ProjectOptions = { name: string; landscape?: Landscape }
 
