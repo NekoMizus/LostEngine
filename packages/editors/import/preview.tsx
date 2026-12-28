@@ -3,6 +3,7 @@ import { Box, Image, Layers, Minus, Pause, Play, Plus, RotateCcw } from 'lucide-
 import * as T from 'three'
 import type { Project } from '../../core/api.ts'
 import type { AssetView } from '../../core/import/api.ts'
+import { decodeModel } from '../../formats/model.ts'
 import { Assets } from '../../renderer/assets.ts'
 import { lighting } from '../../renderer/scene.ts'
 import { drawScene } from '../../ui/widgets.tsx'
@@ -61,7 +62,10 @@ function Scene({
       animationIds: new Map(),
       textures: Object.fromEntries(mesh.textures.map((t) => [t.symbol, t.bytes])),
     }
-    return new Assets(project)
+    const assets = new Assets(project)
+    for (const [name, subunits] of Object.entries(mesh.fractions ?? {}))
+      assets.models.set(name, decodeModel(mesh.models[name], subunits))
+    return assets
   }, [mesh])
   useEffect(() => {
     let live = true
@@ -365,10 +369,12 @@ function Panel({ components }: { components: NonNullable<AssetView['components']
 
 export function Preview({
   views,
+  labels,
   comparing,
   paused,
 }: {
   views: AssetView[]
+  labels?: string[]
   comparing: boolean
   paused: boolean
 }) {
@@ -396,7 +402,7 @@ export function Preview({
     play(false)
     showSheet(source.kind === 'font')
     pick(['animset', 'seq'].includes(source.kind) && geo?.clips.length ? 0 : -1)
-  }, [source.id, source.kind])
+  }, [source.id, source.kind, geo?.clips.length, labels?.at(-1)])
   const zoom = !!(geo || graphic)
   return (
     <div className="libPreview">
@@ -404,12 +410,12 @@ export function Preview({
         {views.map((v, i) => {
           const current = views.length > 1 && !i
           const mesh = v.mesh
-          const color = v.kind === 'flo' && v.fields?.colour
-          const visual = !!(mesh || v.graphic || v.map || v.components || v.audio || color)
+          const color = v.materialColour ?? (v.kind === 'flo' ? v.fields?.colour : undefined)
+          const visual = !!(mesh || v.graphic || v.map || v.components || v.audio || color !== undefined)
           return (
             <div className="libView" key={v.kind + v.id + i}>
               <div>
-                <b>{current ? 'Current' : comparing ? 'Incoming' : 'Preview'}</b>
+                <b>{labels?.[i] ?? (current ? 'Current' : comparing ? 'Incoming' : 'Preview')}</b>
                 <span title={v.title}>{v.title}</span>
               </div>
               {visual && (
@@ -433,7 +439,7 @@ export function Preview({
                     <Square data={v.map} plane={plane} layer={layer} />
                   ) : v.components ? (
                     <Panel components={v.components} />
-                  ) : color ? (
+                  ) : color !== undefined ? (
                     <div
                       className="libSwatch"
                       style={{ backgroundColor: '#' + (+color & 0xffffff).toString(16).padStart(6, '0') }}
@@ -444,7 +450,9 @@ export function Preview({
               {v.warning && <div className="libWarn">{v.warning}</div>}
               <small>
                 {v.size ? size(v.size) + ' · ' : ''}
-                {v.graphic ? (
+                {v.materialColour !== undefined ? (
+                  'Average material colour'
+                ) : v.graphic ? (
                   <>
                     <Image />
                     {v.graphic.width} × {v.graphic.height} · {v.graphic.count}{' '}

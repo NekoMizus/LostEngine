@@ -7,6 +7,8 @@ import { convertSynth } from '../../formats/synth.ts'
 import { suffixes } from '../../formats/definitions.ts'
 import { maxDefinitionId } from '../../revisions/index.ts'
 import { assetFields, Comparison, copyIssue, different, updateIssue, available } from './matching.ts'
+import { Converter } from './conversion.ts'
+import { NativeMotion, subjectFor } from './motion.ts'
 import { label, packFor, sceneryPrefix, title, type Asset, type Catalog, type Resolve } from './catalog.ts'
 import {
   categories,
@@ -30,6 +32,8 @@ export type Decision = {
   asset: Asset
   choice: Choice
   fields?: Set<string>
+  painted?: Map<string, string>
+  motionUsers?: Asset[]
   required: boolean
 }
 export type Registration = { pack: string; id: number; symbol: string }
@@ -81,25 +85,30 @@ function numbered(names: Map<string, number>) {
 }
 
 export class Selection {
+  readonly converter: Converter
+  readonly motion = new NativeMotion()
   readonly comparison: Comparison
   readonly source: Catalog
   readonly destination?: Catalog
   readonly choices = new Map<string, Choice>()
   readonly decisions = new Map<string, Decision>()
+  // Destination key to the source which will replace it in this batch.
+  readonly updates = new Map<string, string>()
   readonly issues = new Map<string, string>()
   readonly assigned = new Map<string, Assigned>()
   readonly registrations: Registration[] = []
   readonly scenery = new Map<string, string[]>()
-  readonly copies: { source: string; symbol: string }[] = []
+  readonly copies: { source: string; symbol: string; paint?: Asset['baked'] }[] = []
   readonly frameNames: Map<number, string>
   private existingFrames: Map<number, string>
   private next = new Map<string, number>()
   private taken = new Map<string, Set<string>>()
   private families = new Set<string>()
   private suffixNumbers = new Map<string, number>()
-  private browse: Asset[]
+  private browse: string[]
   constructor(comparison: Comparison) {
     this.comparison = comparison
+    this.converter = new Converter(comparison)
     this.source = comparison.source
     this.destination = comparison.target
     this.existingFrames = numbered(this.destination?.packs.get('anim') ?? new Map())
@@ -107,9 +116,14 @@ export class Selection {
     const order = this.destination
       ? ['updated', 'new', 'ambiguous', 'same', 'incompatible', 'unreadable']
       : ['view', 'incompatible', 'unreadable']
-    this.browse = [...this.source.items.values()].sort(
-      (a, b) => order.indexOf(this.status(a)) - order.indexOf(this.status(b)),
-    )
+    this.browse = [...this.source.items.values()]
+      .sort((a, b) => order.indexOf(this.status(a)) - order.indexOf(this.status(b)))
+      .map((row) => row.key)
+  }
+  private conversion(item: Asset) {
+    if (!this.destination) return
+    if (item.conversion) return 'converted'
+    if (this.converter.features(item)) return 'available'
   }
   private status(item: Asset) {
     return this.comparison.matches.get(item.key)!.status
@@ -124,6 +138,7 @@ export class Selection {
       name: title(item),
       symbol: item.symbol,
       ...match,
+      conversion: this.conversion(item),
       choice: decision?.choice ?? this.choices.get(item.key),
       required: decision?.required,
       issue: this.issues.get(item.key),
@@ -132,7 +147,11 @@ export class Selection {
   describe(k: string) {
     return this.row(this.comparison.get(k))
   }
-  private *filtered(filter: Filter) {
+  *filtered(filter: Filter) {
+    check(
+      !filter.conversion || ['available', 'converted'].includes(filter.conversion),
+      'Invalid conversion filter',
+    )
     check(!filter.kind || Object.hasOwn(categories, filter.kind), 'Unknown asset category')
     check(!filter.status || Object.hasOwn(statuses, filter.status), 'Unknown change type')
     check(typeof filter.query === 'string' && filter.query.length <= 240, 'Search within 240 characters.')
@@ -140,8 +159,10 @@ export class Selection {
     const ids = words.filter((t) => t.startsWith('#')).map((t) => t.slice(1))
     const path = this.source.content ? undefined : words.find((t) => /^\d+\/\d+(?:\/-?\d+)?$/.test(t))
     const terms = words.filter((t) => t !== path && !t.startsWith('#'))
-    for (const item of this.browse) {
+    for (const k of this.browse) {
+      const item = this.comparison.get(k)
       if (filter.kind && filter.kind !== item.kind) continue
+      if (filter.conversion && filter.conversion !== this.conversion(item)) continue
       const m = this.comparison.matches.get(item.key)!
       if (
         (filter.status && filter.status !== m.status) ||
@@ -163,6 +184,9 @@ export class Selection {
           target?.symbol,
           target?.title,
           m.reason,
+          this.converter.failures.get(item.key),
+          item.conversion?.report.style,
+          item.conversion?.report.notes.join(' '),
           this.issues.get(item.key),
           ...item.aliases.map((a) => a.name),
           this.assigned.get(item.key)?.symbol,
@@ -179,11 +203,17 @@ export class Selection {
     const rows: ResultRow[] = [],
       counts: LibraryPage['counts'] = {},
       kinds: LibraryPage['kinds'] = {}
+    let convertible = 0,
+      converted = 0
     let total = 0,
       additions = 0,
       updates = 0
     for (const item of this.filtered(filter)) {
       const status = this.status(item)
+      const conversion = this.conversion(item)
+      const action = this.choices.get(item.key)?.action
+      if (conversion === 'available' && action !== 'skip' && action !== 'reuse') convertible++
+      if (conversion === 'converted') converted++
       if (!this.choices.has(item.key)) {
         if (status === 'new') additions++
         if (status === 'updated' && !this.comparison.matches.get(item.key)?.manual) updates++
@@ -192,13 +222,17 @@ export class Selection {
       kinds[item.kind] = (kinds[item.kind] ?? 0) + 1
       if (total++ >= offset && rows.length < chunk) rows.push(this.row(item))
     }
-    return { total, additions, updates, rows, counts, kinds, summary: this.summary() }
+    return { total, additions, updates, convertible, converted, rows, counts, kinds, summary: this.summary() }
   }
   summary(): SelectionSummary {
     let added = 0,
       updated = 0,
       required = 0
-    for (const { choice, required: auto } of this.decisions.values()) {
+    let converted = 0,
+      replacements = 0
+    for (const { asset, choice, required: auto, motionUsers } of this.decisions.values()) {
+      if (asset.conversion && choice.action !== 'reuse') converted++
+      if (motionUsers?.length) replacements++
       if (choice.action === 'add') added++
       if (choice.action === 'update') updated++
       if (auto) required++
@@ -206,11 +240,26 @@ export class Selection {
     const problems = [...this.issues].slice(0, 50).map(([key, reason]) => ({ key, reason }))
     added += this.copies.length
     required += this.copies.length
-    return { choices: this.choices.size, added, updated, required, issues: this.issues.size, problems }
+    for (const copy of this.copies)
+      if (copy.paint && this.source.items.get(copy.source)?.conversion) converted++
+    return {
+      choices: this.choices.size,
+      added,
+      updated,
+      required,
+      issues: this.issues.size,
+      problems,
+      converted,
+      replacements,
+    }
   }
   target(k: string) {
     const id = this.choices.get(k)?.target ?? this.comparison.matches.get(k)?.target
     return this.comparison.current(id)
+  }
+  projectArtwork(k: string) {
+    const incoming = this.updates.get(k)
+    return incoming ? this.source.items.get(incoming) : this.destination?.items.get(k)
   }
   change(change: ChangeChoice) {
     const dest = this.destination
@@ -252,6 +301,7 @@ export class Selection {
       if (!choice) this.choices.delete(key)
       else {
         const { action, fields, symbol, target } = choice
+        let subject: string | undefined
         check(['add', 'update', 'reuse', 'skip'].includes(action), 'Invalid asset choice')
         check(
           symbol === undefined || (action === 'add' && typeof symbol === 'string' && validSymbol(symbol)),
@@ -280,6 +330,14 @@ export class Selection {
           if (action === 'update') {
             const issue = updateIssue(dest, item, current)
             check(!issue, issue!)
+          } else if (item.unsupportedMotion) {
+            check(
+              item.kind === 'seq' && typeof choice.subject === 'string' && choice.subject,
+              'Preview and approve the project animation on its sequence.',
+            )
+            const actor = subjectFor(this.source, item, choice.subject)
+            this.motion.approve(this, item, current, actor)
+            subject = actor!.key
           }
         }
         this.choices.set(key, {
@@ -287,6 +345,7 @@ export class Selection {
           target: action === 'reuse' || action === 'update' ? target : undefined,
           fields,
           symbol,
+          subject,
         })
       }
     }
@@ -320,11 +379,17 @@ export class Selection {
     const revision = +this.destination!.profile
     const after: Fields = item.map
       ? mappedLayers(item.map, this.mapResolver(current))
-      : assetFields(this.source, item, this.inspect)
+      : assetFields(this.source, item, (link) =>
+          item.baked && link.key.startsWith('model:')
+            ? '[private copy of ' + link.key + ']'
+            : this.inspect(link),
+        )
     const before = assetFields(this.destination!, current, this.old)
     if (item.fields && item.links.some(({ field }) => before[field] !== after[field])) {
       const equivalent = this.comparison.equivalentFields(item, current)
-      for (const link of item.links) if (this.choices.has(link.key)) equivalent.delete(link.field)
+      for (const link of item.links)
+        if (this.choices.has(link.key) || (item.baked && link.key.startsWith('model:')))
+          equivalent.delete(link.field)
       for (const field of equivalent) after[field] = before[field]
     }
     return different(this.source, item, current, before, after).map((c) => {
@@ -350,6 +415,7 @@ export class Selection {
   refresh() {
     this.issues.clear()
     this.decisions.clear()
+    this.updates.clear()
     this.assigned.clear()
     this.registrations.length = 0
     this.scenery.clear()
@@ -358,7 +424,6 @@ export class Selection {
     for (const [id, name] of this.existingFrames) this.frameNames.set(id, name)
     const queue = [...this.choices.keys()],
       queued = new Set(queue)
-    const claimed = new Map<string, string>()
     // Breadth first traversal handles cyclic stack variants without recursion.
     for (let i = 0; i < queue.length; i++) {
       const k = queue[i]
@@ -371,9 +436,9 @@ export class Selection {
       this.decisions.set(k, { asset, choice, required: !explicit, fields })
       if (choice.action === 'reuse') continue
       if (choice.action === 'update') {
-        const other = claimed.get(choice.target!)
+        const other = this.updates.get(choice.target!)
         if (other) this.issue(k, 'Another selection also replaces this asset · ' + other)
-        claimed.set(choice.target!, k)
+        this.updates.set(choice.target!, k)
         if (fields && !fields.size) this.issue(k, 'Select at least one changed field or layer.')
       }
       if (choice.action === 'add' && asset.map && (!fields?.has('MAP') || !fields.has('LOC')))
@@ -387,6 +452,19 @@ export class Selection {
         }
         const m = this.comparison.matches.get(link.key)!,
           pick = this.choices.get(link.key)
+        if (asset.baked && dep.kind === 'model') {
+          // This model is an input to a private copy, never an implicit
+          // replacement for a shared project model.
+          const message =
+            pick?.action === 'skip' || pick?.action === 'reuse'
+              ? 'Clear the skip or reuse choice to make a private colour variant.'
+              : dep.error
+          if (message) {
+            this.issue(link.key, message)
+            this.issue(k, 'Resolve the model for this colour variant · ' + label(dep))
+          }
+          continue
+        }
         if (pick && pick.action !== 'skip') continue
         if (m.target) continue
         if (m.status === 'new' && !pick) {
@@ -418,6 +496,25 @@ export class Selection {
     }
     this.checkMedia()
     for (const [k, d] of this.decisions) {
+      if (d.choice.subject) {
+        const target = this.comparison.current(d.choice.target)!
+        // An approval alone writes nothing. Count it only when a selected
+        // definition actually uses this sequence in a chosen field.
+        d.motionUsers = []
+        for (const parent of this.source.referrers.get(k) ?? []) {
+          const actor = this.decisions.get(parent)
+          if (!actor || actor.choice.action === 'reuse') continue
+          if (!actor.fields || actor.asset.links.some((l) => l.key === k && actor.fields!.has(l.field)))
+            d.motionUsers.push(actor.asset)
+        }
+        if (!d.motionUsers.length) continue
+        try {
+          this.motion.checkApproval(this, d.asset, target, this.source.items.get(d.choice.subject))
+          for (const actor of d.motionUsers) this.motion.validate(this, target, actor)
+        } catch (e) {
+          this.issue(k, problem(e))
+        }
+      }
       if (d.choice.action === 'reuse') continue
       if (d.asset.fields && !this.issues.has(k)) {
         const values = { ...this.assigned.get(k)?.current?.fields }
@@ -430,6 +527,7 @@ export class Selection {
         }
         try {
           checkFields(+this.destination!.profile, d.asset.kind, d.fields ? values : d.asset.fields)
+          if (d.asset.baked) this.arrangePaint(d, values)
         } catch (e) {
           this.issue(k, problem(e))
         }
@@ -448,6 +546,7 @@ export class Selection {
       }
       for (const l of d.asset.links) {
         if (d.fields && !d.fields.has(l.field)) continue
+        if (d.asset.baked && l.key.startsWith('model:')) continue
         const id = this.binding(l.key)
         if (!id) this.issue(k, 'Missing match for ' + l.key)
         else if (l.index !== undefined && id.frames?.[l.index] === undefined)
@@ -495,12 +594,32 @@ export class Selection {
       }
     }
   }
+  private arrangePaint(decision: Decision, values: Fields) {
+    const { asset, fields } = decision
+    const parts = asset.links.filter((l) => l.key.startsWith('model:'))
+    if (fields) {
+      if (!parts.some((l) => fields.has(l.field)) && ![...fields].some((k) => /^re(col|tex)/.test(k))) return
+      check(
+        parts.every((l) => fields.has(l.field)) && !Object.keys(values).some((k) => /^re(col|tex)/.test(k)),
+        'Select all painted model fields and remove the old colour and texture pairs together.',
+      )
+    }
+    if (asset.kind === 'loc') return // Shape suffixes are allocated together by arrange().
+    const names = (decision.painted = new Map<string, string>())
+    for (const part of parts) {
+      if (names.has(part.key)) continue
+      const symbol = this.unique('model', this.assigned.get(asset.key)!.symbol.slice(0, 28) + '_paint')
+      this.register('model', symbol)
+      names.set(part.key, symbol)
+      this.copies.push({ source: part.key, symbol, paint: asset.baked })
+    }
+  }
   // A loc model field makes the compiler collect *all* shape suffixes
   // present for that stem. Isolate incompatible families with reviewed copies.
   private arrange(item: Asset) {
     const parts = item.parts!.map(({ id, shape }) => {
       const k = this.source.ref('model', id),
-        symbol = this.binding(k)?.symbol
+        symbol = item.baked ? k : this.binding(k)?.symbol
       check(symbol, 'Missing scenery model ' + id)
       const suffix = suffixes[shape]
       return {
@@ -513,15 +632,17 @@ export class Selection {
     })
     const names = this.taken.get('model')!
     const stems = new Set(parts.map((p) => p.base))
-    const fits = [...stems].every(
-      (base) =>
-        base &&
-        suffixes.every(
-          (suffix, shape) =>
-            names.has((base + suffix).toLowerCase()) ===
-            parts.some((p) => p.base === base && p.shape === shape),
-        ),
-    )
+    const fits =
+      !item.baked &&
+      [...stems].every(
+        (base) =>
+          base &&
+          suffixes.every(
+            (suffix, shape) =>
+              names.has((base + suffix).toLowerCase()) ===
+              parts.some((p) => p.base === base && p.shape === shape),
+          ),
+      )
     let result = [...stems]
     if (!fits || new Set(parts.map((p) => p.symbol + '/' + p.shape)).size !== parts.length) {
       result = []
@@ -546,6 +667,7 @@ export class Selection {
         // Give an otherwise unused new part its final shape suffix in the
         // first place. Shared models and explicit names need an isolated copy.
         if (
+          !item.baked &&
           assigned?.registration &&
           this.decisions.get(p.key)?.required &&
           this.source.referrers.get(p.key)?.size === 1 &&
@@ -556,7 +678,7 @@ export class Selection {
           names.add(symbol)
         } else {
           this.register('model', symbol)
-          this.copies.push({ source: p.key, symbol })
+          this.copies.push({ source: p.key, symbol, paint: item.baked })
         }
       }
     }

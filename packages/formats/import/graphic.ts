@@ -163,3 +163,75 @@ export async function toPng(graphic: Graphic, columns = imageInfo(graphic).colum
     'image/png',
   )
 }
+
+// Build 681 stores one presence byte per material, then columns for present
+// entries only. Use the packed average colour without evaluating procedural
+// shaders or assuming that a material ID is a sprite ID.
+export function materialColours(data: Buffer) {
+  const r = new R(data)
+  const present = r.bytes(r.u16())
+  check(
+    present.every((n) => n <= 1),
+    'Unknown material table flags',
+  )
+  const count = present.filter(Boolean).length
+  check(data.length === 2 + present.length + 23 * count, 'Unknown material table layout')
+  r.bytes(count * 7)
+  const result = new Map<number, number>()
+  for (const [id, flag] of present.entries()) if (flag) result.set(id, r.u16())
+  return result
+}
+
+// Check the 681 graph envelope before offering an average-colour fallback.
+// Three outputs select graph nodes. Never interpret unknown operations.
+export function materialGraph(data: Buffer) {
+  const nodes = data[0]
+  return (
+    nodes > 0 &&
+    data.length >= 1 + 4 * nodes + 13 &&
+    data[1] === 0 &&
+    data.subarray(-13, -10).every((n) => n < nodes) &&
+    data.subarray(-10, -6).every((n) => n <= 1)
+  )
+}
+
+// The single-sprite material template in 681 starts with a sprite sampler
+// (operation 39). Other graphs can still supply a material colour.
+export function materialSprite(data: Buffer) {
+  if (data.length !== 31 || !data.subarray(0, 6).equals(Buffer.of(3, 0, 39, 1, 1, 0))) return
+  if (!data.subarray(8, 17).equals(Buffer.of(1, 0, 1, 0, 2, 0, 1, 1, 0))) return
+  return data.readUInt16BE(6)
+}
+
+export function staticTexture(bytes: Buffer) {
+  const r = new R(bytes)
+  const average = r.u16()
+  check(r.u8() <= 1, 'Unknown texture flag')
+  const count = r.u8()
+  check(count >= 1 && count <= 4, 'Invalid texture layers')
+  const sprites = Array.from({ length: count }, () => r.u16())
+  r.bytes((count - 1) * 2)
+  const tints = sprites.map(() => r.i32())
+  const direction = r.u8()
+  check(direction <= 4, 'Unknown texture animation')
+  r.u8()
+  r.end()
+  const reasons = []
+  if (direction) reasons.push('Texture animation frozen')
+  if (count > 1) reasons.push('Only the base texture layer is kept')
+  if (tints.some(Boolean)) reasons.push('Texture tint approximated')
+  return { average, sprite: sprites[0], tint: tints[0], reasons }
+}
+
+export function tintGraphic(source: Graphic, tint: number) {
+  if (!tint) return source
+  check(tint >>> 24 === 3, 'Unknown texture tint')
+  const data = Buffer.from(source.data)
+  for (let i = 0; i < data.length; i += 4) {
+    const light = data[i]
+    if (light !== data[i + 1] || light !== data[i + 2]) continue
+    for (let channel = 0; channel < 3; channel++)
+      data[i + channel] = (light * ((tint >> (16 - channel * 8)) & 255)) >> 8
+  }
+  return { ...source, data }
+}

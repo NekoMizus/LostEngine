@@ -75,7 +75,7 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 - [Stage, activate and roll back a server release](releases.md)
 - [Play a draft, inspect a live world and debug scripts](playtesting.md)
 - [Compare saved and draft melee fights](playtesting.md#compare-melee-fights)
-- [View assets, compare revisions and import selected changes](asset-import.md)
+- [View assets, compare revisions, convert HD artwork and import changes](asset-import.md)
 - [Look inside a cache](cache-browser.md) or [export a legacy copy](cache-browser.md#export-a-legacy-cache-copy)
 - [Check supported versions](compatibility.md)
 - [Fix a problem](troubleshooting.md)

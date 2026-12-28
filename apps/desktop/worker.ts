@@ -153,6 +153,7 @@ parentPort!.on('message', (request) => {
       'createProject',
       'pickLibrary',
       'scanLibrary',
+      'convertAssets',
       'reviewAssets',
       'applyAssets',
       'scanCache',
@@ -212,6 +213,9 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         break
       case 'chooseAssets':
         library.choose(arg.id, arg.change)
+        break
+      case 'convertAssets':
+        value = await library.convert(arg.id, arg.request, progress)
         break
       case 'reviewAssets':
         value = await library.review(arg, progress)

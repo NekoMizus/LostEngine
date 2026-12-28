@@ -1,11 +1,118 @@
 import { hsl15 } from '../colour.ts'
 import { Reader as R } from '../../cache/container.ts'
 import { check } from '../../cache/checks.ts'
+import { distance, rgbOf } from './palette.ts'
+import { UnsupportedMotion } from './animation.ts'
 
 export type Fields = Record<string, string>
 export type Part = { id: string; shape: number }
+export type SourcePaint = {
+  pairs: [number, number][]
+  textures?: Map<number, number>
+  bake?: boolean
+}
+export const paintWarnings = {
+  replacement: 'Replacement colours approximated in RGB15',
+  colour: 'These colours require private model copies with the substitutions applied to their faces',
+  material: 'Material substitutions require private model copies. Baked surfaces use static colours',
+}
 const rgb = new Map<number, number>()
-for (let n = 32767; n >= 0; n--) rgb.set(hsl15(n), n)
+const higherCodes = new Map<number, number>()
+for (let n = 32767; n >= 0; n--) {
+  const word = hsl15(n)
+  const previous = rgb.get(word)
+  if (n < 100 && previous !== undefined && previous >= 100) higherCodes.set(word, previous)
+  rgb.set(word, n)
+}
+function sourceColour(word: number) {
+  const code = rgb.get(word)
+  check(
+    code !== undefined,
+    'Unrepresentable recolour source ' + word + '. Changing it could repaint other faces.',
+  )
+  return code
+}
+// Compare the colours the client will actually display after the compiler
+// packs RGB15. Quantizing the preview RGB directly would apply gamma twice.
+const representable = [...rgb, ...higherCodes].map(([word, code]) => ({ code, colour: rgbOf(word) }))
+const approximations = new Map<number, number>()
+function replacement(value: number, index: number, metadata: Fields, losses?: Set<string>, minimum = 0) {
+  const exact = rgb.get(value)
+  if (!losses || (exact !== undefined && exact >= minimum)) return exact
+  if (higherCodes.has(value)) return higherCodes.get(value)
+  metadata['recolour ' + index] = String(value)
+  losses.add(paintWarnings.replacement)
+  const key = minimum * 65536 + value
+  const cached = approximations.get(key)
+  if (cached !== undefined) return cached
+  const colour = rgbOf(value)
+  let best = Infinity,
+    code = 0
+  for (const p of representable) {
+    if (p.code < minimum) continue
+    const score = distance(colour, p.colour)
+    if (score < best) {
+      best = score
+      code = p.code
+    }
+  }
+  approximations.set(key, code)
+  return code
+}
+
+function recolours(
+  r: R,
+  kind: string,
+  fields: Fields,
+  metadata: Fields,
+  losses?: Set<string>,
+  paint?: SourcePaint,
+  legacy = false,
+) {
+  const n = r.u8()
+  const pairs = Array.from({ length: n }, (): [number, number] => [r.u16(), r.u16()])
+  const direct = (s: number, d: number) => (kind === 'npc' || kind === 'obj') && s < 100 && d < 100
+  const limit = kind === 'spotanim' || kind === 'idk' ? 6 : 9
+  if (paint) {
+    check(!paint.pairs.length, 'Duplicate colour table')
+    paint.pairs = pairs
+    if (losses && (n > limit || pairs.some(([s, d]) => !direct(s, d) && !rgb.has(s)))) {
+      paint.bake = true
+      metadata['Face colours'] = pairs.map(([s, d]) => s + ' → ' + d).join(', ')
+      losses.add(paintWarnings.colour)
+      return
+    }
+  }
+  check(n <= limit, 'Too many recolours')
+  for (const [j, [a, d]] of pairs.entries()) {
+    const i = j + 1
+    if (legacy && kind === 'loc' && a < 50 && d < 50) {
+      fields['retex' + i + 's'] = String(a)
+      fields['retex' + i + 'd'] = String(d)
+      continue
+    }
+    const raw = direct(a, d)
+    const threshold = kind === 'npc' || kind === 'obj'
+    let src = raw ? a : sourceColour(a)
+    if (losses && !raw && threshold && src < 100 && (rgb.get(d) ?? 0) < 100) src = higherCodes.get(a) ?? src
+    // The packer writes two low numbers verbatim, bypassing RGB15.
+    const dst = raw ? d : replacement(d, i, metadata, losses, threshold && src < 100 ? 100 : 0)
+    check(dst !== undefined && (raw || !threshold || src >= 100 || dst >= 100), 'Unrepresentable recolour')
+    fields['recol' + i + 's'] = String(src)
+    fields['recol' + i + 'd'] = String(dst)
+  }
+}
+function textures(r: R, paint: SourcePaint) {
+  check(!paint.textures, 'Duplicate texture table')
+  paint.textures = new Map()
+  for (let n = r.u8(); n; n--) {
+    const from = r.u16(),
+      to = r.u16()
+    check(from !== 65535, 'Cannot create texture axes on previously untextured faces')
+    check(!paint.textures.has(from) || paint.textures.get(from) === to, 'Conflicting texture substitutions')
+    paint.textures.set(from, to)
+  }
+}
 const simple: Record<string, Record<number, string>> = {
   loc: {
     14: 'width:b',
@@ -94,7 +201,14 @@ function text(r: R, legacy: boolean) {
 // and cursor IDs are private to a client build and cannot be assigned to
 // an older server's symbols.
 type Motion = { ready?: number; walk?: number; back?: number; left?: number; right?: number }
-function named(kind: string, b: Buffer, profile: string, motions: Map<number, Motion>) {
+function named(
+  kind: string,
+  b: Buffer,
+  profile: string,
+  motions: Map<number, Motion>,
+  losses?: Set<string>,
+  paint?: SourcePaint,
+) {
   const legacy = profile === 'legacy'
   const hd = profile === '681',
     r = new R(b),
@@ -126,7 +240,12 @@ function named(kind: string, b: Buffer, profile: string, motions: Map<number, Mo
         z = r.s(),
         key = op === 125 ? 'manwear' : 'womanwear'
       const part = refs.get(key)
-      check(part && !x && !z, 'HD wearable offsets')
+      check(part, 'Missing wearable model for offsets')
+      if (x || z) {
+        check(losses, 'HD wearable offsets')
+        metadata[key + ' offset'] = [x, y, z].join(', ')
+        losses.add('Kept vertical wear offset only for ' + key + ' · check fit on the character')
+      }
       part[1] = y
     } else if (kind === 'obj' && hd && op >= 127 && op <= 130)
       metadata['cursor ' + op] = r.u8() + ', ' + r.u16()
@@ -162,32 +281,18 @@ function named(kind: string, b: Buffer, profile: string, motions: Map<number, Mo
       refs.set(op === 97 ? 'certlink' : 'certtemplate', [r.u16()])
     else if (kind === 'obj' && op >= 100 && op < 110) refs.set('count' + (op - 99), [r.u16(), r.u16()])
     else if (kind === 'obj' && op === 96 && hd) {
-      check(r.u8() === 0, 'Non-default item render priority')
+      const priority = r.u8()
+      if (priority) {
+        check(losses, 'Non-default item render priority')
+        metadata.renderPriority = String(priority)
+        losses.add('Non-default item render priority removed')
+      }
     } else if (op === 2) fields.name = text(r, legacy)
     else if (op >= 30 && op <= (kind === 'obj' ? 39 : 34))
       fields[op >= 35 ? 'iop' + (op - 34) : 'op' + (op - 29)] = text(r, legacy)
-    else if (op === 40) {
-      const n = r.u8()
-      check(n <= 9, 'Too many recolours')
-      for (let i = 1; i <= n; i++) {
-        const a = r.u16(),
-          d = r.u16()
-        if (legacy && kind === 'loc' && a < 50 && d < 50) {
-          fields['retex' + i + 's'] = String(a)
-          fields['retex' + i + 'd'] = String(d)
-          continue
-        }
-        const raw = kind !== 'loc' && a < 100 && d < 100
-        const src = raw ? a : rgb.get(a),
-          dst = raw ? d : rgb.get(d)
-        check(
-          src !== undefined && dst !== undefined && (raw || kind === 'loc' || src >= 100 || dst >= 100),
-          'Unrepresentable recolour',
-        )
-        fields['recol' + i + 's'] = String(src)
-        fields['recol' + i + 'd'] = String(dst)
-      }
-    } else if (op === 41 && !legacy && kind === 'loc') {
+    else if (op === 40) recolours(r, kind, fields, metadata, losses, paint, legacy)
+    else if (op === 41 && !legacy && paint) textures(r, paint)
+    else if (op === 41 && !legacy && kind === 'loc') {
       const n = r.u8()
       const first = Object.keys(fields).filter((k) => /^recol\ds$/.test(k)).length
       check(first + n <= 9, 'Too many colour and texture substitutions')
@@ -305,6 +410,7 @@ function sequence(b: Buffer, profile: string, metadata: Fields) {
       }
     } else if (op === 1) {
       const n = r.u16()
+      if (!n && profile === 'os217') throw new UnsupportedMotion('No traditional frames')
       check(n > 0, 'No traditional frames')
       check(n <= 255 && !frames.length, 'Frame count')
       for (let i = 0; i < n; i++) delays.push(r.u16())
@@ -359,7 +465,8 @@ function sequence(b: Buffer, profile: string, metadata: Fields) {
       metadata['volume ' + r.u8()] = String(r.u8())
     } else if (profile === '681' && op === 20) {
       metadata['sound range ' + r.u8()] = r.u16() + ', ' + r.u16()
-    } else throw Error('Unsupported sequence opcode ' + op)
+    } else if (profile === 'os217' && op === 14) throw new UnsupportedMotion('Skeletal curve sequence')
+    else throw Error('Unsupported sequence opcode ' + op)
   }
   r.end()
   check(
@@ -427,10 +534,12 @@ export function config(
   data: Buffer,
   profile: string,
   motions = new Map<number, Motion>(),
+  losses?: Set<string>,
+  paint?: SourcePaint,
 ): { fields: Fields; parts?: Part[]; symbol?: string; metadata?: Fields } {
   const legacy = profile === 'legacy',
     hd = profile === '681'
-  if (['obj', 'npc', 'loc'].includes(kind)) return named(kind, data, profile, motions)
+  if (['obj', 'npc', 'loc'].includes(kind)) return named(kind, data, profile, motions, losses, paint)
   const metadata: Fields = {}
   if (kind === 'seq') {
     return { fields: sequence(data, profile, metadata), metadata }
@@ -479,15 +588,15 @@ export function config(
       const value = op < 7 ? r.u16() : r.s()
       check(op !== 6 || value <= 360, 'Unsupported effect angle')
       fields[['resizeh', 'resizev', 'angle', 'ambient', 'contrast'][op - 4]] = String(value)
-    } else if ((kind === 'idk' || kind === 'spotanim') && op >= 40 && op <= 55) {
-      const n = legacy ? 1 : r.u8()
-      check(n <= 6 && (legacy ? op % 10 < 6 : op === 40), 'Unsupported recolour layout')
-      for (let i = 1; i <= n; i++)
-        for (const side of legacy ? [op >= 50 ? 'd' : 's'] : ['s', 'd']) {
-          const value = rgb.get(r.u16())
-          check(value !== undefined, 'Unrepresentable recolour')
-          fields['recol' + (legacy ? (op % 10) + 1 : i) + side] = String(value)
-        }
+    } else if ((kind === 'idk' || kind === 'spotanim') && op === 41 && !legacy && paint) textures(r, paint)
+    else if ((kind === 'idk' || kind === 'spotanim') && op >= 40 && op <= 55) {
+      check(legacy ? op % 10 < 6 : op === 40, 'Unsupported recolour layout')
+      if (!legacy) recolours(r, kind, fields, metadata, losses, paint)
+      else {
+        const value = rgb.get(r.u16())
+        check(value !== undefined, 'Unrepresentable recolour')
+        fields['recol' + ((op % 10) + 1) + (op >= 50 ? 'd' : 's')] = String(value)
+      }
     } else if (kind === 'varp' && op === 5) fields.clientcode = String(r.u16())
     else if (kind === 'varbit' && op === 1) {
       fields.basevar = String(r.u16())

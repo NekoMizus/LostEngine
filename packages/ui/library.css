@@ -764,3 +764,79 @@
     padding-inline: 7px;
   }
 }
+
+.libConversion {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border-radius: 6px;
+  margin: 8px 0 12px;
+  border: 1px solid #69513e;
+  background: #302921;
+  line-height: 1.45;
+  font-size: 12px;
+}
+.libConversion.ready {
+  border-color: #37574e;
+  background: #202f2c;
+}
+.libConversion > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.libConversion > div > svg,
+.libConversion > div > b {
+  color: #ffc17e;
+}
+.libConversion.ready > div > :is(svg, b) {
+  color: #8cdeba;
+}
+.libConversion > div > button {
+  margin-left: auto;
+}
+.libConversion ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.libConversion details[open] {
+  flex: 1 0 100%;
+}
+.libConversion .libMatch {
+  margin-block: 8px 4px;
+}
+.libConversion > select {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-height: 780px) {
+  .libConversion {
+    margin: 4px 0 7px;
+    gap: 4px;
+    padding: 7px 10px;
+  }
+  .libConversion.ready:not(:has(details[open])) {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+  }
+  .libConversion.ready > div:first-child,
+  .libConversion.ready > p {
+    grid-column: 1 / -1;
+  }
+}
+.libConversion summary,
+.libLosses summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 550;
+}
+.libLosses > div {
+  max-height: 24vh;
+  overflow: auto;
+  font-size: 12px;
+}
+.libLosses p {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}

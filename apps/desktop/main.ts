@@ -178,7 +178,15 @@ app.whenReady().then(() => {
     if (op === 'closeTransfer') return send(op, null)
     if (opening) throw Error('Project unavailable')
     if (
-      ['pickLibrary', 'scanLibrary', 'reviewAssets', 'applyAssets', 'pickKeys', 'installNames'].includes(op)
+      [
+        'pickLibrary',
+        'scanLibrary',
+        'convertAssets',
+        'reviewAssets',
+        'applyAssets',
+        'pickKeys',
+        'installNames',
+      ].includes(op)
     ) {
       if (libraryJob) throw Error('Wait for the asset operation to finish.')
       if (

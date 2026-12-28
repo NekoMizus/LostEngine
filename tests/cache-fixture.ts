@@ -14,10 +14,10 @@ function mixed(files: Buffer[]) {
 }
 
 // Build real sector chains, with one protocol-6 reference table per archive.
-export function sampleCache(root: string, large = false) {
+export function sampleCache(root: string, large = false, artwork?: Record<number, (Buffer | Buffer[])[]>) {
   fs.mkdirSync(root, { recursive: true })
   const sectors = [Buffer.alloc(520)]
-  const master = Buffer.alloc(20 * 6)
+  const master = Buffer.alloc((artwork ? 27 : 20) * 6)
   function write(archive: number, id: number, bytes: Buffer, idx: Buffer) {
     idx.writeUIntBE(bytes.length, id * 6, 3)
     idx.writeUIntBE(sectors.length, id * 6 + 3, 3)
@@ -48,6 +48,18 @@ export function sampleCache(root: string, large = false) {
     write(255, a, raw(meta), master)
     groups.forEach((g, i) => write(a, i, g.body, idx))
     fs.writeFileSync(path.join(root, 'main_file_cache.idx' + a), idx)
+  }
+  if (artwork) {
+    for (const [archive, groups] of Object.entries(artwork))
+      index(
+        +archive,
+        groups.map((bytes) =>
+          Array.isArray(bytes) ? { body: raw(mixed(bytes)), count: bytes.length } : { body: raw(bytes) },
+        ),
+      )
+    fs.writeFileSync(path.join(root, 'main_file_cache.idx255'), master)
+    fs.writeFileSync(path.join(root, 'main_file_cache.dat2'), Buffer.concat(sectors))
+    return
   }
   const name = Buffer.concat([Buffer.of(2), Buffer.from('Brass weights'), Buffer.of(0)])
   const valid = Buffer.concat([name, Buffer.of(1, 0, 4, 11, 12), int(123), Buffer.of(0)])

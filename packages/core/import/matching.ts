@@ -236,6 +236,7 @@ export class Comparison {
   // destination to an ambiguous asset or permits a write to one.
   private equivalent = new Map<string, Asset>()
   private unresolved: Index = new Map()
+  private order: AssetKind[] = []
   constructor(source: Catalog, target?: Catalog) {
     this.source = source
     this.target = target
@@ -350,7 +351,7 @@ export class Comparison {
     }
     const batches: Index = new Map()
     for (const item of this.source.items.values()) index(batches, item.kind, item)
-    const order: AssetKind[] = [
+    this.order = [
       'texture',
       'sprite',
       'title',
@@ -375,7 +376,7 @@ export class Comparison {
       'other',
     ]
     let done = 0
-    for (const kind of order) {
+    for (const kind of this.order) {
       // Index in dependency order so definitions and widgets use the same
       // identities as their already indexed visual assets.
       for (const item of this.byKind.get(kind) ?? []) {
@@ -403,6 +404,26 @@ export class Comparison {
       for (const item of batches.get('obj') ?? [])
         if (item.links.some((l) => l.key.startsWith('seq:') || l.key.startsWith('obj:')))
           this.matches.set(item.key, this.match(item))
+  }
+  // Recheck only the affected dependency graph. Rebuilding all destination
+  // fingerprints per preview is prohibitive on a full JS5 cache.
+  reconsider(changed: Iterable<string>) {
+    const affected = new Set(changed)
+    const batches: Index = new Map()
+    for (const k of affected) {
+      const item = this.get(k)
+      index(batches, item.kind, item)
+      for (const parent of this.source.referrers.get(k) ?? []) affected.add(parent)
+    }
+    for (const kind of this.order)
+      for (const item of batches.get(kind) ?? []) {
+        this.unresolved.delete(item.key)
+        this.matches.set(item.key, this.match(item))
+      }
+    for (const item of batches.get('obj') ?? []) {
+      this.unresolved.delete(item.key)
+      this.matches.set(item.key, this.match(item))
+    }
   }
   private suggestions(item: Asset) {
     const dest = this.target!
@@ -446,6 +467,14 @@ export class Comparison {
     const { id, symbol, names, aliases, geometry, exact } = this.suggestions(item)
     const issue = copyIssue(dest, item)
     const uncertain = (reason: string): Match => ({ status: 'ambiguous', reason, confidence: 'Suggested' })
+    // The unpainted model's fingerprint cannot establish equality for a
+    // definition whose final artwork will live in new, private model slots.
+    if (item.baked) {
+      if (id || names.length || aliases.length || exact.length)
+        return uncertain('Choose a destination for the new colour variant')
+      if (issue) return blocked(issue)
+      return { status: 'new', reason: 'New colour variant with private models', confidence }
+    }
     const match = (target: Asset, reason: string, same = false): Match => {
       if (!available(dest, target) || target.error) return uncertain('The destination needs review')
       let changes: ReturnType<typeof different> | undefined
@@ -509,7 +538,8 @@ export class Comparison {
     }
     if (item.model) {
       const candidate = symbol ?? id
-      if (candidate && geometry.includes(candidate)) return match(candidate, 'Same geometry and identity')
+      if (!item.conversion && candidate && geometry.includes(candidate))
+        return match(candidate, 'Same geometry and identity')
       if (geometry.length || candidate || aliases.length)
         return uncertain(geometry.length ? 'Similar geometry' : 'Model identity or geometry differs')
     }

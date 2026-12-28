@@ -11,6 +11,7 @@ const studio: Desktop = {
   assetDetail: (id, key, target, subject) => call('assetDetail', { id, key, target, subject }),
   identifyAsset: (id, key, name) => call('identifyAsset', { id, key, name }),
   chooseAssets: (id, change) => call('chooseAssets', { id, change }),
+  convertAssets: (id, request) => call('convertAssets', { id, request }),
   reviewAssets: (id) => call('reviewAssets', id),
   reviewFiles: (id, offset, query) => call('reviewFiles', { id, offset, query }),
   applyAssets: (id) => call('applyAssets', id),

@@ -297,6 +297,7 @@ export default function Library({ options, diff }: { options: Options; diff: Dif
           <>
             <div hidden={!!review} className="libPage">
               <Browser
+                run={run}
                 paused={loading || !!review}
                 info={info}
                 initial={options}
@@ -404,6 +405,26 @@ function Files({
       <div className="libSplit">
         <div className="libList">
           <div className="libSearch">
+            {review.conversions.length > 0 && (
+              <details className="libLosses">
+                <summary>
+                  {review.summary.converted} converted · {review.summary.replacements}{' '}
+                  {review.summary.replacements === 1 ? 'animation replacement' : 'animation replacements'}
+                </summary>
+                <div>
+                  {review.conversions.map((c) => (
+                    <p key={c.key}>
+                      <b>{c.key}</b>
+                      <br />
+                      {c.description}
+                    </p>
+                  ))}
+                  {review.summary.converted + review.summary.replacements > review.conversions.length && (
+                    <small>Showing the first 50. Use Back to choices to inspect all converted assets.</small>
+                  )}
+                </div>
+              </details>
+            )}
             <input
               type="search"
               aria-label="Search import files"

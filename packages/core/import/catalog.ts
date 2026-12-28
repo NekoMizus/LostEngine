@@ -1,9 +1,9 @@
 import { setImmediate } from 'node:timers/promises'
 import { check, problem } from '../../cache/checks.ts'
-import { inspectModel } from '../../formats/import/model.ts'
+import { inspectModel, type ModelFeatures } from '../../formats/import/model.ts'
 import { setBytes, splitSet, type PackedFrame } from '../../formats/import/animation.ts'
 import type { Component } from '../../formats/import/panel.ts'
-import type { Fields, Part } from '../../formats/import/config.ts'
+import type { Fields, Part, SourcePaint } from '../../formats/import/config.ts'
 import { imageInfo, type Graphic } from '../../formats/import/graphic.ts'
 import { jpeg } from '../../formats/import/title.ts'
 import { trackInfo } from '../../formats/import/track.ts'
@@ -13,7 +13,7 @@ import { readMidi } from '../../formats/midi.ts'
 import { suffixes } from '../../formats/definitions.ts'
 import { fieldsFor, fieldProblem } from './fields.ts'
 import { fingerprint } from '../backups.ts'
-import { type Alias, type AssetKind, type LibraryProgress } from './api.ts'
+import { type Alias, type AssetKind, type LibraryProgress, type ConversionReport } from './api.ts'
 import type { Dictionary, Identity } from './dictionary.ts'
 import type { Layers } from './maps.ts'
 
@@ -37,6 +37,19 @@ export type Asset = Identity & {
   error?: string
   warning?: string
   unreadable?: boolean
+  hd?: {
+    reasons: string[]
+    geometry?: ModelFeatures
+    motion?: (Float32Array | undefined)[]
+    paint?: SourcePaint
+  }
+  // A cache face key may have no equivalent in the Content RGB15 syntax.
+  // Such a definition uses private copies instead of editing a shared model.
+  baked?: SourcePaint & { averages: Map<number, number> }
+  faceMaterials?: Uint32Array
+  conversion?: { original: Asset; report: ConversionReport }
+  average?: number
+  unsupportedMotion?: boolean
   aliases: Alias[]
   links: Link[]
 }
@@ -108,10 +121,20 @@ export class Catalog {
   }
   add(entry: Entry) {
     check(this.items.size < 600000, 'Too many assets in this source.')
-    const size = entry.bytes?.length ?? entry.map?.size ?? 0
+    const geo = entry.hd?.geometry
+    const size =
+      (entry.bytes?.length ?? entry.map?.size ?? 0) +
+      (geo?.weights?.length ?? 0) +
+      (geo?.materials?.length ?? 0) +
+      (geo?.tints?.length ?? 0) +
+      (geo?.shading?.length ?? 0) +
+      (geo?.fractions?.length ?? 0) +
+      (entry.faceMaterials?.byteLength ?? 0) +
+      (entry.hd?.motion?.reduce((sum, f) => sum + (f?.byteLength ?? 0), 0) ?? 0)
     check(this.total + size <= 768 * 1024 ** 2, 'Decoded assets exceed the library size limit.')
     const k = key(entry.kind, entry.id)
     if (this.items.has(k)) {
+      this.items.get(k)!.hd = undefined
       this.items.get(k)!.error = 'Duplicate ' + k
       return
     }
@@ -126,11 +149,29 @@ export class Catalog {
     if (item.frames)
       for (const [index, id] of item.frames.entries()) {
         const other = this.frames.get(id)
-        if (other) item.error = this.items.get(other.key)!.error = 'Duplicate frame ' + id
+        if (other) {
+          item.hd = this.items.get(other.key)!.hd = undefined
+          item.error = this.items.get(other.key)!.error = 'Duplicate frame ' + id
+        }
         this.frames.set(id, { key: k, index })
       }
     this.total += size
     return item
+  }
+  // Conversions keep their source key and frame IDs. Only their outgoing
+  // references (for example baked materials) can change.
+  replace(item: Asset) {
+    const previous = this.items.get(item.key)!
+    this.items.set(item.key, item)
+    if (previous.links === item.links) return
+    const retained = new Set(item.links.map((link) => link.key))
+    for (const link of previous.links)
+      if (!retained.has(link.key)) this.referrers.get(link.key)?.delete(item.key)
+    for (const link of item.links) {
+      let back = this.referrers.get(link.key)
+      if (!back) this.referrers.set(link.key, (back = new Set()))
+      back.add(item.key)
+    }
   }
   attempt(info: Entry, read: () => Partial<Entry>) {
     let result
@@ -170,6 +211,15 @@ export class Catalog {
       }
       if (item.model)
         for (const id of item.model.materials) remember({ field: 'texture', key: key('texture', id) })
+      const materials = item.hd?.geometry?.materials
+      if (materials && !item.model?.materials.length) {
+        const ids = new Set<number>()
+        for (let i = 0; i < materials.length; i += 2) {
+          const id = materials.readUInt16BE(i) - 1
+          if (id >= 0) ids.add(id)
+        }
+        for (const id of ids) remember({ field: 'texture', key: key('texture', id) })
+      }
       if (item.fields) {
         if (item.kind === 'loc' && this.content) {
           item.parts = []
@@ -185,6 +235,10 @@ export class Catalog {
       }
       for (const c of item.components ?? []) linkedFields(this, 'interface', c.fields, remember)
       if (item.map) links.push(...item.map.links)
+      if (!item.error && item.kind === 'seq' && links.some((l) => this.items.get(l.key)?.unsupportedMotion)) {
+        item.unsupportedMotion = true
+        item.error = 'The source rig requires a compatible project animation.'
+      }
       item.links = links
       for (const link of links) {
         let back = this.referrers.get(link.key)
@@ -204,8 +258,8 @@ export class Catalog {
   }
 }
 
-export function model(bytes: Buffer) {
-  return { model: inspectModel(bytes), digest: fingerprint(bytes), bytes }
+export function model(bytes: Buffer, preview = false) {
+  return { model: inspectModel(bytes, preview), digest: fingerprint(bytes), bytes }
 }
 
 export function animation(bytes: Buffer, frames?: number[]) {

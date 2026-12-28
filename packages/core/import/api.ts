@@ -63,12 +63,23 @@ export type Filter = {
   confidence?: Confidence
   selected?: boolean
   issues?: boolean
+  conversion?: 'available' | 'converted'
 }
+export type ConversionRequest = ({ key: string; reference?: string } | { filter: Filter }) & {
+  discard?: boolean
+}
+export type ConversionReport = {
+  style: string
+  reference?: string
+  notes: string[]
+}
+export type ConversionResult = { changed: number; failed: number; firstIssue?: string }
 export type Choice = {
   action: 'add' | 'update' | 'reuse' | 'skip'
   target?: string
   fields?: string[]
   symbol?: string
+  subject?: string
 }
 export type ChangeChoice =
   | { key: string; choice?: Choice }
@@ -88,6 +99,7 @@ export type ResultRow = {
   required?: boolean
   issue?: string
   manual?: boolean
+  conversion?: Filter['conversion']
 }
 export type SelectionSummary = {
   choices: number
@@ -96,11 +108,15 @@ export type SelectionSummary = {
   required: number
   issues: number
   problems: { key: string; reason: string }[]
+  converted: number
+  replacements: number
 }
 export type LibraryPage = {
   total: number
   additions: number
   updates: number
+  convertible: number
+  converted: number
   rows: ResultRow[]
   summary: SelectionSummary
   counts: Partial<Record<Status, number>>
@@ -117,6 +133,7 @@ export type AssetView = {
   fields?: Record<string, string>
   stats?: Record<string, string>
   warning?: string
+  materialColour?: number
   graphic?: { width: number; height: number; count: number; data: Uint8Array }
   audio?: AudioFile
   mesh?: {
@@ -125,6 +142,7 @@ export type AssetView = {
     partial: boolean
     variants: { name: string; parts: string[] }[]
     models: Record<string, Uint8Array>
+    fractions?: Record<string, Uint8Array>
     textures: { id: number; symbol: string; bytes: Uint8Array }[]
     clips: { name: string; frames: Frame[] }[]
   }
@@ -144,12 +162,25 @@ export type LinkRow = {
   status: Status
   choice?: Choice['action']
   issue?: string
+  conversion?: Filter['conversion']
+  privateCopy?: boolean
 }
 export type AssetDetail = {
   row: ResultRow
   aliases: Alias[]
   incoming: AssetView
   current?: AssetView
+  original?: AssetView
+  conversion?: ConversionReport
+  conversionIssue?: string
+  features?: string[]
+  needsSequence?: boolean
+  motion?: {
+    subject?: string
+    candidates: { key: string; label: string }[]
+    issue?: string
+    preview?: AssetView
+  }
   dependencies: LinkRow[]
   references: LinkRow[]
   candidates: { key: string; label: string }[]
@@ -169,6 +200,7 @@ export type ImportReview = {
   examples: string[]
   validation: string
   summary: SelectionSummary
+  conversions: { key: string; description: string }[]
 }
 export type ReviewFiles = {
   files: { file: string; before: number | null; after: number; patch?: Patch }[]
@@ -184,6 +216,7 @@ export interface LibraryAPI {
   assetDetail(id: string, key: string, target?: string, subject?: string): Promise<AssetDetail>
   identifyAsset(id: string, key: string, name: string): Promise<void>
   chooseAssets(id: string, change: ChangeChoice): Promise<void>
+  convertAssets(id: string, request: ConversionRequest): Promise<ConversionResult>
   reviewAssets(id: string): Promise<ImportReview>
   reviewFiles(id: string, offset: number, query?: string): Promise<ReviewFiles>
   applyAssets(id: string): Promise<number>

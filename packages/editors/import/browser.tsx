@@ -23,11 +23,13 @@ import {
   type ResultRow,
   type ChangeChoice,
   type Choice,
+  type ConversionRequest,
   type Status,
   type LinkRow,
 } from '../../core/import/api.ts'
 import { message } from './format.ts'
 import { Preview } from './preview.tsx'
+import { ConversionPanel, MotionPanel } from './conversion.tsx'
 
 const api = window.studio
 const count = (n: number) => n.toLocaleString()
@@ -41,6 +43,7 @@ type Props = {
   fail: (s: string) => void
   reset: () => void
   review: () => void
+  run: (stage: string, fn: () => Promise<void>) => Promise<void>
 }
 type Pick = (change: ChangeChoice) => void
 const status = (s: Status) => <span className={'libStatus ' + s}>{statuses[s]}</span>
@@ -103,8 +106,10 @@ function mark(row: ResultRow, choose: Pick, disabled: boolean) {
   )
 }
 
-export function Browser({ paused, info, initial, fail, reset, review }: Props) {
+export function Browser({ paused, info, initial, fail, reset, review, run }: Props) {
   const importing = info.mode === 'import'
+  const canConvert = importing && info.format === 'JS5'
+  const [notice, announce] = useState('')
   const [filter, setFilter] = useState<Filter>({ query: initial.query ?? '', kind: initial.kind })
   const [offset, page] = useState(0),
     [items, show] = useState<LibraryPage>()
@@ -125,7 +130,7 @@ export function Browser({ paused, info, initial, fail, reset, review }: Props) {
     if (follow && key) go((t) => [...t.slice(-49), key])
     focus(id)
     match(undefined)
-    animate(undefined)
+    animate(follow && id.startsWith('seq:') && /^(npc|loc|spotanim|model):/.test(key) ? key : undefined)
     display(undefined)
   }
   function search(next: Partial<Filter>) {
@@ -208,6 +213,43 @@ export function Browser({ paused, info, initial, fail, reset, review }: Props) {
       })
   }
   const choose: Pick = (change) => edit(() => api.chooseAssets(info.id, change))
+  function convert(request: ConversionRequest) {
+    const bulk = 'filter' in request
+    const n = (request.discard ? items?.converted : items?.convertible) ?? 0
+    if (
+      bulk &&
+      !confirm(
+        request.discard
+          ? 'Discard ' + count(n) + ' conversions matching this filter and clear their import choices?'
+          : 'Convert ' +
+              count(n) +
+              ' incompatible assets matching this filter to Content ' +
+              info.destination +
+              ' style? This may remove detail, patterns, transparency and effects or simplify motion. Review the results before applying.',
+      )
+    )
+      return
+    announce('')
+    edit(() =>
+      run('Preparing project style', async () => {
+        const result = await api.convertAssets(info.id, request)
+        if (
+          result.changed &&
+          result.changed === items?.total &&
+          filter.conversion &&
+          (request.discard ? filter.conversion === 'converted' : filter.conversion === 'available')
+        )
+          setFilter({ ...filter, conversion: request.discard ? 'available' : 'converted', status: undefined })
+        if (bulk)
+          announce(
+            count(result.changed) +
+              (request.discard ? ' discarded' : ' converted') +
+              (result.failed ? ' · ' + count(result.failed) + ' blocked' : ''),
+          )
+        if (result.failed && bulk) fail('Some assets remain incompatible. ' + result.firstIssue)
+      }),
+    )
+  }
   const summary = items?.summary
   const total = items?.total ?? 0
   const selected = (summary?.added ?? 0) + (summary?.updated ?? 0)
@@ -240,6 +282,7 @@ export function Browser({ paused, info, initial, fail, reset, review }: Props) {
         ) : (
           <span>Read only</span>
         )}
+        {notice && <small role="status">{notice}</small>}
       </div>
       <div className="libSplit">
         <div className="libList">
@@ -289,6 +332,37 @@ export function Browser({ paused, info, initial, fail, reset, review }: Props) {
                   ))}
               </select>
             </div>
+            {canConvert && (
+              <div className="libFilters">
+                <select
+                  aria-label="Conversion filter"
+                  value={filter.conversion ?? ''}
+                  onChange={(e) =>
+                    search({ conversion: (e.target.value as Filter['conversion']) || undefined })
+                  }
+                >
+                  <option value="">All artwork states</option>
+                  <option value="available">Convertible</option>
+                  <option value="converted">Converted</option>
+                </select>
+                {filter.conversion === 'converted' ? (
+                  <button
+                    disabled={editing || pending || !items?.converted}
+                    onClick={() => convert({ filter, discard: true })}
+                  >
+                    Discard ({count(items?.converted ?? 0)})
+                  </button>
+                ) : (
+                  <button
+                    disabled={editing || pending || !items?.convertible}
+                    title="Convert incompatible artwork across all filtered pages"
+                    onClick={() => convert({ filter })}
+                  >
+                    Convert ({count(items?.convertible ?? 0)})
+                  </button>
+                )}
+              </div>
+            )}
             <div className="libFilters">
               <select
                 aria-label="Match confidence"
@@ -373,6 +447,11 @@ export function Browser({ paused, info, initial, fail, reset, review }: Props) {
                       <b>{row.name}</b>
                       <small>
                         {row.kind} · {row.id}
+                        {row.conversion === 'available'
+                          ? ' · convertible'
+                          : row.conversion
+                            ? ' · converted'
+                            : ''}
                         {row.required ? ' · required' : row.choice ? ' · ' + row.choice.action : ''}
                       </small>
                     </span>
@@ -380,7 +459,22 @@ export function Browser({ paused, info, initial, fail, reset, review }: Props) {
                   </button>
                 </div>
               ))}
-            {!total && !pending && <p>No matching assets.</p>}
+            {!total &&
+              !pending &&
+              (detail?.conversion ? (
+                <p>
+                  Converted assets have left this filter.{' '}
+                  <button
+                    onClick={() =>
+                      search({ conversion: 'converted', status: undefined, issues: false, selected: false })
+                    }
+                  >
+                    Show converted
+                  </button>
+                </p>
+              ) : (
+                <p>No matching assets.</p>
+              ))}
           </div>
           <div className="libPager">
             <button
@@ -418,6 +512,7 @@ export function Browser({ paused, info, initial, fail, reset, review }: Props) {
             target={(id) => match(id)}
             actor={animate}
             choose={(choice) => choose({ key: detail.row.key, choice })}
+            convert={convert}
             identify={(name) => edit(() => api.identifyAsset(info.id, detail.row.key, name))}
             jump={(k) => open(k, true)}
             back={
@@ -441,6 +536,7 @@ export function Browser({ paused, info, initial, fail, reset, review }: Props) {
           <span>
             <b>{count(summary.added)} new</b> · {count(summary.updated)}{' '}
             {summary.updated === 1 ? 'update' : 'updates'} · {count(summary.required)} required
+            {summary.converted > 0 && ' · ' + count(summary.converted) + ' converted'}
           </span>
           {!!summary.issues && (
             <button className="libWarn" onClick={() => problems(!issues)}>
@@ -474,6 +570,7 @@ export function Browser({ paused, info, initial, fail, reset, review }: Props) {
                       kind: undefined,
                       status: undefined,
                       confidence: undefined,
+                      conversion: undefined,
                       selected: false,
                       issues: true,
                     })
@@ -517,6 +614,7 @@ type InspectorProps = {
   target: (key: string) => void
   actor: (key: string) => void
   choose: (choice?: Choice) => void
+  convert: (request: ConversionRequest) => void
   identify: (name: string) => void
   jump: (key: string) => void
   back?: () => void
@@ -529,6 +627,7 @@ function Inspector({
   target,
   actor,
   choose,
+  convert,
   identify,
   jump,
   back,
@@ -542,8 +641,26 @@ function Inspector({
   const [name, symbol] = useState(row.choice?.symbol ?? '')
   const [subject, using] = useState('')
   const [tab, select] = useState(changes.length ? 'Changes' : 'Properties')
+  const [compareCurrent, compare] = useState(false)
+  function showComparison(button: HTMLButtonElement, current: boolean) {
+    compare(current)
+    if (window.innerHeight <= 780) button.parentElement?.scrollIntoView({ block: 'start' })
+  }
+  const original = d.original && (!d.current || !compareCurrent) ? d.original : undefined
+  const views = d.motion
+    ? [d.incoming, ...(d.motion.preview ? [d.motion.preview] : [])]
+    : original
+      ? [original, d.incoming]
+      : d.current
+        ? [d.current, d.incoming]
+        : [d.incoming]
   const action = row.choice?.action
   const active = action === 'update' && row.choice?.target === d.target
+  const approved =
+    action === 'reuse' &&
+    row.choice?.target === d.target &&
+    row.choice?.subject === d.motion?.subject &&
+    !row.issue
   const links = d.dependencies
   const options = query ? found : d.candidates
   const [error, fail] = useState('')
@@ -649,7 +766,7 @@ function Inspector({
             <small>Aliases stay in your local dictionary. Saving a name leaves the project unchanged.</small>
           </div>
         )}
-        {importing && row.kind !== 'other' && (
+        {importing && row.kind !== 'other' && !d.motion && !d.needsSequence && (
           <div className="libMatch">
             {row.kind !== 'map' && (
               <input
@@ -687,15 +804,47 @@ function Inspector({
             {row.issue}
           </div>
         )}
-        {importing && (
+        {row.conversion && <ConversionPanel detail={d} info={info} locked={locked} convert={convert} />}
+        {d.motion && <MotionPanel detail={d} locked={locked} target={target} />}
+        {d.needsSequence && (
+          <p className="libWarn">
+            This rig cannot be converted. Open a sequence in References to preview a project animation.
+          </p>
+        )}
+        {importing && !d.features && !d.motion && (
           <p className="libReason">
             {row.reason}
             {row.required ? ' · Required by another selection' : ''}
           </p>
         )}
+        {d.original && d.current && (
+          <div className="libTabs">
+            <button
+              className={!compareCurrent ? 'active' : ''}
+              aria-pressed={!compareCurrent}
+              onClick={(e) => showComparison(e.currentTarget, false)}
+            >
+              Original / Converted
+            </button>
+            <button
+              className={compareCurrent ? 'active' : ''}
+              aria-pressed={compareCurrent}
+              onClick={(e) => showComparison(e.currentTarget, true)}
+            >
+              Current / Converted
+            </button>
+          </div>
+        )}
         <Preview
           paused={paused}
-          views={d.current ? [d.current, d.incoming] : [d.incoming]}
+          views={views}
+          labels={
+            d.motion
+              ? ['Incoming', 'Project animation']
+              : d.original
+                ? [original ? 'Original' : 'Current', 'Converted']
+                : undefined
+          }
           comparing={importing}
         />
         {(row.kind === 'seq' || row.kind === 'animset') && (
@@ -801,7 +950,18 @@ function Inspector({
               </button>
             </div>
           )}
-          {d.target && (
+          {d.motion && d.target && d.motion.preview && (
+            <div>
+              <button
+                className={approved ? 'active' : 'primary'}
+                disabled={locked}
+                onClick={() => choose({ action: 'reuse', target: d.target, subject: d.motion?.subject })}
+              >
+                {approved ? 'Animation approved' : 'Approve animation'}
+              </button>
+            </div>
+          )}
+          {d.target && !d.motion && !d.needsSequence && (
             <div>
               <button
                 disabled={locked}
@@ -851,7 +1011,7 @@ function Inspector({
                 {row.status === 'new' ? 'Add asset' : 'Import separately'}
               </button>
             ) : (
-              !d.target && <small>{d.copyIssue}</small>
+              !d.target && !d.motion && !row.conversion && <small>{d.copyIssue}</small>
             )}
             <button
               className={action === 'skip' ? 'active' : ''}
@@ -878,6 +1038,8 @@ function Links({ links, jump }: { links: LinkRow[]; jump: (k: string) => void })
           onClick={() => jump(l.key)}
         >
           <span>{l.title}</span>
+          {l.privateCopy && <small>Private copy</small>}
+          {l.conversion && <small>{l.conversion === 'available' ? 'Convertible' : 'Converted'}</small>}
           {l.issue && <AlertTriangle />}
           {l.choice ?? status(l.status)}
           <ChevronRight />

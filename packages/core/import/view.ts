@@ -1,6 +1,8 @@
 import { check, problem } from '../../cache/checks.ts'
 import { playback, readSet, type AnimationSet, type Frame } from '../../formats/animation.ts'
 import { toPng } from '../../formats/import/graphic.ts'
+import { rgbOf } from '../../formats/import/palette.ts'
+import { paintModel } from '../../formats/import/model.ts'
 import type { Fields } from '../../formats/import/config.ts'
 import { readSynth } from '../../formats/synth.ts'
 import { readMidi } from '../../formats/midi.ts'
@@ -8,6 +10,7 @@ import { key, label, title, type Asset, type Catalog } from './catalog.ts'
 import { mapKey, type Layers } from './maps.ts'
 import { copyIssue, updateIssue } from './matching.ts'
 import type { Selection } from './selection.ts'
+import { bodyParts, subjectFor } from './motion.ts'
 import type { AssetDetail, AssetView, LinkRow } from './api.ts'
 
 type MapData = NonNullable<AssetView['map']>
@@ -77,7 +80,7 @@ function* referring(c: Catalog, row: Asset) {
   for (const k of c.referrers.get(row.key) ?? []) yield c.items.get(k)!
 }
 
-function clips(c: Catalog, item: Asset) {
+function clips(c: Catalog, item: Asset, original = false) {
   const names = new Set<string>()
   const sequences: Asset[] = []
   function add(row: Asset) {
@@ -99,11 +102,20 @@ function clips(c: Catalog, item: Asset) {
   const sets = new Map<string, AnimationSet>()
   let remaining = 1024
   const frame = (row: Asset, index: number): Frame | undefined => {
+    if (original && row.conversion) row = row.conversion.original
     if (!row.bytes || remaining <= 0) return
     if (!sets.has(row.key)) sets.set(row.key, readSet(row.bytes))
     const { frames, skeleton } = sets.get(row.key)!
     if (frames[index]) {
       remaining--
+      // The set decoded for this preview is private. Retain fractional
+      // positions and rotations in the source pane without writing them.
+      const motion = row.hd?.motion?.[index]
+      if (motion)
+        for (let i = 0; i < motion.length; i += 2) {
+          const channel = motion[i]
+          frames[index].values[Math.floor(channel / 3)][channel % 3] = motion[i + 1]
+        }
       return playback(skeleton, frames[index])
     }
   }
@@ -134,7 +146,7 @@ function clips(c: Catalog, item: Asset) {
   return clips
 }
 
-async function mesh(c: Catalog, item: Asset, subject?: string) {
+async function mesh(c: Catalog, item: Asset, subject?: string, selection?: Selection, original = false) {
   let actor = item
   const anim = !!item.frames || item.kind === 'seq'
   if (anim) {
@@ -147,22 +159,60 @@ async function mesh(c: Catalog, item: Asset, subject?: string) {
     check(!subject || explicit, 'Unknown subject. Enter an asset like npc:0 or model:123.')
     actor = explicit ?? candidate ?? c.items.get('npc:0') ?? item
   }
+  if (original && actor.conversion) actor = actor.conversion.original
+  const paints = actor.hd?.paint ?? actor.baked
   const variants = new Map<string, string[]>()
   const models: Record<string, Uint8Array> = {}
-  const textures = new Set<number>()
+  const fractions: Record<string, Uint8Array> = {}
+  const textures = new Map<number, Asset | undefined>()
+  // A private model can switch a texture, then reuse a different slot in
+  // the project. Preview the same slot and pixels as the pending write.
+  function texture(id: number, project = false) {
+    const k = key('texture', id)
+    const source = c.items.get(k)
+    const binding = project ? undefined : selection?.binding(k)
+    const slot = binding?.id ?? id
+    const target = project ? k : binding?.current?.key
+    const asset = target ? selection?.projectArtwork(target) : source
+    textures.set(slot, original ? (asset?.conversion?.original ?? asset) : asset)
+    return slot
+  }
   let count = 0
   let partial = false
   function add(row: Asset | undefined, group: string) {
     if (!row?.model || row.error || count >= 32) partial = true
     if (!row?.model?.faces || count >= 32) return
     const name = 'part' + count++
-    models[name] = new Uint8Array(row.bytes!)
+    const project = selection?.destination?.items.get(row.key) === row
+    const paint = project ? undefined : paints
+    const bytes = new Uint8Array(
+      paint ? paintModel(row.bytes!, row.model, paint, row.faceMaterials) : row.bytes!,
+    )
+    if (row.model.offsets.length) {
+      const view = new DataView(bytes.buffer)
+      for (const offset of row.model.offsets) {
+        if (paint?.textures?.get(row.bytes!.readUInt16BE(offset)) === 65535) continue
+        view.setUint16(offset, texture(view.getUint16(offset), project))
+      }
+    }
+    models[name] = bytes
+    if (row.hd?.geometry?.fractions) fractions[name] = new Uint8Array(row.hd.geometry.fractions)
     const parts = variants.get(group) ?? []
     parts.push(name)
     variants.set(group, parts)
-    for (const id of row.model.materials) textures.add(id)
   }
-  if (actor.model) add(actor, 'Model')
+  const part = (k: string) => {
+    const source = c.items.get(k)
+    if (original) return source?.conversion?.original ?? source
+    const choice = selection?.choices.get(k)
+    if (selection && choice?.action === 'reuse' && !actor.baked)
+      return selection.projectArtwork(choice.target!)
+    return source
+  }
+  if (selection && item.kind === 'seq' && item.unsupportedMotion) {
+    for (const { row, shape } of bodyParts(selection, actor))
+      add(row, shape === undefined ? 'Model' : 'Shape ' + shape)
+  } else if (actor.model) add(anim ? part(actor.key) : actor, 'Model')
   else
     for (const l of actor.links) {
       if (!l.key.startsWith('model:')) continue
@@ -176,20 +226,19 @@ async function mesh(c: Catalog, item: Asset, subject?: string) {
               : l.field.startsWith('womanwear')
                 ? 'Worn · female'
                 : 'Model'
-      add(c.items.get(l.key), group)
+      add(part(l.key), group)
     }
   if (!count && anim) throw Error('Choose an NPC or model with renderable geometry.')
   if (!count && partial) throw Error('The referenced models are unavailable.')
   if (!count) return
   const fields: Fields = {}
   for (const [name, value] of Object.entries(actor.fields ?? {})) {
+    if (paints && name.startsWith('recol')) continue
     if (/^(recol|resize|mirror$|angle$)/.test(name)) fields[name] = value
     if (name.startsWith('retex')) {
       const row = c.resolve('texture', value)
-      if (row) {
-        fields[name] = 'texture' + row.id
-        textures.add(+row.id)
-      } else partial = true
+      if (row) fields[name] = 'texture' + texture(+row.id)
+      else partial = true
     }
   }
   const data: NonNullable<AssetView['mesh']> = {
@@ -206,12 +255,19 @@ async function mesh(c: Catalog, item: Asset, subject?: string) {
     },
     variants: [...variants].map(([name, parts]) => ({ name, parts })),
     models,
+    fractions,
     textures: [],
-    clips: clips(c, item),
+    clips: clips(c, item, original),
     partial,
   }
-  for (const id of [...textures].slice(0, 24)) {
-    const asset = c.items.get(key('texture', id))
+  if (selection?.destination && !anim)
+    for (const link of actor.links) {
+      const choice = selection.choices.get(link.key)
+      if (!choice?.subject) continue
+      const target = selection.comparison.current(choice.target)!
+      if (data.clips.length < 12) data.clips.push(...clips(selection.destination, target))
+    }
+  for (const [id, asset] of [...textures].slice(0, 24)) {
     if (asset?.graphic && !asset.error) {
       const bytes = await toPng(asset.graphic())
       data.textures.push({ id, symbol: 'texture' + id, bytes: new Uint8Array(bytes) })
@@ -221,7 +277,13 @@ async function mesh(c: Catalog, item: Asset, subject?: string) {
   return data
 }
 
-export async function assetView(c: Catalog, item: Asset, subject?: string): Promise<AssetView> {
+export async function assetView(
+  c: Catalog,
+  item: Asset,
+  subject?: string,
+  selection?: Selection,
+  original = false,
+): Promise<AssetView> {
   const { id, kind, symbol, file, fields, digest, model } = item
   const view: AssetView = {
     id,
@@ -252,6 +314,8 @@ export async function assetView(c: Catalog, item: Asset, subject?: string): Prom
     else if (item.graphic) {
       const { width, height, count, data } = item.graphic()
       view.graphic = { width, height, count, data: new Uint8Array(data) }
+    } else if (kind === 'texture' && item.average !== undefined) {
+      view.materialColour = rgbOf(item.average)
     } else if ((kind === 'song' || kind === 'jingle' || kind === 'synth') && item.bytes) {
       const bytes = new Uint8Array(item.bytes)
       const info = kind === 'synth' ? readSynth(bytes) : readMidi(bytes)
@@ -266,7 +330,7 @@ export async function assetView(c: Catalog, item: Asset, subject?: string): Prom
       const graphic = c.resolve('texture', fields.texture)?.graphic?.()
       if (graphic) view.graphic = { ...graphic, data: new Uint8Array(graphic.data) }
     } else {
-      view.mesh = await mesh(c, item, subject)
+      view.mesh = await mesh(c, item, subject, selection, original)
       if (view.mesh?.partial)
         view.warning ??= 'Partial preview. Some models or materials cannot be displayed.'
     }
@@ -284,7 +348,7 @@ export async function detail(
 ): Promise<AssetDetail> {
   const item = s.comparison.get(k),
     row = s.describe(k)
-  const list = (keys: Iterable<string>) => {
+  const list = (keys: Iterable<string>, privateCopies = false) => {
     const results: LinkRow[] = []
     for (const key of new Set(keys)) {
       const entry = s.source.items.get(key)
@@ -295,19 +359,26 @@ export async function detail(
           key,
           title: label(entry),
           status: row.status,
+          conversion: row.conversion,
           choice: row.choice?.action,
           issue: row.issue,
+          privateCopy: privateCopies && entry.kind === 'model' ? true : undefined,
         })
       }
     }
     return results
   }
-  const incoming = await assetView(s.source, item, subject)
+  const motion = s.destination && item.unsupportedMotion && item.kind === 'seq'
+  const actor = motion ? subjectFor(s.source, item, subject ?? row.choice?.subject) : undefined
+  const incoming = await assetView(s.source, item, actor?.key ?? subject, s)
   const result: AssetDetail = {
     row,
     aliases: item.aliases,
     incoming,
-    dependencies: list(item.links.map((l) => l.key)),
+    dependencies: list(
+      item.links.map((l) => l.key),
+      !!item.baked,
+    ),
     references: list(s.source.referrers.get(k) ?? []),
     candidates: [],
     canCopy: false,
@@ -315,9 +386,41 @@ export async function detail(
     changes: [],
   }
   if (!s.destination) return result
+  result.features = s.converter.features(item)?.reasons
+  result.needsSequence = item.kind === 'animset' && item.unsupportedMotion
+  result.conversionIssue = s.converter.failures.get(k)
+  result.conversion = item.conversion?.report
+  if (
+    item.conversion ||
+    item.links.some((l) => /^(model|animset|texture):/.test(l.key) && s.source.items.get(l.key)?.conversion)
+  )
+    result.original = await assetView(s.source, item.conversion?.original ?? item, subject, undefined, true)
   const current = selected ? s.comparison.current(selected) : s.target(k)
   if (selected) check(current && current.kind === item.kind, 'Invalid match')
   result.candidates = s.comparison.candidates(item)
+  if (motion) {
+    result.motion = { candidates: [], subject: actor?.key }
+    try {
+      check(actor, 'Choose the character or model to preview replacement motion.')
+      const candidates = s.motion.candidates(s, item, actor)
+      result.motion.candidates = candidates
+      if (current) {
+        const signature = s.motion.validate(s, current, actor)
+        check(incoming.mesh, 'No renderable subject for the replacement.')
+        const frames = clips(s.destination, current)
+        check(frames.length, 'No playable frames in the project sequence.')
+        result.motion.preview = {
+          ...incoming,
+          title: label(current),
+          warning: undefined,
+          mesh: { ...incoming.mesh, clips: frames },
+        }
+        s.motion.preview(item, signature)
+      } else if (!candidates.length) result.motion.issue = 'No project animation fits this subject’s labels.'
+    } catch (e) {
+      result.motion.issue = problem(e)
+    }
+  }
   result.copyIssue =
     copyIssue(s.destination, item) ??
     (item.map && s.destination.items.has(k) ? 'This map square already exists.' : undefined)

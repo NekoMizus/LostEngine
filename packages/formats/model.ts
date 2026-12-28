@@ -5,7 +5,7 @@ export type Model = {
   axes: number[][]
 }
 // Legacy OB2 uses a directory at the end, signed smart deltas, and triangle strips.
-export function decodeModel(data: Uint8Array): Model {
+export function decodeModel(data: Uint8Array, fractions?: Uint8Array): Model {
   const view = new DataView(data.buffer, data.byteOffset, data.length)
   const start = data.length - 18
   const n = view.getUint16(start),
@@ -53,7 +53,11 @@ export function decodeModel(data: Uint8Array): Model {
     if (bits & 1) x += dx()
     if (bits & 2) y += dy()
     if (bits & 4) z += dz()
-    vertices.push([x / 128, -y / 128, z / 128])
+    if (fractions) {
+      // The import viewer keeps the original HD quarter units separately.
+      const sub = (shift: number) => (((fractions[i] >> shift) + 2) & 3) - 2
+      vertices.push([(x * 4 + sub(0)) / 512, -(y * 4 + sub(2)) / 512, (z * 4 + sub(4)) / 512])
+    } else vertices.push([x / 128, -y / 128, z / 128])
   }
   let a = 0,
     b = 0,

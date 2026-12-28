@@ -15,7 +15,7 @@ import { js5Catalog } from './js5.ts'
 import { Comparison } from './matching.ts'
 import { Selection } from './selection.ts'
 import { filePage, prepare, snapshot, type ProjectRoot, type Prepared } from './prepare.ts'
-import type { LibraryInfo, LibraryMode, LibrarySource, ChangeChoice } from './api.ts'
+import type { LibraryInfo, LibraryMode, LibrarySource, ChangeChoice, ConversionRequest } from './api.ts'
 
 type Session = {
   info: LibraryInfo
@@ -197,8 +197,10 @@ export class AssetLibrary {
     const sel = this.selection(id)
     const row = sel.comparison.get(k)
     check(typeof name === 'string', 'Enter a name')
-    this.names().identify(sel.source.profile, row, name)
-    sel.source.name(row, this.names())
+    const original = row.conversion?.original ?? row
+    this.names().identify(sel.source.profile, original, name)
+    sel.source.name(original, this.names())
+    row.aliases = original.aliases
     if (!sel.destination) sel.comparison.matches.get(k)!.confidence = row.aliases[0]?.confidence ?? 'Unknown'
     s.prepared = undefined
     sel.refresh()
@@ -206,6 +208,11 @@ export class AssetLibrary {
   choose(id: string, change: ChangeChoice) {
     this.session(id).prepared = undefined
     this.selection(id).change(change)
+  }
+  async convert(id: string, request: ConversionRequest, progress: Progress) {
+    this.session(id).prepared = undefined
+    const selection = this.selection(id)
+    return selection.converter.run(selection, request, progress)
   }
   private async unchanged(s: Session, progress: Progress) {
     const message = ' changed during review. Open the source again.'

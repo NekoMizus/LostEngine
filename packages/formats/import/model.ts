@@ -2,31 +2,67 @@ import { hash } from 'node:crypto'
 import { decodeModel } from '../model.ts'
 import { Reader as R } from '../../cache/container.ts'
 import { check } from '../../cache/checks.ts'
+import { smart } from '../legacy.ts'
+import type { SourcePaint } from './config.ts'
+
+// Only present for a recognized layout which needs an explicit lossy conversion.
+// A preview without texture axes still needs the original material for every face.
+export type ModelFeatures = {
+  reasons: string[]
+  materials?: Buffer
+  tints?: Buffer
+  weights?: Buffer
+  shading?: Buffer
+  fractions?: Buffer
+}
+
+// Compact textured faces store the texture ID in the colour slot. JS5
+// supplies a neutral tint when splitting it into colour and texture streams.
+export const compactTint = 127
 
 export function word(n: number) {
   check(n >= 0 && n <= 65535, 'Word out of range')
   return Buffer.of(n >> 8, n)
 }
-function quarter(axis: Buffer, preview: (reason: string) => void) {
+function quarter(axis: Buffer, flags: Buffer, dim: number, fractions: Buffer) {
   const r = new R(axis),
     out: number[] = []
-  while (r.pos < axis.length) {
-    const n = axis[r.pos] < 128 ? r.u8() - 64 : r.u16() - 49152
-    if (n % 4) preview('Sub-unit HD coordinates')
-    const q = Math.round(n / 4)
-    if (q >= -64 && q < 64) out.push(q + 64)
-    else out.push((q + 49152) >> 8, q & 255)
+  let absolute = 0,
+    previous = 0
+  for (let i = 0; i < flags.length; i++) {
+    if (flags[i] & (1 << dim)) {
+      // Rounding each delta independently would accumulate drift along the mesh.
+      absolute += axis[r.pos] < 128 ? r.u8() - 64 : r.u16() - 49152
+      const position = Math.round(absolute / 4)
+      smart(out, position - previous, 'Coordinate')
+      previous = position
+    }
+    // The exact residual is in [-2, 1]. Two bits per axis are enough for
+    // an unrounded source preview even when several vertices coincide.
+    fractions[i] |= (absolute & 3) << (dim * 2)
   }
+  r.end()
   return Buffer.from(out)
 }
 // Preserve even the streams omitted by the editor preview (priorities and face groups).
-export function ob2(data: Buffer, profile: string): { bytes: Buffer; error?: string } {
-  let error: string | undefined
+export function ob2(
+  data: Buffer,
+  profile: string,
+): { bytes: Buffer; error?: string; features?: ModelFeatures; faceMaterials?: Uint32Array } {
+  const features: ModelFeatures = { reasons: [] }
   function preview(reason: string) {
-    error ??= reason + ' · Geometry preview only'
+    if (!features.reasons.includes(reason)) features.reasons.push(reason)
   }
-  const result = (bytes: Buffer) => ({ bytes, error })
-  if (profile === '468' || (profile === '500' && data.at(-2) !== 255)) return result(data)
+  const result = (bytes: Buffer) =>
+    features.reasons.length
+      ? { bytes, error: features.reasons.join(' · ') + ' · Geometry preview only', features }
+      : { bytes }
+  if (profile === '468' || (profile === '500' && data.at(-2) !== 255)) {
+    const h = data.subarray(-18)
+    if (h.length === 18 && (h.readUInt16BE() > 4096 || h.readUInt16BE(2) > 4096))
+      preview('Geometry exceeds client buffers')
+    return result(data)
+  }
   const type = data.at(-1)
   check(data.at(-2) === 255 && (type === 255 || type === 254 || type === 253), 'Unknown model footer')
   const start = data.length - (type === 253 ? 26 : 23),
@@ -48,7 +84,8 @@ export function ob2(data: Buffer, profile: string): { bytes: Buffer; error?: str
     indices = h.u16(),
     uv = type === 254 ? 0 : h.u16(),
     labelBytes = type === 255 ? vertices * labels : h.u16()
-  check(start >= 0 && vertices <= 4096 && faces <= 4096, 'Geometry buffer limit')
+  check(start >= 0 && vertices <= 12288 && faces <= 12288, 'Geometry buffer limit')
+  if (vertices > 4096 || faces > 4096) preview('Geometry exceeds client buffers')
   check(
     [alpha, faceGroups, materials, labels, bones].every((n) => n <= 1),
     'Invalid model flags',
@@ -60,6 +97,8 @@ export function ob2(data: Buffer, profile: string): { bytes: Buffer; error?: str
   if (type === 254) {
     check(flags <= 1, 'Unknown compact flags')
     const offset = vertices + faces * (1 + Number(priority === 255) + faceGroups + flags)
+    if (bones || labelBytes !== vertices * labels)
+      features.weights = Buffer.from(data.subarray(offset + vertices * labels, offset + labelBytes))
     return result(
       Buffer.concat([
         data.subarray(0, offset + vertices * labels),
@@ -70,6 +109,7 @@ export function ob2(data: Buffer, profile: string): { bytes: Buffer; error?: str
     )
   }
   const version = flags & 8 ? data[start - 1] : 0
+  check(version <= 15, 'Unknown HD model version')
   const body = new R(data.subarray(0, start - (flags & 8 ? 1 : 0)))
   const types = body.bytes(textures)
   check(
@@ -78,25 +118,51 @@ export function ob2(data: Buffer, profile: string): { bytes: Buffer; error?: str
   )
   const v = body.bytes(vertices)
   const shading = body.bytes((flags & 1) * faces)
-  if (!shading.every((t) => t < 2)) preview('Nonlegacy face type')
+  if (!shading.every((t) => t < 2)) {
+    check(
+      shading.every((t) => t <= 3),
+      'Unknown face type',
+    )
+    preview('Nonlegacy face type')
+    features.shading = Buffer.from(shading)
+  }
   const order = body.bytes(faces),
     prio = body.bytes(priority === 255 ? faces : 0),
     fg = body.bytes(faceGroups * faces),
-    vg = body.bytes(labelBytes).subarray(0, vertices * labels),
+    groups = body.bytes(labelBytes),
+    vg = groups.subarray(0, vertices * labels),
     opacity = body.bytes(alpha * faces),
     idx = body.bytes(indices),
     ids = body.bytes(faces * 2 * materials),
     axes = new R(body.bytes(uv)),
     colours = Buffer.from(body.bytes(faces * 2))
-  const coords = [x, y, z].map((n) => body.bytes(n)).map((b) => (version >= 13 ? quarter(b, preview) : b))
+  const fractions = version >= 13 ? Buffer.alloc(vertices) : undefined
+  const coords = [x, y, z]
+    .map((n) => body.bytes(n))
+    .map((b, i) => (fractions ? quarter(b, v, i, fractions) : b))
+  if (fractions?.some(Boolean)) {
+    preview('Sub-unit HD coordinates')
+    features.fractions = fractions
+  }
   const simple = types.filter((t) => !t).length
   const planes = body.bytes(simple * 6)
-  if (simple !== textures) preview('Procedural texture mapping')
-  else if (!(flags & 6)) {
-    // Newer records can carry a particle emitter after the texture axes.
-    if (body.pos < body.data.length && body.u8() !== 0) preview('Extended model metadata')
-    if (!error) body.end()
+  if (bones || labelBytes !== vertices * labels) features.weights = Buffer.from(groups.subarray(vg.length))
+  if (simple !== textures) {
+    preview('Procedural texture mapping')
+    const stride = profile === 'os217' ? 17 : version >= 15 ? 18 : version === 14 ? 16 : 15
+    body.bytes((textures - simple) * stride + types.filter((t) => t === 2).length * 2)
   }
+  // Check even the streams that have no equivalent in the target client.
+  if (flags & 2) {
+    body.bytes(body.u8() * 4)
+    body.bytes(body.u8() * 4)
+  }
+  if (flags & 4) body.bytes(body.u8() * 6)
+  if (!(flags & 6) && body.pos < body.data.length && body.u8() !== 0) {
+    body.bytes(10)
+    preview('Extended model metadata')
+  }
+  body.end()
   const info = Buffer.alloc(faces)
   for (let i = 0; i < shading.length; i++) info[i] = shading[i] & 1
   function pack(triangles: Buffer[]) {
@@ -121,7 +187,10 @@ export function ob2(data: Buffer, profile: string): { bytes: Buffer; error?: str
   }
   // OB2 stores the texture ID in the colour slot and a six-bit triangle
   // index in the face flags. An implicit JS5 axis uses the face vertices.
-  if (!materials || simple !== textures) return result(pack([]))
+  if (!materials) {
+    axes.end()
+    return result(pack([]))
+  }
   let mesh: ReturnType<typeof decodeModel> | undefined
   const triangles: Buffer[] = [],
     lookup = new Map<number, number>()
@@ -131,6 +200,7 @@ export function ob2(data: Buffer, profile: string): { bytes: Buffer; error?: str
     if (texture < 0) continue
     const axis = textures ? axes.u8() - 1 : -1
     check(axis < textures, 'Invalid texture projection')
+    if (simple !== textures) continue
     const id = axis < 0 ? textures + i : axis
     if (!lookup.has(id)) {
       lookup.set(id, triangles.length)
@@ -143,20 +213,24 @@ export function ob2(data: Buffer, profile: string): { bytes: Buffer; error?: str
     remap.push({ face: i, texture, axis: lookup.get(id)! })
   }
   axes.end()
-  if (triangles.length > 64) {
-    preview('More than 64 texture axes')
-    return result(pack([]))
-  }
+  if (triangles.length > 64) preview('More than 64 texture axes')
+  if (features.reasons.length) features.materials = Buffer.from(ids)
+  if (simple !== textures || triangles.length > 64) return result(pack([]))
+  if (features.reasons.length) features.tints = Buffer.from(colours)
+  // Classic textured faces use the paint slot for the texture ID. Preserve
+  // the tint in case a later definition removes that texture entirely.
+  const faceMaterials = remap.length ? new Uint32Array(faces) : undefined
   for (const { face, texture, axis } of remap) {
+    faceMaterials![face] = ((texture + 1) << 16) | colours.readUInt16BE(2 * face)
     info[face] |= 2 | (axis << 2)
     colours.writeUInt16BE(texture, face * 2)
   }
-  return result(pack(triangles))
+  return { ...result(pack(triangles)), faceMaterials }
 }
-export function inspectModel(b: Buffer) {
+export function inspectModel(b: Buffer, preview = false) {
   check(b.length >= 18 && b.length <= 1048576, 'Invalid OB2 size')
   const h = b.subarray(-18)
-  const capacity = 4096
+  const capacity = preview ? 12288 : 4096
   check(h.readUInt16BE() <= capacity && h.readUInt16BE(2) <= capacity, 'Geometry buffer limit')
   check(
     [5, 7, 8, 9].every((i) => h[i] <= 1),
@@ -192,12 +266,79 @@ export function inspectModel(b: Buffer) {
     2 * m.faces.length
   const offsets = m.faces.flatMap((f, i) => (f.texture < 0 ? [] : [colours + i * 2]))
   return {
+    colours,
     offsets,
     geometry: hash('sha256', geometry),
     vertices: m.vertices.length,
     faces: m.faces.length,
     materials: [...materials],
   }
+}
+
+export function usesMaterial(
+  info: ReturnType<typeof inspectModel>,
+  features: ModelFeatures | undefined,
+  textures: Map<number, number>,
+) {
+  if (info.materials.some((id) => textures.has(id))) return true
+  const ids = features?.materials
+  if (ids) for (let i = 0; i < ids.length; i += 2) if (textures.has(ids.readUInt16BE(i) - 1)) return true
+  return false
+}
+
+export function usesColour(
+  bytes: Buffer,
+  info: ReturnType<typeof inspectModel>,
+  features: ModelFeatures | undefined,
+  colours: Set<number>,
+) {
+  if (!colours.size) return false
+  const tints = features?.tints
+  const textures = new Set(info.offsets)
+  for (let i = 0; i < info.faces; i++) {
+    const p = info.colours + 2 * i
+    if (!tints && textures.has(p)) continue
+    if (colours.has(tints?.readUInt16BE(i * 2) ?? bytes.readUInt16BE(p))) return true
+  }
+  return false
+}
+
+// Texture IDs occupy the colour stream on textured faces. A reduced mesh
+// instead carries its old material IDs separately, just for this review.
+export function paintModel(
+  bytes: Buffer,
+  info: ReturnType<typeof inspectModel>,
+  paint: SourcePaint & { averages?: Map<number, number> },
+  faceMaterials?: Uint32Array,
+) {
+  const out = Buffer.from(bytes)
+  const textures = new Set(info.offsets)
+  const h = bytes.subarray(-18)
+  const flags = info.vertices + info.faces * (1 + Number(h[6] === 255) + h[8])
+  for (let i = 0; i < info.faces; i++) {
+    const p = info.colours + 2 * i
+    let colour = bytes.readUInt16BE(p)
+    const packed = faceMaterials?.[i] ?? 0
+    const textured = textures.has(p)
+    const id = textured ? colour : (packed >>> 16) - 1
+    const replacement = paint.textures?.get(id)
+    if (replacement === 65535) {
+      if (textured) out[flags + i] &= 1
+      colour = packed ? packed & 65535 : compactTint
+    } else if (textured) {
+      out.writeUInt16BE(replacement ?? colour, p)
+      continue
+    } else {
+      const average = paint.averages?.get(id)
+      if (average !== undefined && !paint.pairs.some(([s]) => s === colour)) {
+        out.writeUInt16BE(average, p)
+        continue
+      }
+    }
+    for (const [source, value] of paint.pairs) if (colour === source) colour = value
+    out.writeUInt16BE(colour, p)
+  }
+  return out
 }
 
 export function remapModel(bytes: Buffer, offsets: number[], texture: (id: number) => number) {

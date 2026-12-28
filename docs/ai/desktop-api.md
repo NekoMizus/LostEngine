@@ -86,6 +86,7 @@ interface Desktop extends ContentProvider, LibraryAPI {
 | `region('m50_50')` | [Workspace](workspace.md) returns available 3×3 squares keyed by name. |
 | `squares(['m50_50'])` | Reads only requested project squares. Returns a Region keyed by unique name. Unknown names reject. |
 | `pickAsset / previewArt / saveArt` | [Art review](art.md) for revision 289. The worker holds the binary and consumes one review ID on save. |
+| `LibraryAPI` | [Asset library](asset-import.md) for browsing and imports. `convertAssets` stages JS5 artwork in the worker. `chooseAssets` records decisions. Only `applyAssets` writes an approved import. |
 | `spriteList / sheet / media / audio / references` | [Media](media.md) paths, frame pixels, library entries, selected audio and links. |
 | `previewGameplay / createGameplay` | [Gameplay design](gameplay.md) accepts map activities including [custom skills](skill.md), plus [boss encounters](boss.md). Returns warnings, optional links and file diffs for revision 289. Submit the ID once to create the activity and receive the script path. |
 | `previewQuest / createQuest` | [Quest creation](workspace.md#create-a-quest) reviews every file and ID for a 289 delivery quest. Submit its ID once to write and receive the script path. |

@@ -199,6 +199,20 @@ export function pose(
         [0, 2, 1],
       ]) {
         if (!values[k]) continue
+        // Only an unconverted preview can carry fractional angles. Looking
+        // those up in the client's integer table would erase fine turns.
+        if (!Number.isInteger(values[k])) {
+          const radians = (values[k] * Math.PI) / 128,
+            sin = Math.sin(radians),
+            cos = Math.cos(radians)
+          for (const p of points) {
+            const a = p[i] - pivot[i],
+              b = p[j] - pivot[j]
+            p[i] = a * cos + b * sin + pivot[i]
+            p[j] = b * cos - a * sin + pivot[j]
+          }
+          continue
+        }
         const [sin, cos] = anglePair(values[k] * 8)
         for (const p of points) {
           const a = p[i] - pivot[i],

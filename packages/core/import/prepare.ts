@@ -5,7 +5,7 @@ import { check, problem } from '../../cache/checks.ts'
 import { setBytes, splitSet, writeBase225, writeFrame225 } from '../../formats/import/animation.ts'
 import type { Fields } from '../../formats/import/config.ts'
 import { toPng } from '../../formats/import/graphic.ts'
-import { inspectModel, remapModel } from '../../formats/import/model.ts'
+import { inspectModel, paintModel, remapModel } from '../../formats/import/model.ts'
 import { assetLimit } from '../../formats/legacy.ts'
 import { record, removeFields, setField } from '../../formats/records.ts'
 import { convertSynth } from '../../formats/synth.ts'
@@ -16,7 +16,7 @@ import { fingerprint, type Change } from '../backups.ts'
 import { filePath, readText, walk } from '../files.ts'
 import { checkPng } from '../images.ts'
 import { checkFields, safeValue } from './fields.ts'
-import { isLocModel, key, linkedFields, Progress, type Asset } from './catalog.ts'
+import { isLocModel, key, linkedFields, Progress, title, type Asset } from './catalog.ts'
 import { packIds } from './content.ts'
 import { mergeLayers } from './maps.ts'
 import type { Decision, Selection } from './selection.ts'
@@ -175,7 +175,7 @@ class Writer {
     inspectModel(data)
     return data
   }
-  private async write({ asset: item, choice, fields }: Decision) {
+  private async write({ asset: item, choice, fields, painted }: Decision) {
     if (choice.action === 'reuse') return
     const s = this.selection
     const { symbol: name, current: old, frames, id } = s.assigned.get(item.key)!
@@ -245,7 +245,12 @@ class Writer {
         }
       } else this.put('scripts/' + name + '.if', data.map((c) => section(c.name, c.fields)).join('\n'), true)
     } else if (item.fields) {
-      const output = linkedFields(s.source, item.kind, item.fields, s.inspect)
+      const output = linkedFields(
+        s.source,
+        item.kind,
+        item.fields,
+        (link) => painted?.get(link.key) ?? s.inspect(link),
+      )
       const active = new Set(fields)
       if (item.kind === 'loc' && (!old || active.has('models'))) {
         for (const k of Object.keys(old?.fields ?? {})) if (isLocModel(k)) active.add(k)
@@ -314,6 +319,15 @@ class Writer {
       }
     }
     for (const copy of s.copies) {
+      if (copy.paint) {
+        const source = s.source.items.get(copy.source)
+        check(source?.model && !source.error, 'Missing paintable geometry for ' + copy.source)
+        const painted = paintModel(source.bytes!, source.model, copy.paint, source.faceMaterials)
+        const data = remapModel(painted, inspectModel(painted).offsets, (n) => this.id(key('texture', n)))
+        inspectModel(data)
+        this.put('models/' + copy.symbol + '.ob2', data, true)
+        continue
+      }
       const decision = s.decisions.get(copy.source)
       const data =
         decision && decision.choice.action !== 'reuse'
@@ -391,6 +405,40 @@ export async function prepare(
       fs.rmSync(folder, { recursive: true, force: true })
     }
   }
+  const conversions: ImportReview['conversions'] = []
+  for (const { asset, choice, motionUsers } of selection.decisions.values()) {
+    if (conversions.length >= 50) break
+    if (asset.conversion && choice.action !== 'reuse') {
+      const { style, notes } = asset.conversion.report
+      conversions.push({ key: asset.key, description: [style, ...notes].join(' · ') })
+    } else if (motionUsers?.length) {
+      const target = selection.comparison.current(choice.target)!
+      const actors = motionUsers
+        .slice(0, 3)
+        .map((actor) => title(actor) + ' (' + actor.key + ')')
+        .join(', ')
+      conversions.push({
+        key: asset.key,
+        description:
+          'Use ' +
+          title(target) +
+          ' (' +
+          target.key +
+          ') on ' +
+          actors +
+          (motionUsers.length > 3 ? ' and ' + (motionUsers.length - 3) + ' more' : ''),
+      })
+    }
+  }
+  for (const copy of selection.copies) {
+    if (conversions.length >= 50) break
+    const report = copy.paint && selection.source.items.get(copy.source)?.conversion?.report
+    if (report)
+      conversions.push({
+        key: copy.source + ' → ' + copy.symbol,
+        description: [report.style, ...report.notes].join(' · '),
+      })
+  }
   const review: ImportReview = {
     id: randomUUID(),
     files: changes.length,
@@ -399,6 +447,7 @@ export async function prepare(
     examples: changes.slice(0, 5).map((c) => c.file),
     validation,
     summary,
+    conversions,
   }
   return { review, changes }
 }

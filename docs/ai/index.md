@@ -26,7 +26,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Asset reviews, OBJ import, OB2 edits, vertex labels, animation sets, inventory icons and interface layouts | [Art](art.md) |
 | Textures, sprite sheets, synths and MIDI | [Media](media.md) |
 | Camera, terrain, context menu picking | [Rendering](rendering.md) |
-| Offline dictionary, cross-revision matching, conversion and import reviews | [Asset library](asset-import.md) |
+| Offline dictionary, cross-revision matching, HD conversion, motion approval and import reviews | [Asset library](asset-import.md) |
 | JAG, JS5 profiles and coverage | [Cache](cache.md) |
 | Replace one 289 gzip group offline | [Cache copy](cache-copy.md) |
 | Detect versions | [Revisions](revisions.md) |
