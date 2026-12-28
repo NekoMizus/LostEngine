@@ -104,6 +104,69 @@ test('New project keeps the old workspace on failure and opens a remembered 3×3
   }
 })
 
+test('Tab stays in the active script and review dialogs and Cancel retains the draft', async ({}, info) => {
+  const { app, close } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    await ready(page)
+    await page.getByLabel('Asset category').selectOption('files')
+    const opener = button(page, 'New script')
+    await opener.click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Filename').fill('focus_test')
+    await button(page, 'Start editing').click()
+    const source = dialog.getByLabel('Source', { exact: true })
+    const draft = '// keep this unsaved text'
+    await source.fill(draft)
+    await page.keyboard.press('Shift+Tab')
+    await expect(button(page, 'Change destination')).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await expect(button(page, 'Review changes')).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(button(page, 'Change destination')).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Enter')
+    await expect(dialog.locator('.diff')).toContainText(draft)
+    await page.screenshot({ path: info.outputPath('script-review.png') })
+    await button(page, 'Cancel').click()
+    await expect(source).toHaveValue(draft)
+    page.once('dialog', (d) => d.accept())
+    await button(page, 'Close').click()
+    await expect(opener).toBeFocused()
+  } finally {
+    await close()
+  }
+})
+
+test('Closing immediately after undo to a clean map restores the redo cursor', async () => {
+  const { app, close, restart, map, before } = await launchStudio()
+  try {
+    let page = await app.firstWindow()
+    await ready(page)
+    await page.getByTitle('Rotate right', { exact: true }).click()
+    await expect.poll(() => page.evaluate(() => window.studio.recovery())).toMatchObject({ undo: 1, redo: 0 })
+    await app.evaluate(({ dialog }) => {
+      dialog.showMessageBoxSync = () => 0
+    })
+    const closed = app.waitForEvent('close', { timeout: 12000 })
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('button.save')).toBeDisabled()
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
+    await closed
+    page = await restart()
+    await expect(page.locator('.recover')).toContainText('1 redo', { timeout: 15000 })
+    await button(page, 'Resume').click()
+    await expect(page.getByTitle('Redo (Ctrl Shift Z)')).toBeEnabled()
+    await ready(page)
+    await expect(page.locator('button.save')).toBeDisabled()
+    await page.keyboard.press('Control+Shift+z')
+    await expect(page.locator('button.save')).toBeEnabled()
+    expect(fs.readFileSync(map, 'utf8')).toBe(before)
+  } finally {
+    await close()
+  }
+})
+
 test('Keep map draft flushes on normal close, resumes redo and detects external conflict on restart', async ({}, info) => {
   const { app, close, restart, map, before } = await launchStudio()
   try {

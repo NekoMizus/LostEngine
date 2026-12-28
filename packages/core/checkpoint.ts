@@ -62,11 +62,13 @@ export function checkpoint(s: Input, budget = 24 * 1024 * 1024): Checkpoint {
     for (let i = stack.length - 1; i >= 0; i--) {
       const frame = stack[i]
       const length = ids.size
+      const remaining = budget
       include(frame.edits)
       include(frame.before.related)
       include(frame.after.related)
       if (budget < 0) {
         for (const [text, id] of ids) if (id >= length) ids.delete(text)
+        budget = remaining
         break
       }
       session[side].unshift(frame)

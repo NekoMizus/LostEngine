@@ -10,7 +10,7 @@ import { DebugStop, PlayPanel, TestButton, reloadScripts } from '../../packages/
 import { sessionChanged, showPlay, usePlay } from '../../packages/core/play-session.ts'
 import { CacheBrowser } from '../../packages/editors/cache.tsx'
 import { createRoot } from 'react-dom/client'
-import { lazy, Suspense, useState, useEffect, useMemo } from 'react'
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { structuredPatch } from 'diff'
 import {
   Play,
@@ -189,7 +189,7 @@ function Modal() {
   }
   return (
     <div className="scrim" inert={!!busy}>
-      <div className={'modal ' + panel} role="dialog" aria-label={title} aria-modal="true">
+      <div className={'modal ' + panel} role="dialog" aria-label={title} aria-modal="true" tabIndex={-1}>
         <header>
           {title}
           {panel !== 'source' && panel !== 'recover' && (
@@ -782,8 +782,35 @@ function Workspace({ blocked }: { blocked: boolean }) {
     </AssetContext.Provider>
   )
 }
+function activeDialog() {
+  return document.querySelector<HTMLElement>('.scrim.busy, .scrim:not([inert]) > .modal')
+}
+
+function cycleFocus(e: KeyboardEvent) {
+  const dialog = activeDialog()
+  if (!dialog || e.defaultPrevented) return
+  const controls = [
+    ...dialog.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href], summary, [tabindex]'),
+  ].filter(
+    (el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled') &&
+      !el.closest('[inert]') &&
+      el.checkVisibility({ visibilityProperty: true }),
+  )
+  const first = controls[0]
+  const last = controls.at(-1)
+  const current = document.activeElement
+  if (current === dialog || !dialog.contains(current) || current === (e.shiftKey ? first : last) || !first) {
+    e.preventDefault()
+    const next = (e.shiftKey ? last : first) ?? dialog
+    next.focus()
+  }
+}
+
 function keys(e: KeyboardEvent) {
   const s = get()
+  if ((s.panel || s.busy) && e.key === 'Tab') return cycleFocus(e)
   if (s.busy) return
   if (s.panel) {
     if (s.panel === 'recover') return
@@ -845,8 +872,22 @@ function keys(e: KeyboardEvent) {
 function App() {
   const s = useStudio(),
     changed = dirty(s)
-  const blocked = !!s.panel && Object.hasOwn(projectPanels, s.panel)
+  const blocked = !!s.panel || !!s.busy
+  const opener = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    const dialog = activeDialog()
+    if (dialog) {
+      if (!dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true })
+    } else {
+      opener.current?.focus({ preventScroll: true })
+      opener.current = null
+    }
+  }, [s.panel, s.busy])
   useEffect(() => {
+    const rememberFocus = useStudio.subscribe((s, prev) => {
+      if (!prev.panel && !prev.busy && (s.panel || s.busy) && document.activeElement instanceof HTMLElement)
+        opener.current = document.activeElement
+    })
     const disconnect = connectProjects()
     const off = window.studio.onPlay((status, error) => {
       sessionChanged(status)
@@ -855,6 +896,7 @@ function App() {
     void open('default')
     window.addEventListener('keydown', keys)
     return () => {
+      rememberFocus()
       disconnect()
       off()
       window.removeEventListener('keydown', keys)
@@ -912,7 +954,7 @@ function App() {
       )}
       {!s.map && <Modal />}
       {s.busy && (
-        <div className="scrim busy">
+        <div className="scrim busy" tabIndex={-1}>
           <LoaderCircle />
           {s.busy}
           {s.cancelProject && (

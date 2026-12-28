@@ -165,6 +165,16 @@ it('trims older history before the latest text and keeps the previous atomic che
   expect(() => writeCheckpoint(f.tmp, f.ws, trimmed)).toThrow(/interrupted/)
   expect(recovery(f.tmp, f.ws)).toEqual(previous)
 })
+it('keeps undo frames that fit when the next redo frame exceeds the checkpoint budget', () => {
+  const full = unpack(prepare())
+  const active = checkpoint({ ...get(), undoStack: [], redoStack: [] })
+  const budget = active.texts.reduce((sum, text) => sum + text.length, 0)
+  const packet = checkpoint(get(), budget)
+  expect(packet.texts).toEqual(active.texts)
+  expect(unpack(packet)).toEqual({ ...full, redoStack: [] })
+  expect(full.undoStack).toHaveLength(1)
+  expect(full.redoStack).toHaveLength(1)
+})
 it('persists only map data and rejects injected metadata and unused strings', () => {
   prepare()
   const s = { ...get(), selection: { ...at, custom: 'private' }, play: { password: 'private' } }
@@ -226,8 +236,9 @@ it('tracks a clean undo cursor, cancels stale writes on save and re-arms after a
   disconnect = connectProjects()
   paintCollision([at], true)
   undo()
-  await vi.advanceTimersByTimeAsync(350)
   expect(write).toHaveBeenCalledWith(checkpoint(get()), false)
+  await vi.advanceTimersByTimeAsync(350)
+  expect(write).toHaveBeenCalledOnce()
   undo(true)
   paintCollision([next], true)
   undo()

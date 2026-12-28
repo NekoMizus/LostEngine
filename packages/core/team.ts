@@ -40,7 +40,9 @@ export function connectProjects() {
     if (!tracking) return
     // Never queue an old draft behind an in-flight save. Re-arm on failure.
     if (s.busy && (s.review || s.panel === 'shared')) return cancel()
-    if (s.busy && !prev.busy && timer && !dirty(s)) return write()
+    // A clean window can close without a prompt. Queue the redo checkpoint
+    // before the renderer tells the desktop that the map is clean.
+    if (!dirty(s) && (cursor || (s.busy && !prev.busy && timer))) return write()
     if (!edited && s.selection === prev.selection && !(prev.busy && !s.busy)) return
     clearTimeout(timer)
     first ||= Date.now()

@@ -26,6 +26,8 @@ Saving writes directly to your open Content folder. Check the folder name at the
 
 [New script](scripts-and-spells.md#create-a-runescript-file) includes pending map edits and linked files in the same review. **Discard all changes** drops the entire batch. To abandon only the new file, choose **Cancel**, then **Close** in the editor and confirm. A successful script save reloads the project and clears undo history.
 
+**Tab** and **Shift+Tab** cycle through the controls in the open dialog. For example, you can review an unsaved script with the keyboard and choose **Cancel** to return to the same text.
+
 [Gameplay designs](gameplay.md#pick-tiles-and-review-files) use a separate review for linked files. **Keep draft** retains the design for this project until you exit or switch projects or revisions.
 
 If the review appeared while creating a square, opening an existing source file, switching projects or revisions, reloading, building or starting Play, choose what to do with the draft and then repeat your original action.
@@ -42,7 +44,9 @@ Use **Ctrl+Z** for a map edit and **Ctrl+Shift+Z** to redo it. If the edit has a
 2. Reopen the same folder and revision. In **Recover map draft**, choose **Inspect** to see what would return. Choose **Resume** to restore your selection and edits without writing to Content.
 3. Press **Ctrl+Shift+Z** to redo the second edit. **Ctrl+S** opens the normal review. Saving or discarding clears the checkpoint.
 
-LostEngine also checkpoints completed gestures after a short pause. A crash can lose the most recent gesture. Large drafts keep their current text first and may lose older undo steps. Recovery includes changes linked to the map, such as an island ferry. Separate source, artwork and gameplay drafts, sign-in details and playtest state are excluded.
+If you undo all the way back to **Saved**, you can close without a prompt. LostEngine immediately queues a checkpoint with your remaining redo steps. Reopen the project and choose **Resume** to redo them.
+
+LostEngine also checkpoints completed gestures after a short pause. A crash can lose the most recent gesture. Large drafts keep their current text first and may lose some history. Recovery includes changes linked to the map, such as an island ferry. Separate source, artwork and gameplay drafts, sign-in details and playtest state are excluded.
 
 If a file changed, **Inspect** compares the recovered edits with the baseline and shows changes on disk separately. **Resume** stays disabled. Copy any text you need from the diff, or restore the expected files and choose **Reload**. **Open another folder** leaves the checkpoint in place. **Discard** asks for confirmation and removes it, including any remaining undo and redo.
 
