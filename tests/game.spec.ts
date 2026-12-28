@@ -3,7 +3,7 @@ import path from 'node:path'
 import { once } from 'node:events'
 import { spawn, spawnSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
-import { launchStudio, openMutedClient } from './desktop.ts'
+import { launchStudio, login, openMutedClient } from './desktop.ts'
 import { verifyGame } from '../packages/packer/inventory.ts'
 
 test('Export a saved game, sign in twice with a muted client and shut down cleanly', async ({}, info) => {
@@ -82,16 +82,10 @@ if (%tutorial < ^tutorial_complete) {
           .toContain('Open http://127.0.0.1:')
         expect(log).toContain('Loading game map')
         const win = await openMutedClient(app, log.match(/http:\/\/127\.0\.0\.1:\d+/)![0], 'export' + i)
-        const canvas = win.locator('canvas#canvas')
-        await win.waitForTimeout(4000)
-        await canvas.click({ position: { x: 462, y: 291 } })
-        await win.waitForTimeout(250)
-        await win.keyboard.type('package', { delay: 30 })
-        await win.keyboard.press('Tab')
-        await win.keyboard.type('local', { delay: 30 })
-        await canvas.click({ position: { x: 302, y: 321 } })
+        await login(win, 'package')
+        // Allow several world ticks to accrue in each session before shutdown.
         await win.waitForTimeout(5500)
-        if (!i) await win.screenshot({ path: info.outputPath('local-login.png') })
+        await win.screenshot({ path: info.outputPath(i ? 'local-relogin.png' : 'local-login.png') })
         child.kill('SIGINT')
         await expect.poll(() => child.exitCode, { timeout: 20000 }).toBe(0)
         await win.close()
