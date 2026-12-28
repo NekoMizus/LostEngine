@@ -2,7 +2,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { filePath, withStagedFile, type BinaryPatch } from './files.ts'
+import { filePath, readText, withStagedFile, type BinaryPatch } from './files.ts'
+import { idMap, mapNames, parseIds } from '../packer/build.ts'
+import { origin, type Ids } from '../formats/map.ts'
+import { mapCodec } from '../revisions/index.ts'
 import type { Patch } from './api.ts'
 
 export type SavePoint = {
@@ -16,8 +19,11 @@ export type RestoreReview = {
   patches: Patch[]
   files: { file: string; from: number | null; to: number | null; binary: boolean }[]
 }
-type Change = { file: string; before: Buffer | null; after: Buffer | null }
+type Binding = { kind: keyof Ids; id: number; symbol: string }
+type Change = { file: string; before: Buffer | null; after: Buffer | null; bindings?: Binding[] }
 type Project = { root: string; revision: number }
+const mapFile = /^maps\/m\d+_\d+\.jm2$/
+const kinds = ['loc', 'npc', 'obj'] as const
 const limit = 16 * 1024 * 1024
 const scope = 'root=? AND revision=?'
 
@@ -85,6 +91,11 @@ function database<T>(file: string, run: (db: DatabaseSync) => T) {
       CREATE TABLE IF NOT EXISTS originals (
         batch INTEGER NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
         file TEXT NOT NULL, bytes BLOB, digest TEXT, expected TEXT, PRIMARY KEY(batch,file)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS removed_ids (
+        batch INTEGER NOT NULL, file TEXT NOT NULL, kind TEXT NOT NULL, id INTEGER NOT NULL, symbol TEXT NOT NULL,
+        PRIMARY KEY(batch,file,kind,id),
+        FOREIGN KEY(batch,file) REFERENCES originals(batch,file) ON DELETE CASCADE
       ) STRICT;`)
   } catch (e) {
     db?.close()
@@ -121,15 +132,56 @@ export function saveHistory(storage: string, { root, revision }: Project) {
   })
 }
 
+function emptyIds(): Ids {
+  return { loc: new Set(), npc: new Set(), obj: new Set() }
+}
+
+// Once the last use of an ID disappears from a map it can be freed and reused.
+// Record its symbol when saving or restoring so the inverse operation is safe.
+function recordRemovedIds(db: DatabaseSync, batch: number, project: Project, changes: Change[]) {
+  const insert = db.prepare('INSERT INTO removed_ids VALUES(?,?,?,?,?)')
+  const names = new Map<keyof Ids, Map<number, string>>()
+  function used(text: Buffer | null): Ids {
+    const ids = emptyIds()
+    if (!text) return ids
+    const square = mapCodec(project.revision).parse(text.toString())
+    for (const row of square.locs) ids.loc.add(row.id)
+    for (const row of square.spawns) ids[row.type === 'NPC' ? 'npc' : 'obj'].add(row.id)
+    return ids
+  }
+  for (const { file, before, after } of changes) {
+    if (!before || !mapFile.test(file)) continue
+    let old
+    try {
+      old = used(before)
+    } catch {
+      // A repair may replace an unreadable source. Its exact bytes remain in
+      // originals, and restore must still parse them before writing anything.
+      continue
+    }
+    const next = used(after)
+    for (const kind of kinds) {
+      for (const id of old[kind]) {
+        if (next[kind].has(id)) continue
+        if (!names.has(kind))
+          names.set(kind, new Map([...idMap(project.root, kind)].map(([symbol, value]) => [value, symbol])))
+        const symbol = names.get(kind)!.get(id)
+        if (symbol) insert.run(batch, file, kind, id, symbol)
+      }
+    }
+  }
+}
+
 // Commit the complete snapshot before the first Content write. A process interrupted
 // between the two database transactions leaves a visible, non-restorable pending batch.
 function journal(
   storage: string,
-  { root, revision }: Project,
+  project: Project,
   changes: Change[],
   write: (finish: () => void) => void,
   restored?: number,
 ) {
+  const { root, revision } = project
   database(storage, (db) => {
     let id: number
     try {
@@ -145,6 +197,7 @@ function journal(
         if ((after?.length ?? 0) > limit) throw Error('File too large.')
         insert.run(id, file, before, before && fingerprint(before), after && fingerprint(after))
       }
+      recordRemovedIds(db, id, project, changes)
       db.exec('COMMIT')
     } catch (e) {
       throw Error('Backup failed before saving. ' + (e as Error).message)
@@ -155,10 +208,15 @@ function journal(
         db.exec('BEGIN IMMEDIATE')
         if (!db.prepare("UPDATE batches SET state='saved' WHERE id=? AND state='pending'").run(id).changes)
           throw Error('Backup interrupted.')
+        // An inverse already backs up the step just restored. Retire reversed
+        // entries first so working backwards cannot evict the next needed save.
         db.prepare(
-          `DELETE FROM batches WHERE id IN (
-          SELECT id FROM batches WHERE ${scope} AND state='saved' ORDER BY id DESC LIMIT -1 OFFSET 20
-        )`,
+          `WITH saved AS (SELECT id,restored FROM batches WHERE ${scope} AND state='saved')
+          DELETE FROM batches WHERE id IN (
+            SELECT id FROM saved
+            ORDER BY id IN (SELECT restored FROM saved WHERE restored IS NOT NULL), id DESC
+            LIMIT -1 OFFSET 20
+          )`,
         ).run(root, revision)
         db.exec('COMMIT')
       })
@@ -196,9 +254,73 @@ export function backedSave(
   journal(storage, project, changed, write)
 }
 
+// Validate the world that would remain after the entire batch. A map saved
+// separately can depend on a registration without changing its pack file.
+function checkRestoreMaps({ root, revision }: Project, changes: Change[]) {
+  const maps = changes.filter((c) => mapFile.test(c.file))
+  const files = new Map(changes.map((c) => [c.file, c]))
+  if (!maps.length && !kinds.some((kind) => files.has('pack/' + kind + '.pack'))) return
+  const codec = mapCodec(revision)
+  const ids = emptyIds()
+  const removed = emptyIds()
+  for (const kind of kinds) {
+    const pack = files.get('pack/' + kind + '.pack')
+    const next = pack ? parseIds(pack.after?.toString() ?? '', kind) : idMap(root, kind)
+    for (const map of maps) {
+      const conflict = map.bindings?.find((b) => b.kind === kind && next.get(b.symbol) !== b.id)
+      if (conflict)
+        throw Error(
+          `${map.file} needs ${kind.toUpperCase()} ID ${conflict.id} for ${conflict.symbol}. ` +
+            'Restore that registration before restoring this map.',
+        )
+    }
+    ids[kind] = new Set(next.values())
+    if (!pack) continue
+    for (const [name, id] of parseIds(pack.before?.toString() ?? '', kind))
+      if (next.get(name) !== id) removed[kind].add(id)
+  }
+  for (const { file, after } of maps) {
+    if (!after) continue
+    try {
+      codec.parse(after.toString(), ids)
+    } catch (e) {
+      throw Error(
+        file + ' — ' + (e as Error).message + '. Check the map and its ID registrations before restoring.',
+      )
+    }
+  }
+  const candidates = kinds.flatMap((kind) => [...removed[kind]].map(String))
+  if (!candidates.length) return
+  for (const name of mapNames(root)) {
+    const file = 'maps/' + name + '.jm2'
+    if (files.has(file)) continue
+    const text = readText(root, file)
+    // Skip most squares without parsing terrain. Padded IDs still contain the digits.
+    if (!candidates.some((id) => text.includes(id))) continue
+    let square
+    try {
+      square = codec.parse(text)
+    } catch (e) {
+      throw Error('Cannot check ' + file + ' before restoring. ' + (e as Error).message)
+    }
+    const row =
+      square.locs.find((p) => removed.loc.has(p.id)) ??
+      square.spawns.find((p) => (p.type === 'NPC' ? removed.npc : removed.obj).has(p.id))
+    if (row) {
+      const kind = 'type' in row ? row.type : 'LOC'
+      const base = origin(name)
+      throw Error(
+        `${file} line ${row.line} still uses ${kind} ID ${row.id} at ${base.x + row.x}, ${base.z + row.z} on plane ${row.level}. ` +
+          'Remove or replace the placement, or restore the newer map save first.',
+      )
+    }
+  }
+}
+
 function reverse(storage: string, { root, revision }: Project, id: number) {
   return database(storage, (db) => {
     const changes: Change[] = []
+    const bindings = db.prepare('SELECT kind,id,symbol FROM removed_ids WHERE batch=? AND file=?')
     const rows = db.prepare(`SELECT file,bytes,digest,expected FROM batches JOIN originals ON batch=id
       WHERE ${scope} AND id=? AND state='saved' ORDER BY originals.rowid DESC`)
     for (const row of rows.iterate(root, revision, id)) {
@@ -209,9 +331,12 @@ function reverse(storage: string, { root, revision }: Project, id: number) {
       const after = row.bytes === null ? null : Buffer.from(row.bytes as Uint8Array)
       if ((after && fingerprint(after)) !== row.digest || (!before && !after))
         throw Error('Damaged backup for ' + file)
-      changes.push({ file, before, after })
+      const change: Change = { file, before, after }
+      if (after && mapFile.test(file)) change.bindings = bindings.all(id, file) as Binding[]
+      changes.push(change)
     }
     if (!changes.length) throw Error('Restore point unavailable for this project and revision.')
+    checkRestoreMaps({ root, revision }, changes)
     return changes
   })
 }
@@ -239,6 +364,8 @@ export function restore(storage: string, project: Project, id: number) {
           replace(project.root, change)
           written.push(change)
         }
+        // A separately saved map or pack could have changed during publication.
+        checkRestoreMaps(project, changes)
         finish()
       } catch (e) {
         const failed: string[] = []

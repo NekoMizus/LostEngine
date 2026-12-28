@@ -56,7 +56,13 @@ If a file changed, **Inspect** compares the recovered edits with the baseline an
 2. Check the proposed changes. A restore can remove files added in the original save. Binary assets show byte counts. For an island, verify the list includes the affected maps, label, scripts and ID registrations.
 3. Choose **Restore batch**. The editor restores the original bytes and reloads the project. Reopen **Save history** to find a new entry marked **Restored**. Restoring that entry reverses the restore.
 
-LostEngine keeps the last 20 successful batches for each folder and revision. Restoring requires the files to match the saved result. If a later save touched the same files, restore that newer change first. LostEngine refuses to remove a newly created file that someone has since edited. Choose **Refresh** to check the files again after resolving a mismatch.
+LostEngine keeps up to 20 successful batches for each folder and revision. When the history fills up, it removes the oldest entry that you’ve already reversed. This lets you work back through all 20 saves. If you haven’t reversed any entries, the oldest save drops out.
+
+Restoring requires the files to match the saved result. If a later save touched the same files, restore that newer change first. LostEngine refuses to remove a newly created file that someone has since edited. Choose **Refresh** to check the files again after resolving a mismatch.
+
+If you saved a new NPC and then saved its spawn separately, restoring the NPC first would leave a broken spawn. **Save history** shows the map, line, ID and tile and disables **Restore batch**. Restore the newer map save first, or remove or replace the spawn and save the map. The same check protects scenery and ground items. Placements removed by the same batch need no separate action.
+
+If you later bring back the spawn, its original ID must still belong to the same symbol. Restore the matching definition first if needed. For backups made before this check was added, verify the symbol yourself if you have reused the ID.
 
 If a backup cannot be recorded, saving stops before the first write. **Interrupted** and **Failed** batches are listed separately from successful saves and cannot be restored. Check those files on disk against your own backup.
 

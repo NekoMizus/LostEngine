@@ -83,7 +83,7 @@ createQuest(reviewId: string): string
 1. Read `before` via `source(file)` or `region(name)[name].source`. Preserve exact text.
 2. `file` ∈ `project.files`, `maps/labels.txt` or `maps/<known square>.jm2`. Map save parses `after` with current pack IDs. [Allocation](definitions.md) for scripts only.
 3. `packages/core/files.ts` rejects paths outside root, links, non-files, invalid UTF-8, NUL and reads >16 MiB. `save` requires valid UTF-8 `after` of at most 16 MiB without NUL.
-4. Map edits and allocations check opening fingerprints for loc, npc, obj and available flo/map ID files. `saveFile(root,file,before,after)` checks current text before temp write and before rename. A conflict rejects the batch. [Review a merge](shared.md) or reload and reapply. Script save updates SQLite. UI reloads project after script save.
+4. Map edits and allocations check opening fingerprints for loc, npc, obj and available flo/map ID files. Recheck before committing, using the proposed text for packs written by the batch. `saveFile(root,file,before,after)` checks current text before temp write and before rename. A conflict rejects the batch. [Review a merge](shared.md) or reload and reapply. Script save updates SQLite. UI reloads project after script save.
 
 A batch checks all files and parses maps with the proposed IDs before writing. For repeated files, each `before` must match the previous `after`. On failure, earlier writes are rolled back in reverse order with conflict checks. Inspect any files listed in a rollback error. [Island example](islands.md).
 

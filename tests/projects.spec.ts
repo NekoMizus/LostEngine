@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { test, expect, type ElectronApplication, type Page } from '@playwright/test'
 import { launchStudio } from './desktop.ts'
 import { readMap } from '../packages/formats/map.ts'
+import { idMap } from '../packages/packer/build.ts'
 
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true })
@@ -214,6 +215,63 @@ test('Keep map draft flushes on normal close, resumes redo and detects external 
     await ready(page)
     await expect(page.locator('.recover')).toHaveCount(0)
     expect(fs.readFileSync(map, 'utf8')).toBe(before + '\n')
+  } finally {
+    await close()
+  }
+})
+
+test('Save history explains a dependent NPC spawn and lets the user restore in order', async ({}, info) => {
+  const { app, root, close, map, before } = await launchStudio()
+  try {
+    const page = await app.firstWindow()
+    await ready(page)
+    const id = Math.max(...idMap(root, 'npc').values()) + 1
+    const file = 'scripts/skill_fishing/configs/fishing.npc'
+    const original = fs.readFileSync(path.join(root, file), 'utf8')
+    const symbol = 'history_npc'
+    const after = before.replace('==== OBJ ====', '0 4 4: ' + id + '\n==== OBJ ====')
+    await page.evaluate(
+      async ({ file, id, original, symbol, before, after }) => {
+        await window.studio.save({
+          file,
+          before: original,
+          after: original + '\n[' + symbol + ']\nname=Example\n',
+          allocate: { symbol, id },
+        })
+        // The creation must still be available after reversing the 20th save.
+        const script = 'scripts/login_logout/login.rs2'
+        let text = await window.studio.source(script)
+        for (let i = 1; i <= 18; i++) {
+          const update = text + '\n// Edit ' + i
+          await window.studio.save({ file: script, before: text, after: update })
+          text = update
+        }
+        await window.studio.save({ file: 'maps/m50_50.jm2', before, after })
+      },
+      { file, id, original, symbol, before, after },
+    )
+    await menu(page, 'Save history')
+    const history = page.locator('.teamRail')
+    const restore = button(page, 'Restore batch')
+    await expect(history.getByRole('button')).toHaveCount(20)
+    await history.getByText('pack/npc.pack').click()
+    await expect(page.getByRole('alert')).toContainText('m50_50.jm2')
+    await expect(page.getByRole('alert')).toContainText('NPC ID ' + id)
+    await expect(page.getByRole('alert')).toContainText('3204, 3204 on plane 0')
+    await expect(restore).toBeDisabled()
+    await page.screenshot({ path: info.outputPath('dependent-restore.png') })
+    expect(fs.readFileSync(map, 'utf8')).toBe(after)
+    await history.getByText('maps/m50_50.jm2').click()
+    await restore.click()
+    await ready(page)
+    await menu(page, 'Save history')
+    await expect(history.getByRole('button')).toHaveCount(20)
+    await history.getByText('pack/npc.pack').click()
+    await restore.click()
+    await ready(page)
+    expect(fs.readFileSync(map, 'utf8')).toBe(before)
+    expect(fs.readFileSync(path.join(root, file), 'utf8')).toBe(original)
+    expect(idMap(root, 'npc').has(symbol)).toBe(false)
   } finally {
     await close()
   }

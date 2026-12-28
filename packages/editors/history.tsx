@@ -55,7 +55,7 @@ export function SaveHistory({ diff }: { diff: Diff }) {
     <>
       <div className="teamRow">
         <History />
-        Last 20 successful saves for this project and revision
+        Up to 20 successful saves for this project and revision
         <button
           className="right"
           onClick={() => {

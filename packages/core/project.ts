@@ -431,6 +431,14 @@ export class Workspace {
     this.maps.push(current.name)
     return current.name
   }
+  private checkRegistrations(written: Patch[] = []) {
+    for (const [file, digest] of Object.entries(this.registrations)) {
+      // A pack written by this batch was already checked against its new text.
+      if (written.some((p) => p.file === file)) continue
+      if (fingerprint(readText(this.root, file)) !== digest)
+        throw Error(file + ' changed outside LostEngine. Reload the project before assigning IDs.')
+    }
+  }
   // Stage related definitions, ID allocations and maps in memory before writing any file.
   checkPatches(input: Patch | Patch[]) {
     const patches = Array.isArray(input) ? input : [input]
@@ -490,11 +498,7 @@ export class Workspace {
         throw Error('Unknown map')
       stage(file, before, after)
     }
-    if (packs.size || [...staged.keys()].some((file) => file.endsWith('.jm2'))) {
-      for (const [file, digest] of Object.entries(this.registrations))
-        if (fingerprint(readText(this.root, file)) !== digest)
-          throw Error(file + ' changed outside LostEngine. Reload the project before assigning IDs.')
-    }
+    if (packs.size || [...staged.keys()].some((file) => file.endsWith('.jm2'))) this.checkRegistrations()
     const ids = mapIds(this.root)
     for (const [kind, names] of packs) ids[kind as keyof typeof ids] = new Set(names.values())
     for (const { file, after } of staged.values()) {
@@ -516,6 +520,8 @@ export class Workspace {
         () => {
           for (const p of patches)
             if (readText(this.root, p.file) !== p.after) throw Error(p.file + ' changed during save.')
+          if (patches.some((p) => p.file.endsWith('.jm2') || Object.hasOwn(this.registrations, p.file)))
+            this.checkRegistrations(patches)
           for (const [file, input] of inputs ?? []) {
             const same =
               typeof input === 'string'
