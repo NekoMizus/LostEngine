@@ -1,6 +1,6 @@
 import { key, origin, squareName, type Point, type SpawnRow, type Square } from '../formats/map.ts'
 import type { Project, Region } from './api.ts'
-import { walkableBank } from './sculpt.ts'
+import { adjacent, walkableBank } from './sculpt.ts'
 
 export type SpawnTarget = { map: string; square: Square; row: SpawnRow }
 export type SpawnFields = Point & { id: number; count: number }
@@ -52,12 +52,7 @@ export function projectSpawn(
     if (changed && type === 'NPC' && (pending ?? asset?.name) === 'Fishing spot') {
       const water = project.catalog.flo?.find((d) => d.symbol === 'water' && d.id >= 0)
       if (!water || square.land.get(k)?.o !== water.id + 1) return 'Place a fishing spot on water.'
-      for (const [bx, bz] of [
-        [x - 1, z],
-        [x + 1, z],
-        [x, z - 1],
-        [x, z + 1],
-      ]) {
+      for (const { x: bx, z: bz } of adjacent(point)) {
         const owner = squareName(bx, bz)
         if (owner !== map && !project.maps.includes(owner)) continue
         if (owner !== map) names.push(owner)

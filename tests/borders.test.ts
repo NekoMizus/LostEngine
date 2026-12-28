@@ -230,15 +230,101 @@ it('reloads an untouched selection on undo after painting on a different map', a
   }
 })
 
-it('checks fishing spots against the destination draft before applying an overlay stroke', () => {
-  const east = readMap('==== MAP ====\n0 0 0: o3\n==== LOC ====\n==== NPC ====\n0 0 0: 9')
-  const region = start({ m0_0: readMap(empty), m1_1: east })
+function fishing(region: Region) {
+  start(region)
   const defaults = { file: '', line: 1, fields: {} }
   const flo = [{ ...defaults, kind: 'flo', id: 2, symbol: 'water', name: 'Water' }]
   const npc = [{ ...defaults, kind: 'npc', id: 9, symbol: 'spot', name: 'Fishing spot' }]
   set({ project: { ...get().project!, catalog: { flo, npc } } })
+  return region
+}
+
+it('checks fishing spots against the destination draft before applying an overlay stroke', () => {
+  const east = readMap('==== MAP ====\n0 0 0: o3\n==== LOC ====\n==== NPC ====\n0 0 0: 9')
+  const region = fishing({ m0_0: readMap(empty), m1_1: east })
   paintTiles([a, b], { field: 'o', value: 5 })
   expect(get().error).toContain('strand')
   expect(get().region).toBe(region)
   expect(get().undoStack).toHaveLength(0)
 })
+
+it('protects the final bank across square boundaries on the correct plane, including draft banks', () => {
+  const region = fishing({
+    m0_0: readMap('==== MAP ====\n1 63 63: o3 f1\n0 62 63: u1\n==== LOC ====\n==== NPC ====\n1 63 63: 9'),
+    m1_0: readMap('==== MAP ====\n1 0 63: u1\n==== LOC ===='),
+    m0_1: readMap('==== MAP ====\n1 63 0: u1\n==== LOC ===='),
+    m1_1: readMap(empty),
+  })
+  const east = { x: 64, z: 63, level: 1 }
+  const north = { x: 63, z: 64, level: 1 }
+  set({ selection: { ...a, level: 1 } })
+  paintTiles([east, north], { field: 'o', value: 3 })
+  expect(get().error).toContain('walkable bank')
+  expect(get().region).toBe(region)
+  expect(get().undoStack).toHaveLength(0)
+  paintCollision([east], true)
+  const first = get().region
+  expect(get().undoStack).toHaveLength(1)
+  paintCollision([north, { ...north, x: 62 }], true)
+  expect(get().error).toContain('walkable bank')
+  expect(get().region).toBe(first)
+  expect(get().undoStack).toHaveLength(1)
+})
+
+it('allows one stroke to replace a bank with a walkable tile in another square', () => {
+  fishing({
+    m0_0: readMap('==== MAP ====\n0 63 63: o3 f1\n==== LOC ====\n==== NPC ====\n0 63 63: 9'),
+    m1_0: readMap('==== MAP ====\n0 0 63: o4\n==== LOC ===='),
+    m0_1: readMap('==== MAP ====\n0 63 0: o3 u1\n==== LOC ===='),
+    m1_1: readMap(empty),
+  })
+  paintTiles(
+    [
+      { ...a, x: 64 },
+      { ...a, z: 64 },
+    ],
+    { field: 'o', value: 0 },
+  )
+  expect(get().error).toBe('')
+  expect(get().undoStack[0].edits).toHaveLength(2)
+  expect(get().region.m1_0.land.size).toBe(0)
+  expect(get().region.m0_1.land.get(4032)?.o).toBe(0)
+})
+
+it.each(['blocked', 'open', 'cancel', 'unreadable'])(
+  'loads an unseen fishing neighbor before painting a bank (%s)',
+  async (action) => {
+    const bank = { x: 63, z: 8, level: 0 }
+    const west = readMap('==== MAP ====\n0 63 8: u1\n==== LOC ====\n')
+    fishing({ m0_0: west })
+    const squares = vi.fn(async () => {
+      if (action === 'unreadable') throw Error('m1_0 — unreadable')
+      const extra = action === 'open' ? '0 1 8: u1\n' : ''
+      return {
+        m1_0: readMap('==== MAP ====\n0 0 8: o3 f1\n' + extra + '==== LOC ====\n==== NPC ====\n0 0 8: 9'),
+      }
+    })
+    vi.stubGlobal('window', { studio: { squares } })
+    const stream = mapStream()
+    try {
+      paintCollision([bank], true)
+      expect(get().pending?.names).toContain('m1_0')
+      expect(get().undoStack).toHaveLength(0)
+      if (action === 'cancel') cancelPending()
+      await Promise.resolve()
+      expect(get().pending).toBeUndefined()
+      expect(squares).toHaveBeenCalledWith(['m1_0'])
+      if (action === 'open') {
+        expect(get().undoStack).toHaveLength(1)
+        expect(Object.keys(get().drafts)).toEqual(['m0_0'])
+      } else {
+        expect(get().region.m0_0).toBe(west)
+        expect(get().undoStack).toHaveLength(0)
+        if (action === 'blocked') expect(get().error).toContain('walkable bank')
+        if (action === 'unreadable') expect(get().error).toContain('unreadable')
+      }
+    } finally {
+      stream.stop()
+    }
+  },
+)

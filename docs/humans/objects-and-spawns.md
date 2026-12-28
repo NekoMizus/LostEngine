@@ -33,6 +33,8 @@ Use world **X** and **Z** inside the active square and choose **Plane** 0–3. T
 
 Each tile can hold 255 NPC entries and 255 item entries per plane. Placing or moving a fishing spot requires water and an adjacent bank to the north, south, east or west. The editor checks for a non-water tile without terrain movement blocking, including across a square boundary. Check scenery and actual access separately.
 
+Painting terrain or blocking movement cannot take away the last walkable bank. LostEngine checks the whole stroke, including spots on the other side of a square boundary. If the stroke is rejected, open another bank on the same plane first or move the fishing spot.
+
 ## Remove a placement or spawn
 
 For scenery, select it and press **Delete**. For a spawn, choose the row and click **Remove spawn**, or use the same action in the right-click menu. This removes the original entry immediately from the draft. **Ctrl+Z** restores it.

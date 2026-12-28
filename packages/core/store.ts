@@ -15,7 +15,15 @@ import { projectRoom, roomCatalog, roomChanges, timber, type RoomDraft } from '.
 import type { PrefabChange } from './prefabs.ts'
 import { port, prepareIsland, seaman, symbols } from './island-content.ts'
 import type { Island } from './island.ts'
-import { guardFishingSpot, sculpt, sculptFootprint, type SculptMode, type SculptFootprint } from './sculpt.ts'
+import {
+  adjacent,
+  guardFishingSpot,
+  sculpt,
+  sculptFootprint,
+  walkableBank,
+  type SculptMode,
+  type SculptFootprint,
+} from './sculpt.ts'
 import {
   arrange,
   biomeMaps,
@@ -41,7 +49,6 @@ import {
   type Point,
   type Placement,
   type MapChange,
-  type Square,
   key,
 } from '../formats/map.ts'
 import type { Definition } from '../formats/definitions.ts'
@@ -705,7 +712,7 @@ export function mapStream() {
       for (const n of route) failed.delete(n)
       if (route.size) void load()
     }
-    if (s.panel === 'biome' && prev.panel !== 'biome' && s.rectangle && project)
+    if ((s.panel === 'biome' || s.panel === 'dungeon') && prev.panel !== s.panel && s.rectangle && project)
       for (const name of biomeMaps(project, s.rectangle)) failed.delete(name)
     if (!s.pending) return
     if (
@@ -1023,24 +1030,51 @@ export function placeSpawn(point: Point, brush: Definition) {
   })
 }
 
-function guardFishing(s: State, before: Square, square: Square, changes: MapChange[]) {
-  if (!s.project || !square.npcs.size || !changes.some((c) => c.kind === 'tile')) return
-  const water = s.project.catalog.flo?.find((d) => d.symbol === 'water')
-  if (!water) return
-  const fishIds = new Set(s.project.catalog.npc?.filter((d) => d.name === 'Fishing spot').map((d) => d.id))
-  for (const [k, spawns] of square.npcs) {
-    if (!spawns.some((id) => fishIds.has(id) || pendingName(id) === 'Fishing spot')) continue
-    const x = (k >> 6) & 63,
-      z = k & 63
-    const banks = !x || !z || x === 63 || z === 63 ? [] : [k - 1, k + 1, k - 64, k + 64]
-    guardFishingSpot(
-      water.id + 1,
-      k,
-      banks,
-      (at) => before.land.get(at),
-      (at) => square.land.get(at),
-    )
+// Only a changed water tile or a lost bank can strand a spot. Read both
+// snapshots in world coordinates so a single stroke can also replace a bank.
+function guardFishing(s: State, batch: Batch, region: Region) {
+  if (
+    !s.project?.catalog ||
+    ![...batch.values()].some(({ changes }) => changes.some((c) => c.kind === 'tile'))
+  )
+    return
+  const floor = s.project.catalog.flo?.find((d) => d.symbol === 'water' && d.id >= 0)
+  if (!floor) return
+  const water = floor.id + 1
+  const fish = new Set(pendingFishingIds(s.related))
+  for (const d of s.project.catalog.npc ?? []) if (d.name === 'Fishing spot') fish.add(d.id)
+  if (!fish.size) return
+  const maps = new Set(s.project.maps)
+  const required = new Set(batch.keys())
+  const before = (p: Point) => s.region[owner(p)]?.land.get(key(local(p)))
+  const after = (p: Point) => region[owner(p)]?.land.get(key(local(p)))
+  function check(spot: Point, bank: boolean) {
+    const name = owner(spot)
+    if (!maps.has(name)) return
+    required.add(name)
+    if (!region[name]?.npcs.get(key(local(spot)))?.some((id) => fish.has(id))) return
+    const banks = bank ? adjacent(spot) : []
+    if (!banks.some((p) => walkableBank(after(p), water))) {
+      for (const p of banks) if (maps.has(owner(p))) required.add(owner(p))
+      if (banks.some((p) => maps.has(owner(p)) && !region[owner(p)])) return
+    }
+    guardFishingSpot(water, spot, banks, before, after)
   }
+  for (const [name, { changes }] of batch) {
+    const base = origin(name)
+    for (const change of changes) {
+      if (change.kind !== 'tile') continue
+      const { x, z, level } = change.at
+      const p = { x: base.x + x, z: base.z + z, level }
+      const prev = before(p)
+      const next = after(p)
+      if (prev?.o === water && next?.o !== water) check(p, false)
+      if (walkableBank(prev, water) && !walkableBank(next, water))
+        for (const spot of adjacent(p)) check(spot, true)
+    }
+  }
+  const names = [...required]
+  if (names.some((name) => !region[name])) return names
 }
 export function startSculpt() {
   const s = get()
@@ -1144,14 +1178,19 @@ function editBatch(names: string[], prepare: (s: State, batch: Batch) => (region
     try {
       const batch: Batch = new Map()
       const select = prepare(s, batch)
-      commitBatch(s, batch, select)
+      commitBatch(s, batch, select, (required) => editBatch([...new Set([...names, ...required])], prepare))
     } catch (e) {
       report(e)
     }
   })
 }
 
-function commitBatch(s: State, batch: Batch, select: (region: Region) => Selection) {
+function commitBatch(
+  s: State,
+  batch: Batch,
+  select: (region: Region) => Selection,
+  retry?: (names: string[]) => void,
+) {
   const edits: MapEdit[] = []
   const parsed: Region = {}
   for (const [name, { point, changes }] of batch) {
@@ -1165,12 +1204,17 @@ function commitBatch(s: State, batch: Batch, select: (region: Region) => Selecti
       if (section.length) after = modify(after, section)
     }
     if (after === before.source) continue
-    const square = readMap(after)
-    guardFishing(s, before, square, changes)
-    parsed[name] = square
+    parsed[name] = readMap(after)
     edits.push({ name, point, before: before.source, after })
   }
-  if (edits.length) pushEdit(s, edits, parsed, select({ ...s.region, ...parsed }))
+  if (!edits.length) return
+  const region = { ...s.region, ...parsed }
+  const required = guardFishing(s, batch, region)
+  if (required) {
+    if (retry) return retry(required)
+    throw Error('Waiting for ' + required.find((name) => !region[name]) + ' to check fishing banks.')
+  }
+  pushEdit(s, edits, parsed, select(region))
 }
 
 export function startBiome() {

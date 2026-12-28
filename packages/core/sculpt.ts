@@ -12,20 +12,26 @@ export type Corner = Point & { amount: number }
 const id = (p: Point) => p.x + ',' + p.z
 const owner = (p: Point) => squareName(p.x, p.z)
 const index = (p: Point) => key(point(p.x & 63, p.z & 63))
-const adjacent = ({ x, z }: Point) => [point(x - 1, z), point(x + 1, z), point(x, z - 1), point(x, z + 1)]
+export function adjacent({ x, z, level }: Point) {
+  return [
+    { x: x - 1, z, level },
+    { x: x + 1, z, level },
+    { x, z: z - 1, level },
+    { x, z: z + 1, level },
+  ]
+}
 const touching = ({ x, z }: Point) => [point(x, z), point(x - 1, z), point(x, z - 1), point(x - 1, z - 1)]
 
 export function walkableBank(tile: Tile | undefined, water: number) {
   return !!tile && tile.o !== water && !(tile.flags & 1)
 }
 
-// Ordinary edits use local row keys. Sculpt can also inspect banks across map edges.
-export function guardFishingSpot<T>(
+export function guardFishingSpot(
   water: number,
-  spot: T,
-  banks: T[],
-  before: (at: T) => Tile | undefined,
-  after: (at: T) => Tile | undefined,
+  spot: Point,
+  banks: Point[],
+  before: (at: Point) => Tile | undefined,
+  after: (at: Point) => Tile | undefined,
 ) {
   if (before(spot)?.o !== water) return
   if (after(spot)?.o !== water)

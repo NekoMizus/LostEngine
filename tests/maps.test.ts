@@ -15,6 +15,32 @@ import { sourceDefinitions } from '../packages/formats/definitions.ts'
 const example =
   '==== MAP ====\r\n0 0 8: h30 o6;3;2 f2 u48\r\n\r\n==== LOC ====\r\n0 0 8: 1257 22 2\r\n0 0 8: 1911 3 1\r\n0 0 8: 1938 4 2\r\n\r\n==== NPC ====\r\n1 1 1: 15\r\n1 1 1: 16\r\n==== OBJ ====\r\n3 63 63: 255 6'
 describe('revision 289 maps', () => {
+  it('edits padded terrain and placement coordinates by value without duplicating rows', () => {
+    const source =
+      '==== MAP ====\r\n0 01 001: u1\r\n==== LOC ====\r\n0 02 02: 001 010 00\r\n0 2 2: 1\r\n==== OBJ ====\r\n1 04 03: 009 02'
+    const square = readMap(source)
+    const at = { level: 0, x: 1, z: 1 }
+    const tile = { ...square.land.get(65)!, flags: 1 }
+    const changed = modify(source, { kind: 'tile', at, tile })
+    expect(changed).toBe(source.replace('u1', 'f1 u1'))
+    expect(readMap(changed).land.size).toBe(1)
+    expect(modify(changed, { kind: 'tile', at, tile: { ...tile, flags: 0, u: 0 } })).toBe(
+      source.replace('0 01 001: u1\r\n', ''),
+    )
+    const before = square.locs[0]
+    expect(modify(source, { kind: 'loc', before, after: before })).toBe(source)
+    expect(modify(source, { kind: 'loc', before, after: { ...before, angle: 1 } })).toBe(
+      source.replace('001 010 00', '1 10 1'),
+    )
+    expect(modify(source, { kind: 'loc', before, after: { ...before, x: 4 } })).toBe(
+      source.replace('0 02 02: 001 010 00', '0 4 2: 1'),
+    )
+    for (const stale of [{ x: 1 }, { id: 2 }, { shape: 9 }, { angle: 1 }, { level: 1 }])
+      expect(() => modify(source, { kind: 'loc', before: { ...before, ...stale } })).toThrow(/Stale/)
+    const spawn = { kind: 'spawn', type: 'OBJ', at: square.spawns[0], id: 9, count: 2 } as const
+    expect(modify(source, { ...spawn, before: spawn.at, count: 3 })).toBe(source.replace('009 02', '9 3'))
+    expect(modify(source, { ...spawn, remove: true })).toBe(source.replace('1 04 03: 009 02', ''))
+  })
   it('preserves unrelated lines, line endings and stacked placements', () => {
     const before = readMap(example).locs[1]
     expect(modify(example, { kind: 'loc', before, after: before })).toBe(example)

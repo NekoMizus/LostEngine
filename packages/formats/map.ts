@@ -149,6 +149,13 @@ function position(p: Point) {
   checkPoint(p)
   return [p.level, p.x, p.z].join(' ') + ': '
 }
+// JM2 coordinates and placement values can have leading zeroes.
+function unpad(row: string) {
+  return row.replace(/\b0+(?=\d)/g, '')
+}
+function rowPrefix(row: string) {
+  return row.match(/^[0-3] \d+ \d+: /)?.[0] ?? ''
+}
 function printLoc(p: Placement) {
   checkLoc(p)
   return (
@@ -189,7 +196,7 @@ export function modify(source: string, input: MapChange | MapChange[]) {
   const terminated = lines[end - 1].endsWith('\n')
   const additions: string[] = []
   const tiles = new Map<string, number>()
-  if (first.kind === 'tile') for (let i = start + 1; i < end; i++) tiles.set(lines[i].split(':')[0] + ': ', i)
+  if (first.kind === 'tile') for (let i = start + 1; i < end; i++) tiles.set(unpad(rowPrefix(lines[i])), i)
   for (const change of changes) {
     if (change.kind !== first.kind || (change.kind === 'spawn' && change.type !== section))
       throw Error('Mixed map sections')
@@ -198,8 +205,9 @@ export function modify(source: string, input: MapChange | MapChange[]) {
     if (change.kind === 'loc') {
       if (change.before) {
         index = change.before.line - 1
-        const prefix = position(change.before)
-        if (index <= start || index >= end || !lines[index].startsWith(prefix)) throw Error('Stale selection')
+        const prefix = rowPrefix(lines[index] ?? '')
+        if (index <= start || index >= end || unpad(prefix) !== position(change.before))
+          throw Error('Stale selection')
         const [id, shape = 10, angle = 0] = lines[index].slice(prefix.length).trimEnd().split(' ').map(Number)
         if (id !== change.before.id || shape !== change.before.shape || angle !== change.before.angle)
           throw Error('Stale selection')
@@ -217,8 +225,7 @@ export function modify(source: string, input: MapChange | MapChange[]) {
         if (change.before) {
           const before = change.before
           index = before.line - 1
-          // Match the original values even when the source contains leading zeroes.
-          const original = lines[index]?.trimEnd().replace(/\d+/g, (n) => String(+n))
+          const original = unpad(lines[index]?.trimEnd() ?? '')
           if (
             index <= start ||
             index >= end ||
@@ -229,15 +236,19 @@ export function modify(source: string, input: MapChange | MapChange[]) {
           if (change.remove) row = ''
           else if (row === original) continue
         } else if (change.remove) {
-          index = lines.findIndex((l, i) => i > start && i < end && l.trimEnd() === row)
+          index = lines.findIndex((l, i) => i > start && i < end && unpad(l.trimEnd()) === row)
           if (index < 0) throw Error('Missing spawn')
           row = ''
         }
       }
     }
     if (index >= 0) {
-      if (row) lines[index] = row + (lines[index].match(/\r?\n$/)?.[0] ?? '')
-      else lines[index] = ''
+      if (row) {
+        const prefix = rowPrefix(lines[index])
+        const normalized = unpad(prefix)
+        if (row.startsWith(normalized)) row = prefix + row.slice(normalized.length)
+        lines[index] = row + (lines[index].match(/\r?\n$/)?.[0] ?? '')
+      } else lines[index] = ''
     } else if (row) additions.push(row)
   }
   if (additions.length) {

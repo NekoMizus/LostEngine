@@ -560,7 +560,9 @@ export function World({
     }
     if (outlining) {
       const v = view.current!
-      loader.current.preview(panel === 'biome' && rectangle ? biomeMaps(get().project!, rectangle) : [])
+      loader.current.preview(
+        (panel === 'biome' || panel === 'dungeon') && rectangle ? biomeMaps(get().project!, rectangle) : [],
+      )
       const points =
         sourceArea?.cells.map((c) => ({
           x: sourceArea.anchor.x + c.x,
