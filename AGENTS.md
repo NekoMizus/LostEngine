@@ -12,6 +12,7 @@ These instructions apply throughout the repository. Run commands from the reposi
 
 ## Testing and cleanup
 
+- On Linux, always launch the editor with `npm start -- --class=Codex`. Use `launchStudio` from `tests/desktop.ts` for desktop tests and pass `--class=Codex` to any new or temporary Electron launcher. This keeps editor and player windows on the `codex` i3 workspace.
 - Create a unique directory under `.ai/tmp/` for each task that needs scratch space. Keep temporary scripts, fixtures, logs, screenshots and experiments there. Set `TMPDIR` to its absolute path for tests and direct Playwright output to a subdirectory with `npm run test:desktop -- --output="$TMPDIR/results"`.
 - Test writes against disposable copies of Content. Treat the checkouts in `.ai/LostCity/` as read-only test inputs. Never clean up the parent `.ai/` directory.
 - Add permanent tests in `tests/` for new behavior and reproducible bugs where practical. Run `npm run check` and `npm test` for code changes. Run the desktop suite for changes affecting editor workflows or desktop integration.

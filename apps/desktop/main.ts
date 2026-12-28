@@ -8,6 +8,10 @@ import type { BuildResult } from '../../packages/packer/build.ts'
 import type { Project } from '../../packages/core/api.ts'
 import type { Template } from '../../packages/core/landscape.ts'
 app.setName('LostEngine')
+if (process.platform === 'linux') {
+  const windowClass = app.commandLine.getSwitchValue('class')
+  if (windowClass) app.setDesktopName(windowClass)
+}
 app.whenReady().then(() => {
   const output = path.join(app.getPath('userData'), 'builds')
   const temporary = fs.mkdtempSync(path.join(app.getPath('temp'), 'lostengine-play-'))

@@ -10,6 +10,8 @@ npm test
 npm run test:desktop -- --output="$TMPDIR/results"
 ```
 
+Use `launchStudio` from `tests/desktop.ts` for every desktop test. It passes `--class=Codex` on launch and restart so test windows follow the same [i3 assignment as manual runs](commands.md). The X11 class check in `tests/desktop.spec.ts` requires `xprop` and skips on native Wayland.
+
 | File | Coverage |
 | --- | --- |
 | `tests/releases.spec.ts`, `tests/game.test.ts` | Dry run, two immutable releases, managed launch and lock, readiness failures, corruption, stale selection, rollback and save isolation |

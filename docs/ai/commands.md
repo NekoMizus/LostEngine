@@ -9,6 +9,8 @@ npm start
 
 `npm start` → `npm run build` (Vite + `node build.mjs`) → `electron .`. [Test commands](testing.md) · [Docs build](../guide.md)
 
+For manual Codex runs on Linux, use `npm start -- --class=Codex`. LostEngine sets Electron’s desktop name before opening any windows. On X11 the editor and players then match the i3 rule `assign [class="^Codex$"] workspace "codex"`. Plain `npm start` keeps the default class.
+
 ## Pack
 
 ```text

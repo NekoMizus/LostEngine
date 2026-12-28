@@ -85,6 +85,7 @@ export async function launchStudio(
   const launch = (selected: string) =>
     electron.launch({
       args: [
+        '--class=Codex',
         '--user-data-dir=' + tmp + '/user',
         '--disable-dev-shm-usage',
         '--enable-unsafe-swiftshader',
