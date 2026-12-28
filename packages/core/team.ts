@@ -69,8 +69,8 @@ export function newProject() {
 export async function createProject(options: ProjectOptions) {
   if (!ready()) return
   if (
-    Object.keys(get().gameDrafts).length &&
-    !confirm('Creating a project discards gameplay drafts. Continue?')
+    (get().hudDraft || Object.keys(get().gameDrafts).length) &&
+    !confirm('Creating a project discards design drafts. Continue?')
   )
     return
   await task(

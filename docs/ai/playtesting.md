@@ -14,7 +14,9 @@ Revisions 289 and 291 · [Desktop IPC](desktop-api.md) · [Examples](../humans/p
 
 ## Draft and reload
 
-`store.playDraft` clones the review or ordered related patches, JM2 drafts and source patch. `PlayDraft.files` lists expected files in order, including repeats. `apps/desktop/play-build.ts` checks this list and calls `Workspace.checkPatches` on the live root for original text, script creation, allocations and map validation. Only `saveBatch(copy, checked.patches)` writes. [fullBuild](packing.md#fullbuild) compiles a fresh private stage. Drafts never replace the latest export or incremental base. Remove their stages after client exit or cancellation.
+For [HUD drafts](hud.md#review-and-save), pass `{hudReviewId}` as the draft. The worker revalidates the reviewed design against both projects and writes only into the copy.
+
+For map and source drafts, `store.playDraft` clones the review or ordered related patches, JM2 drafts and source patch. `PlayDraft.files` lists expected files in order, including repeats. `apps/desktop/play-build.ts` checks this list and calls `Workspace.checkPatches` on the live root for original text, script creation, allocations and map validation. Only `saveBatch(copy, checked.patches)` writes. [fullBuild](packing.md#fullbuild) compiles a fresh private stage. Drafts never replace the latest export or incremental base. Remove their stages after client exit or cancellation.
 
 `reload` applies only to a saved non-debug world. Compare precompile input hashes, require existing `scripts/**/*.rs2` paths with unchanged declarations, compile separately, check generated IDs and recheck saved input hashes. The renderer cannot supply the candidate path. `apps/desktop/reload.mjs` checks the compiled tables, version, sizes, script IDs, names, lookup keys, argument types and opcode handlers. At a tick boundary, parse synchronously and restore all old lookups on failure. Suspended frames retain their ScriptFile references. Promote the input snapshot and increment `scripts` only after success. Discard candidate files in either case.
 

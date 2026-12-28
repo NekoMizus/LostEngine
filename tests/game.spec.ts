@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { spawn, spawnSync } from 'node:child_process'
 import { test, expect } from '@playwright/test'
 import { launchStudio, login, openMutedClient } from './desktop.ts'
+import { starterHud, hudData } from '../packages/formats/hud.ts'
 import { verifyGame } from '../packages/packer/inventory.ts'
 
 test('Export a saved game, sign in twice with a muted client and shut down cleanly', async ({}, info) => {
@@ -40,6 +41,14 @@ if (%tutorial < ^tutorial_complete) {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath })
     }, target)
     const click = (name: string) => page.getByRole('button', { name, exact: true }).click()
+    const design = starterHud()
+    const prayer = design.orbs[1]
+    prayer.selectable = true
+    prayer.actions.push({ id: 10, label: 'Switch run mode', kind: 'run' })
+    await page.evaluate(async (design) => {
+      const review = await window.studio.previewHud({ base: null, design, starters: [] })
+      await window.studio.saveHud(review.reviewId)
+    }, design)
     await click('Build')
     await click('Export local game')
     await expect(page.locator('.busy')).toHaveCount(0, { timeout: 70000 })
@@ -50,6 +59,9 @@ if (%tutorial < ^tutorial_complete) {
     await click('Export to new folder')
     await expect(page.getByRole('dialog')).toContainText(target, { timeout: 15000 })
     const manifest = verifyGame(target)
+    expect(manifest.files.map((e) => e.file)).toEqual(
+      expect.arrayContaining([hudData, 'runtime/hud-player.js', 'runtime/hud.js']),
+    )
     expect(
       manifest.files.every(
         ({ file }) => !/(?:\.pem|\.log|\.jm2|\.rs2|\.sav|^content\/|\.build\/|^public\/)/.test(file),
@@ -83,8 +95,23 @@ if (%tutorial < ^tutorial_complete) {
         expect(log).toContain('Loading game map')
         const win = await openMutedClient(app, log.match(/http:\/\/127\.0\.0\.1:\d+/)![0], 'export' + i)
         await login(win, 'package')
-        // Allow several world ticks to accrue in each session before shutdown.
-        await win.waitForTimeout(5500)
+        const orb = win.locator('#lost-hud [data-orb=prayer]')
+        await expect(orb).toHaveAttribute('aria-disabled', 'false', { timeout: 20000 })
+        await expect(orb).toHaveAttribute('data-primary', i ? '10' : '1')
+        await orb.click({ button: 'right' })
+        await win.getByText('Set up quick prayers', { exact: true }).click()
+        const thick = win.getByRole('button', { name: 'Thick Skin' })
+        await expect(thick).toHaveAttribute('aria-pressed', String(!!i))
+        if (!i) {
+          await thick.click()
+          await win.getByText('Save quick prayers', { exact: true }).click()
+          await orb.click({ button: 'right' })
+          await win.getByText('Set left-click action', { exact: true }).click()
+          await win.getByText('Switch run mode', { exact: true }).click()
+          await expect(orb).toHaveAttribute('data-primary', '10')
+        } else await win.getByText('Cancel', { exact: true }).click()
+        // Let the world accrue a few ticks in each session before shutdown.
+        await win.waitForTimeout(2000)
         await win.screenshot({ path: info.outputPath(i ? 'local-relogin.png' : 'local-login.png') })
         child.kill('SIGINT')
         await expect.poll(() => child.exitCode, { timeout: 20000 }).toBe(0)

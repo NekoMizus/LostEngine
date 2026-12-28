@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { setImmediate } from 'node:timers/promises'
+import { hudFile } from '../formats/hud.ts'
 import { origin, type Point } from '../formats/map.ts'
 import { MapBuild } from '../packer/build.ts'
 import { roots } from '../packer/full.ts'
@@ -52,7 +53,7 @@ function inventory(root: string) {
       for (const child of fs.readdirSync(full)) scan(file + '/' + child)
     } else {
       if (!stat.isFile()) throw Error('Expected a regular file: ' + file)
-      if (!sourceFile.test(name) && !notices.test(name) && !tables.test(file)) return
+      if (!sourceFile.test(name) && !notices.test(name) && !tables.test(file) && file !== hudFile) return
       files.push(file)
       bytes += stat.size
     }

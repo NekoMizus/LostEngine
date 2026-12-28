@@ -194,6 +194,7 @@ function Modal() {
     ...projectPanels,
     review: 'Review changes',
     art: artReview ? 'Review asset' : art?.link ? 'Link a definition copy' : 'Art & audio',
+    hud: 'HUD Designer',
     gameplay: activity ? activities[activity] : 'Gameplay',
     quest: 'Quest designer',
     square: 'Create square',
@@ -235,6 +236,7 @@ function Modal() {
           {panel === 'art' && project && art && (
             <ArtEditor project={project} selection={art} review={artReview} diff={diff} />
           )}
+          {panel === 'hud' && project && <HudDesigner project={project} diff={diff} />}
           {panel === 'gameplay' && project && activity && (
             <GameplayEditor project={project} activity={activity} diff={diff} />
           )}
@@ -463,6 +465,13 @@ function Menu() {
       () => designGameplay(kind),
       maps && s.project?.revision === 289,
     ]),
+    UI: [
+      [
+        'HUD Designer' + (s.hudDraft ? ' · Draft' : ''),
+        () => ready() && set({ panel: 'hud', error: '', message: '' }),
+        maps,
+      ],
+    ],
     Art: (Object.keys(artTools) as ArtTool[]).map((tool) => [
       artTools[tool],
       () => openArt({ tool }),
@@ -676,6 +685,7 @@ function Split({ name, flip = false }: { name: string; flip?: boolean }) {
     />
   )
 }
+const HudDesigner = lazy(() => import('../../packages/editors/hud.tsx'))
 const GameplayEditor = lazy(() => import('../../packages/editors/gameplay.tsx'))
 const ArtEditor = lazy(() => import('../../packages/editors/art.tsx'))
 const QuestEditor = lazy(() =>
@@ -945,8 +955,11 @@ function App() {
     }
   }, [])
   useEffect(() => {
-    window.studio.dirty(changed || !!s.sourceDirty || !!Object.keys(s.gameDrafts).length, changed)
-  }, [changed, s.sourceDirty, s.gameDrafts])
+    window.studio.dirty(
+      changed || !!s.sourceDirty || !!s.hudDraft || !!Object.keys(s.gameDrafts).length,
+      changed,
+    )
+  }, [changed, s.sourceDirty, s.hudDraft, s.gameDrafts])
   useEffect(() => {
     if (s.message) {
       const id = setTimeout(() => set({ message: '' }), 4500)

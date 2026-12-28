@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { hudFile, hudPreferences } from '../formats/hud.ts'
 import { scriptFilename } from './script.ts'
 import type { Patch } from './api.ts'
 import { assetLimit } from '../formats/legacy.ts'
@@ -101,7 +102,9 @@ export function creationTarget(root: string, file: string) {
   const name = file.slice(split + 1)
   if (
     split < 0 ||
-    (!/^scripts\/general\/configs\/quest_[a-z][a-z0-9_]{0,39}\.varp$/.test(file) &&
+    (file !== hudFile &&
+      file !== hudPreferences &&
+      !/^scripts\/general\/configs\/quest_[a-z][a-z0-9_]{0,39}\.varp$/.test(file) &&
       !/^scripts\/general\/configs\/motion_[a-z][a-z0-9_]{0,39}\.seq$/.test(file) &&
       !/^scripts\/general\/configs\/(?:(?:travel|cutscene|patrol|boss)_[a-z][a-z0-9_]{0,23}\.npc|(?:patrol|boss)_[a-z][a-z0-9_]{0,23}\.varn|(?:course|skill)_[a-z][a-z0-9_]{0,23}\.(?:loc|varp))$/.test(
         file,

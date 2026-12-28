@@ -1,0 +1,308 @@
+.modal.hud {
+  width: min(1220px, 97vw);
+  height: min(760px, 94vh);
+  max-height: 94vh;
+}
+.hud .diff {
+  flex: 1;
+}
+.hudDesign {
+  display: grid;
+  grid-template-columns: clamp(170px, 17vw, 210px) minmax(0, 1fr) clamp(284px, 28vw, 345px);
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.hudDesign canvas {
+  image-rendering: pixelated;
+  display: block;
+}
+.hudDesign p {
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 0;
+}
+.hudDesign aside,
+.hudPreview,
+.hudInspector section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: 12px;
+}
+.hudDesign aside {
+  padding: 14px;
+  overflow: auto;
+  background: var(--panel);
+}
+.hudList {
+  border-right: 1px solid var(--border);
+}
+.hudRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hudRow .icon {
+  padding: 5px;
+}
+.hudList > .hudRow:first-child > svg {
+  color: var(--accent);
+}
+.hudLayers {
+  flex: 1;
+  overflow: auto;
+  min-height: 120px;
+}
+.hudLayers button {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 9px 7px;
+  margin-bottom: 4px;
+  gap: 9px;
+  text-align: left;
+  font-weight: 600;
+}
+.hudLayers canvas {
+  width: 28px;
+  flex: none;
+}
+.hudLayers small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+.hudLayers .active small {
+  color: #dec1a4;
+}
+.hudTools {
+  justify-content: space-evenly;
+  border-block: 1px solid var(--border);
+  padding: 6px 0;
+}
+.hudAdd {
+  border-color: #895731;
+  color: var(--accent);
+  font-weight: 600;
+}
+.hudPreview {
+  padding: 15px;
+  overflow: auto;
+}
+.hudStage {
+  display: grid;
+  place-items: center;
+  min-height: 238px;
+  flex: 1;
+  background:
+    radial-gradient(#383941 1px, transparent 1px) center / 14px 14px,
+    #13151a;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px;
+  overflow: hidden;
+  container-type: size;
+}
+.hudBoard {
+  position: relative;
+  width: min(100cqw, 155cqh);
+  aspect-ratio: 249/160;
+  box-shadow: 0 4px 25px #0009;
+}
+.hudNative {
+  width: 249px;
+  height: 160px;
+  position: absolute;
+  inset: 0;
+  transform: scale(var(--zoom, 1));
+  transform-origin: top left;
+}
+.hudArc {
+  position: absolute;
+  width: 184px;
+  height: 184px;
+  left: 40px;
+  top: -8px;
+  border: 1px dashed #f9ce86aa;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.hudSim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.hudObject {
+  position: absolute;
+}
+.hudObject span {
+  position: absolute;
+  inset: -2px;
+  border: 1px solid #ffc167;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #271a0e;
+}
+.hudObject button {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  cursor: grab;
+  border: 0;
+  touch-action: none;
+}
+.hudObject button:active {
+  cursor: grabbing;
+}
+.hudObject button:focus-visible {
+  filter: brightness(1.35);
+}
+.hudHint {
+  min-height: 37px;
+  overflow-wrap: anywhere;
+}
+.hudPosition {
+  justify-content: space-between;
+  gap: 10px;
+}
+.hudDesign label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  min-width: 0;
+}
+.hudPosition label,
+.hudPosition input,
+.hudInspector input:not([type='checkbox'], [type='color']) {
+  width: 100%;
+}
+.hudSample {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  gap: 12px;
+}
+.hudSample label:first-child {
+  flex: 1;
+}
+.hudSample label:first-child,
+.hudDesign .hudCheck,
+.hudColors label {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+.hudSample input[type='range'] {
+  padding: 0;
+  flex: 1;
+}
+.hudSample output {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hudDesign input {
+  accent-color: var(--accent);
+}
+.hudDesign input[type='checkbox'] {
+  margin: 0;
+}
+.hudInspector {
+  border-left: 1px solid var(--border);
+}
+.hudTabs {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 9px;
+  gap: 3px;
+}
+.hudTabs button {
+  flex: 1;
+}
+.hudInspector section {
+  overflow: auto;
+  padding: 1px 4px 4px 1px;
+  gap: 15px;
+}
+.hudMetric,
+.hudColors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.hudMetric label:only-child {
+  grid-column: 1/-1;
+}
+.hudColors input[type='color'] {
+  width: 38px;
+  height: 27px;
+  padding: 1px 3px;
+  cursor: pointer;
+}
+.hudFrames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 3px;
+  background: var(--input);
+  border-radius: 5px;
+  padding: 5px;
+}
+.hudFrames button {
+  min-width: 0;
+  aspect-ratio: 1;
+  padding: 2px;
+}
+.hudFrames canvas {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.hudAction {
+  padding: 5px 8px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.hudAction > .hudRow {
+  margin-bottom: 4px;
+}
+.hudAction .icon {
+  padding: 3px;
+}
+.hudAction .hudRow {
+  gap: 2px;
+}
+.hudInspector section > button {
+  border-color: var(--border);
+}
+@media (max-width: 1100px), (max-height: 735px) {
+  .hudDesign aside,
+  .hudPreview {
+    padding: 10px;
+    gap: 9px;
+  }
+  .hudDesign .hudLayers button {
+    padding: 8px 4px;
+    gap: 6px;
+  }
+  .hudModes button,
+  .hudTabs button {
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+  .hudRow .icon {
+    padding: 3px;
+  }
+  .hudSample {
+    padding-top: 9px;
+  }
+  .hudStage {
+    min-height: 200px;
+  }
+  .hudInspector section {
+    gap: 11px;
+  }
+}

@@ -8,6 +8,7 @@ import type { ExternalChanges } from './shared.ts'
 import type { MergeReview } from './merge.ts'
 import type { Extensions, ExtensionChange } from './extensions.ts'
 import type { Design } from './gameplay.ts'
+import type { HudDraft, HudReview, HudSource } from './hud.ts'
 import type { PlayOptions, PlayReply, PlayRequest, PlayStatus } from './playtest.ts'
 import type { ArtProvider } from './art.ts'
 import type { QuestOptions } from '../formats/quest.ts'
@@ -72,6 +73,9 @@ type FileReview = { reviewId: string; file: string; patches: Patch[] }
 export type QuestReview = FileReview
 export type GameplayReview = FileReview & { warnings: string[]; links?: string[] }
 export interface ContentProvider extends ArtProvider {
+  readHud(): Promise<HudSource>
+  previewHud(draft: HudDraft): Promise<HudReview>
+  saveHud(reviewId: string): Promise<string>
   previewGameplay(options: Design): Promise<GameplayReview>
   createGameplay(reviewId: string): Promise<string>
   previewQuest(options: QuestOptions): Promise<QuestReview>

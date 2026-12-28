@@ -4,7 +4,8 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { test, expect } from '@playwright/test'
-import { launchStudio } from './desktop.ts'
+import { launchStudio, login, openMutedClient } from './desktop.ts'
+import { starterHud, hudFile, hudData } from '../packages/formats/hud.ts'
 import { prerequisites } from '../packages/packer/inventory.ts'
 import { readActive } from '../packages/packer/managed.ts'
 
@@ -72,8 +73,11 @@ test('Server releases stage two saved builds, guard the service and reverse acti
       file,
       fs.readFileSync(file, 'utf8').replace('[login,_]', '[login,_]\nmes("Version two.");'),
     )
+    const layout = { version: 1, orbs: [starterHud().orbs[0]] }
+    fs.writeFileSync(path.join(root, hudFile), JSON.stringify(layout))
     await click('Review saved build')
     await expect(page.getByRole('dialog')).toContainText('script.dat')
+    await expect(page.getByRole('dialog')).toContainText(hudData)
     await page.screenshot({ path: info.outputPath('release.png') })
     await click('Stage and test')
     expect(readActive(releases).active).toBe(first)
@@ -95,6 +99,12 @@ test('Server releases stage two saved builds, guard the service and reverse acti
     try {
       await expect.poll(() => log, { timeout: 20000 }).toContain('Open http://127.0.0.1:')
       expect(log).toContain('Active release ' + second)
+      const client = await openMutedClient(app, log.match(/http:\/\/127\.0\.0\.1:\d+/)![0], 'managed-hud')
+      await login(client, 'managedhud')
+      await expect(client.locator('#lost-hud [data-orb=hp]')).toHaveAttribute('data-value', '10', {
+        timeout: 20000,
+      })
+      await client.close()
       await page.getByRole('button', { name: /Roll back to/ }).click()
       await expect(page.locator('.toast.error')).toContainText('Stop the managed service')
       expect(readActive(releases).active).toBe(second)

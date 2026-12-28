@@ -46,6 +46,12 @@ New to the editor? [Set it up](installation.md), then [rotate a tree and pack th
 - [Import a sound](art.md#import-a-sound)
 - [Import a song or jingle](art.md#import-a-song-or-jingle)
 
+**Design the player interface**
+
+- [Arrange minimap orbs and display live values](hud.md)
+- [Set up quick prayers](hud.md#set-up-quick-prayers)
+- [Add a RuneScript action to an orb](hud.md#add-a-runescript-action)
+
 **Change what things do**
 
 - [Connect two travel destinations](gameplay.md#connect-two-destinations)
@@ -98,6 +104,7 @@ objects-and-spawns
 saving
 definitions
 scripts-and-spells
+hud
 gameplay
 models-and-animations
 art

@@ -10,6 +10,9 @@ interface ContentProvider extends ArtProvider {
   scriptFolders(): Promise<string[]>
   prepareScript(options: ScriptOptions): Promise<NewScript>
   source(file: string): Promise<string>
+  readHud(): Promise<HudSource>
+  previewHud(draft: HudDraft): Promise<HudReview>
+  saveHud(reviewId: string): Promise<string>
   previewGameplay(options: Design): Promise<GameplayReview>
   createGameplay(reviewId: string): Promise<string>
   previewQuest(options: QuestOptions): Promise<QuestReview>
@@ -88,6 +91,7 @@ interface Desktop extends ContentProvider, LibraryAPI {
 | `pickAsset / previewArt / saveArt` | [Art review](art.md) for revision 289. The worker holds the binary and consumes one review ID on save. |
 | `LibraryAPI` | [Asset library](asset-import.md) for browsing and imports. `convertAssets` stages JS5 artwork in the worker. `chooseAssets` records decisions. Only `applyAssets` writes an approved import. |
 | `spriteList / sheet / media / audio / references` | [Media](media.md) paths, frame pixels, library entries, selected audio and links. |
+| `readHud / previewHud / saveHud` | [Minimap HUD](hud.md) layout, bindings, scripts and per-character preference IDs. |
 | `previewGameplay / createGameplay` | [Gameplay design](gameplay.md) accepts map activities including [custom skills](skill.md), plus [boss encounters](boss.md). Returns warnings, optional links and file diffs for revision 289. Submit the ID once to create the activity and receive the script path. |
 | `previewQuest / createQuest` | [Quest creation](workspace.md#create-a-quest) reviews every file and ID for a 289 delivery quest. Submit its ID once to write and receive the script path. |
 | `previewSquare / createSquare` | [Workspace creation](workspace.md#create-a-square) returns the complete review. Submit its ID once to write and receive the new name. |

@@ -30,7 +30,7 @@ Before scanning, choose **Reference Content** to index a local project's names a
 
 ## Review changes
 
-1. Save or discard pending edits and finish any gameplay drafts. Open **Import assets** from **File**, **Assets** or an open cache. Choose a source and select **Compare assets**. Nothing is selected initially.
+1. Save or discard pending edits and finish any HUD or gameplay drafts. Open **Import assets** from **File**, **Assets** or an open cache. Choose a source and select **Compare assets**. Nothing is selected initially.
 2. Filter by type, status or confidence. Compare **Current** and **Incoming** side by side. **Add new** and **Update** cover matching results across pages and preserve explicit choices. **Clear** affects the filter. **Clear all** resets the review.
 3. For an **Ambiguous** entry, choose a candidate or search **Find destination** by name or exact `#ID`. **Reuse existing** points dependencies at that asset without changing its files. **Update existing** replaces the chosen target while keeping its ID and symbol. **Import separately** assigns a free ID and symbol where possible. **Skip** leaves it out.
 4. Check **Changes** for definitions and map squares. Toggling a field selects the update. Unchecked fields and layers keep their existing values. For existing definitions, check weight, equipment slots and tradeability individually. New definitions include all supported fields. NPC and item spawn layers are always opt-in. Unavailable fields stay locked.

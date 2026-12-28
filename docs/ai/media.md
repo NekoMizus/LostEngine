@@ -1,6 +1,6 @@
 # Image and audio assets
 
-Revision 289. See [art review](art.md#review-a-binary-change) for import, validation and save. The renderer accesses these methods through `window.studio`.
+Revision 289. The [HUD designer](hud.md) can also read `sheet('sprite', symbol)` on other editable profiles. See [art review](art.md#review-a-binary-change) for import, validation and save. The renderer accesses these methods through `window.studio`.
 
 ```ts
 spriteList(): Promise<{symbol: string; file: string; reason: string}[]>

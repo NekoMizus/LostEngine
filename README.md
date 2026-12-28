@@ -30,6 +30,8 @@ Right-click the map for actions on the selected plane. In **World → Layers**, 
 
 Use [Gameplay](docs/humans/gameplay.md) in revision 289 to build travel routes, NPC patrols, cutscenes and timed checkpoint runs.
 
+Use **UI → [HUD Designer](docs/humans/hud.md)** to arrange minimap orbs, show live values and assign player actions.
+
 Open [Art](docs/humans/art.md) in revision 289 to edit models, animations, textures, sprites, inventory icons and interfaces, or import sounds and MIDI.
 
 ## Documentation

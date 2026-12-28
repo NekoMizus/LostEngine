@@ -10,7 +10,7 @@ packMap(square: Square): Record<'m' | 'l' | 'n' | 'o', Uint8Array>
 new MapBuild(root: string, revision?: number)
 run(names: string[], output?: string, crcFile?: string): BuildResult
 fullBuild(root: string, output: string, dist: string, revision?: number, previous?: string,
-          options?: { prepare?: (copy: string) => void, signal?: AbortSignal }): Promise<BuildResult>
+          options?: { prepare?: (copy: string) => void | Promise<void>, signal?: AbortSignal }): Promise<BuildResult>
 verifyStore(src: string, file: string, revision = 289): BuildResult
 type BuildResult = {
   squares: number; streams: number; bytes: number; verified: number
@@ -35,6 +35,6 @@ Writes individual streams, `server/maps`, `manifest.json` (size, signed CRC32, o
 
 [Runtime adapter](revisions.md#runtime-adapters) selects `dist/engine289.mjs` or `dist/291/engine291.mjs`. Private `project-*` stage with copied Content. Reuse previous `data/pack` only with `.build/state` and matching `stage.key` (canonical project, revision, adapter version and compiler digest). Worker resets reuse on root or revision change. `clean` skips reuse.
 
-Await the build. The optional synchronous `prepare(copy)` sees the copied Content directory before compilation. [Playtesting](playtesting.md) uses it to check drafts and saved inputs. Cancellation stops the compiler and waits for exit before deleting the stage. The bundled RuneScript compiler runs in a worker thread of that process.
+Await the build. The worker awaits optional `prepare(copy)` on the copied Content directory before compilation. Resolve [the HUD](hud.md) after preparation on every full build, including incremental builds. Write `data/hud.json` separately from the map store. [Playtesting](playtesting.md) uses it to check drafts and saved inputs. Cancellation stops the compiler and waits for exit before deleting the stage. The bundled RuneScript compiler runs in a worker thread of that process.
 
 Compiler timeout 240 s. `verifyStore` replays append/delete records and compares all four streams per square against fresh JM2 encoding. Require the ready marker and reject extra active streams. Success → `full: true`, `revision`, `data/pack`, `build.log`. Failure removes stage.

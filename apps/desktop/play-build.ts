@@ -9,8 +9,9 @@ import { runtimeAdapter } from '../../packages/revisions/index.ts'
 import { roots } from '../../packages/packer/full.ts'
 
 export function applyDraft(ws: Workspace, copy: string, draft: PlayDraft) {
-  const { patches, files } = draft
   if (fs.realpathSync(copy) === ws.root) throw Error('Play draft requires a private copy.')
+  if ('hudReviewId' in draft) return ws.applyHudDraft(draft.hudReviewId, copy)
+  const { patches, files } = draft
   if (
     !runtimeAdapter(ws.revision) ||
     !Array.isArray(patches) ||

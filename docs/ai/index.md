@@ -15,6 +15,7 @@ Load only the page for your task. Repo-relative paths. Internal APIs in TypeScri
 | Install JSON inspectors for NPC and item definitions | [Extensions](extensions.md) |
 | Index, search, write, create scripts, quests or squares | [Workspace](workspace.md) |
 | Layer tools, spawn inspector, directional collision, walking routes, undo, area selection, prefabs, rooms, dungeons, biomes | [State](state.md) |
+| Design, review, compile and run minimap orbs | [HUD](hud.md) |
 | Travel routes, NPC patrols, cutscene timelines and timed checkpoint runs | [Gameplay](gameplay.md) |
 | Generate a dedicated two-phase NPC and check combat ownership | [Boss encounters](boss.md) |
 | Add persistent training and a level unlock to a landmark | [Custom skills](skill.md) |
@@ -52,6 +53,7 @@ shared
 extensions
 workspace
 state
+hud
 gameplay
 boss
 skill

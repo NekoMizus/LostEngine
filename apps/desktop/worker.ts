@@ -350,8 +350,8 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
           draft ? undefined : previous,
           {
             signal,
-            prepare(copy) {
-              if (draft) applyDraft(ws, copy, draft)
+            async prepare(copy) {
+              if (draft) await applyDraft(ws, copy, draft)
               if (landscape) {
                 const issues = landscapeIssues(copy, undefined, login)
                 if (issues.length) throw Error(issues[0] + ' Check project diagnostics before Play.')
@@ -479,6 +479,15 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         break
       case 'region':
         value = ws.region(arg)
+        break
+      case 'readHud':
+        value = ws.readHud()
+        break
+      case 'previewHud':
+        value = await ws.previewHud(arg)
+        break
+      case 'saveHud':
+        value = await ws.saveHud(arg)
         break
       case 'previewGameplay':
         value = ws.previewGameplay(arg)

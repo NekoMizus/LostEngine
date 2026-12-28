@@ -16,6 +16,12 @@ Choose **Help → Viewport controls** in the editor for a reminder. Finish typin
 | Select ground under scenery | Alt+click in Select |
 | Open Content folder | Ctrl+O |
 
+## Design a HUD
+
+In [UI → HUD Designer](hud.md), focus an orb on the preview. Arrow keys move it one pixel. Hold Shift to move five. Use Ctrl+Z and Ctrl+Shift+Z to undo and redo layout changes. Ctrl+S opens the file review.
+
+In **Try clicks** or the game, right-click an orb to open its menu. Use the arrow keys to move between choices, Enter to select and Esc to close.
+
 ## Edit
 
 | Action | Control |

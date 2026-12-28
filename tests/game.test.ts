@@ -29,6 +29,7 @@ function fixture() {
   }
   for (const file of [
     ...packedFiles,
+    'data/hud.json',
     'data/raw/wordenc',
     'data/players/main/test.sav',
     'data/pack/.build/state',

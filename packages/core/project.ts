@@ -9,6 +9,9 @@ import { loadSheet, pngSize, sprites } from './images.ts'
 import { listMedia, mediaFile, mediaReferences } from './media.ts'
 import { isDeepStrictEqual } from 'node:util'
 import type { Design } from './gameplay.ts'
+import { prepareHud, readHud } from './create-hud.ts'
+import { hudFile, hudPreferences } from '../formats/hud.ts'
+import type { HudDraft, HudReview } from './hud.ts'
 import { prepareGameplay } from './create-gameplay.ts'
 import { prepareQuest } from './create-quest.ts'
 import type { QuestOptions } from '../formats/quest.ts'
@@ -269,7 +272,8 @@ export class Workspace {
     return sprites(this.root)
   }
   async sheet(kind: ImageKind, symbol: string) {
-    this.artProject()
+    // The HUD can read project sprite frames in every editable profile.
+    if (kind !== 'sprite') this.artProject()
     return (await loadSheet(this.root, kind, symbol)).sheet
   }
   media(kind: AudioKind) {
@@ -360,6 +364,44 @@ export class Workspace {
     )
       throw Error('Unknown project source')
     return readText(this.root, file)
+  }
+  private hud?: { draft: HudDraft; id: string; batch: Awaited<ReturnType<typeof prepareHud>> }
+  readHud() {
+    return readHud(this.root)
+  }
+  async previewHud(input: HudDraft): Promise<HudReview> {
+    this.hud = undefined
+    const draft = structuredClone(input)
+    const batch = await prepareHud(this.root, draft)
+    const id = randomUUID()
+    this.hud = { draft, id, batch }
+    return structuredClone({ reviewId: id, patches: batch.patches, warnings: batch.warnings })
+  }
+  private async reviewedHud(id: string, copy?: string) {
+    const pending = this.hud
+    if (!pending || pending.id !== id) throw Error('Review the HUD again.')
+    if (!copy) this.hud = undefined
+    for (const root of copy ? [this.root, copy] : [this.root]) {
+      // The full build copies files and can omit empty script folders.
+      if (root === copy)
+        for (const patch of pending.batch.patches)
+          if (patch.create) fs.mkdirSync(path.join(root, path.dirname(patch.file)), { recursive: true })
+      const current = await prepareHud(root, pending.draft)
+      if (!isDeepStrictEqual(current, pending.batch))
+        throw Error('Project changed outside LostEngine. Review the HUD again.')
+    }
+    return pending.batch
+  }
+  async applyHudDraft(id: string, copy: string) {
+    if (fs.realpathSync(copy) === this.root) throw Error('Use a private copy for HUD drafts.')
+    const { patches } = await this.reviewedHud(id, copy)
+    saveBatch(copy, patches)
+  }
+  async saveHud(id: string) {
+    const { patches, inputs } = await this.reviewedHud(id)
+    if (!patches.length) throw Error('No HUD changes to save.')
+    this.publish(patches, inputs)
+    return hudFile
   }
   private gameplay?: { options: Design; reviewId: string; batch: ReturnType<typeof prepareGameplay> }
   previewGameplay(options: Design): GameplayReview {
@@ -452,6 +494,8 @@ export class Workspace {
     }
     const created = new Set<string>()
     for (const { file, before, after, allocate, create } of patches) {
+      if (file === hudFile || file === hudPreferences)
+        throw Error('Use UI → HUD Designer to edit HUD settings.')
       if (
         typeof before !== 'string' ||
         typeof after !== 'string' ||

@@ -6,7 +6,7 @@
 
 | Where | What you can do |
 | --- | --- |
-| Top row | Use **File** to [create or open a project](projects.md), [restore a save](saving.md#restore-a-saved-batch) or [compare Git changes](projects.md#compare-saved-changes-in-git). Other menus include [gameplay design](gameplay.md) and [art and audio](art.md). Hover over the folder name to check its location. |
+| Top row | Use **File** to [create or open a project](projects.md), [restore a save](saving.md#restore-a-saved-batch) or [compare Git changes](projects.md#compare-saved-changes-in-git). Use **UI → HUD Designer** for [minimap orbs](hud.md). Other menus include [gameplay design](gameplay.md) and [art and audio](art.md). Hover over the folder name to check its location. |
 | Toolbar | Choose how clicks behave. **Select** lets you look around safely. Check the plane here before placing anything. |
 | **World** on the left | Check the revision. [Choose a layer tool](layers.md) by name, toggle its eye for visibility or use **Objects** to find scenery. **Unsaved squares** lists your edited maps. Click a row to jump to that edit. |
 | **Map browser** below World | Jump to a named area, map square or pair of coordinates. Click **+** to [create a square](navigation.md#create-a-map-square). |

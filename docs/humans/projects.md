@@ -2,7 +2,7 @@
 
 ## Copy an existing world
 
-Use **New project** on the welcome screen or **File → New project**. The template is a local [LostCity Content folder](installation.md#if-you-need-content). Save or discard pending map edits first. Changing projects also closes gameplay drafts.
+Use **New project** on the welcome screen or **File → New project**. The template is a local [LostCity Content folder](installation.md#if-you-need-content). Save or discard pending map edits first. Changing projects also closes HUD and gameplay drafts.
 
 1. Click **Choose template** and select the folder containing `maps`, `scripts`, `models`, `textures` and `pack`. Check the detected revision, map count, estimated template size and local integration status.
 2. Select **Copy landscape** to keep the world. Enter an unused folder name such as `Practice` and click **Choose parent**. Pick a folder outside the template. Check the full destination path.

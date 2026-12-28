@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import forge from 'node-forge'
 import fs from 'node:fs'
 import path from 'node:path'
+import { hudData } from '../formats/hud.ts'
 
 // Only files produced by the 289 compiler and needed by the game. No build
 // state, source trees, player profiles, management routes or editor preferences.
@@ -22,6 +23,7 @@ export const packedFiles = [
 export const zones = ['free2play.csv', 'multiway.csv']
 export const gameData = [
   ...packedFiles,
+  hudData,
   'data/raw/wordenc',
   ...zones.map((name) => 'data/zones/maps/' + name),
 ]

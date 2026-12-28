@@ -14,6 +14,7 @@ Use `launchStudio` from `tests/desktop.ts` for every desktop test. It passes `--
 
 | File | Coverage |
 | --- | --- |
+| `tests/hud.test.ts`, `tests/hud-channel.test.mjs`, `tests/hud.spec.ts`, `tests/hud-world.mjs` | Layout, source profiles, binding checks, rollback, socket scope, menus, scaling, 289 and optional 291 Play, combat and player settings. Export and release tests also exercise the HUD. |
 | `tests/releases.spec.ts`, `tests/game.test.ts` | Dry run, two immutable releases, managed launch and lock, readiness failures, corruption, stale selection, rollback and save isolation |
 | `tests/game.test.ts`, `tests/game.spec.ts` | Local export inventory and cleanup, launch without editor dependencies, two muted logins, saved coordinates, shutdown and corruption |
 | `tests/transfer.test.ts`, `tests/transfer.spec.ts` | Shuffled map IDs, zero sentinels, conflicts, stale reviews, save history and reloaded tree identity. Set `LOSTENGINE_TEST_CONTENT_291` for a real 289 → 291 desktop transfer. Otherwise the destination uses another 289 copy. |

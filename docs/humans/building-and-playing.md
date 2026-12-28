@@ -9,6 +9,7 @@ Save first for packing, compilation and normal Play. Choose [Play draft](playtes
 | Check scripts and build the game data | **Build → Compile project** for your revision | A game cache and server data |
 | Try your changes in the game | **Play** | A local game window |
 | Test without sound | **Play muted** | A local game window with all audio muted |
+| Test a [minimap HUD](hud.md) | **UI → HUD Designer → Review files → Play HUD draft** | A muted copy with the reviewed orbs |
 | Try a pending map or source edit | **Play draft** | A temporary, muted copy of the world |
 
 For an [empty landscape](projects.md#start-an-empty-landscape), click **Map only · Check Play** to see unresolved login, respawn and script destinations. You can still pack maps while you migrate gameplay.
@@ -30,7 +31,7 @@ The folder also contains `server/maps` and a list of file sizes and checksums in
 
 Compilation checks scripts and builds game data from a private copy of the saved project. Choose **Build → Compile project · 289** or **Compile project · 291**. LostEngine reuses work from this session only for the same folder, revision and compiler. Switching projects or revisions stops Play and starts the next compilation clean. Use **Clean compile** to start fresh if you're checking a build problem.
 
-When you see **Project build complete**, choose **Show files**. The game data is in `data/pack`. The compiler's messages are in `build.log`. If compilation fails, check the on-screen error before retrying.
+When you see **Project build complete**, choose **Show files**. The packed game data is in `data/pack`. `data/hud.json` holds the compiled minimap HUD or `null` when disabled. The compiler's messages are in `build.log`. If compilation fails, check the on-screen error before retrying.
 
 ## Try the game
 

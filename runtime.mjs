@@ -5,6 +5,31 @@ import path from 'node:path'
 export async function runtime(engine, directory, debug = false) {
   const root = path.join(engine, 'src')
   const outdir = path.resolve(directory, debug ? 'runtime-debug' : 'runtime')
+  const input = 'if (isClientConnected(player) && player.decodeIn()) {'
+  const output = 'player.encodeOut();'
+  const message = "socket.on('message', (message: Buffer<ArrayBufferLike>) => {"
+  const world = fs.readFileSync(path.join(root, 'engine/World.ts'), 'utf8')
+  const web = fs.readFileSync(path.join(root, 'web.ts'), 'utf8')
+  const buffer = 'client.buffer(message);'
+  const hudHooks =
+    world.includes(input) && world.includes(output) && web.includes(message) && web.includes(buffer)
+  await build({
+    entryPoints: ['apps/desktop/hud-server.mjs'],
+    outfile: path.join(outdir, 'hud.js'),
+    bundle: true,
+    external: ['#/*'],
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+  })
+  await build({
+    entryPoints: ['apps/desktop/hud-player.ts'],
+    outdir,
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    target: 'es2022',
+  })
   const entries = fs
     .readdirSync(root, { recursive: true })
     .filter((f) => f.endsWith('.ts'))
@@ -51,13 +76,26 @@ export async function runtime(engine, directory, debug = false) {
                 `,
                 )
             }
+            if (hudHooks && file === path.join(root, 'engine/World.ts')) {
+              code =
+                "import { hud } from '#/hud.js'\n" +
+                code
+                  .replace(input, input + ' hud.input?.(player);')
+                  .replace(output, output + ' hud.output?.(player);')
+            }
             if (file === path.join(root, 'web.ts')) {
               // Keep the client's routes, omit the management listener and restrict the bind address.
               code = code
                 .split('export async function startWeb()')[0]
                 .replace(/^import .*setupRoutes.*$/m, '')
                 .replace(/^import .*prom-client.*$/m, '')
-              code += `export async function startWeb(){
+              if (hudHooks)
+                code = code
+                  .replace(message, "socket.on('message',(message,binary)=>{")
+                  .replace(buffer, 'if(!binary){ hud.receive?.(client,socket,message); return; } ' + buffer)
+              code += `import { hud } from '#/hud.js'
+            export async function startWeb(){
+            await hud.start(fastify,${hudHooks})
             const address=await fastify.listen({port:0,host:'127.0.0.1'})
             Environment.web.allowedOrigin=address
             return address
@@ -98,6 +136,7 @@ export async function gameFiles() {
   })
   const files = new Set([
     'dist/runtime/package.json',
+    'dist/runtime/hud-player.js',
     'dist/runtime/3rdparty/bzip2-wasm/bzip2-1.0.8/bzip2.wasm',
     'dist/runtime/3rdparty/bzip2-wasm/LICENSE',
     'LICENSE',

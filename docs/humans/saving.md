@@ -46,7 +46,7 @@ Use **Ctrl+Z** for a map edit and **Ctrl+Shift+Z** to redo it. If the edit has a
 
 If you undo all the way back to **Saved**, you can close without a prompt. LostEngine immediately queues a checkpoint with your remaining redo steps. Reopen the project and choose **Resume** to redo them.
 
-LostEngine also checkpoints completed gestures after a short pause. A crash can lose the most recent gesture. Large drafts keep their current text first and may lose some history. Recovery includes changes linked to the map, such as an island ferry. Separate source, artwork and gameplay drafts, sign-in details and playtest state are excluded.
+LostEngine also checkpoints completed gestures after a short pause. A crash can lose the most recent gesture. Large drafts keep their current text first and may lose some history. Recovery includes changes linked to the map, such as an island ferry. Separate source, artwork, HUD and gameplay drafts, sign-in details and playtest state are excluded.
 
 If a file changed, **Inspect** compares the recovered edits with the baseline and shows changes on disk separately. **Resume** stays disabled. Copy any text you need from the diff, or restore the expected files and choose **Reload**. **Open another folder** leaves the checkpoint in place. **Discard** asks for confirmation and removes it, including any remaining undo and redo.
 

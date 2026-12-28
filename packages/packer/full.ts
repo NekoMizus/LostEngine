@@ -1,3 +1,5 @@
+import { compileHud } from '../core/create-hud.ts'
+import { hudData, hudFile } from '../formats/hud.ts'
 import { compilerFor } from './runtime.ts'
 import { digest } from './inventory.ts'
 import { detect } from '../revisions/detect.ts'
@@ -39,7 +41,7 @@ export async function fullBuild(
   dist: string,
   revision?: number,
   previous?: string,
-  options?: { prepare?: (copy: string) => void; signal?: AbortSignal },
+  options?: { prepare?: (copy: string) => void | Promise<void>; signal?: AbortSignal },
 ): Promise<BuildResult> {
   root = fs.realpathSync(root)
   revision = detect(root, revision)
@@ -59,6 +61,8 @@ export async function fullBuild(
         fs.copyFileSync(filePath(previousRoot, rel), target, fs.constants.COPYFILE_FICLONE)
       }
     }
+    // The source walker skips file links. Never turn a linked HUD into a silent disable.
+    if (fs.lstatSync(path.join(root, hudFile), { throwIfNoEntry: false })) filePath(root, hudFile)
     for (const dir of roots) {
       for (const rel of walk(root, dir)) {
         const target = path.join(src, rel)
@@ -67,8 +71,10 @@ export async function fullBuild(
       }
     }
     options?.signal?.throwIfAborted()
-    options?.prepare?.(src)
+    await options?.prepare?.(src)
     fs.mkdirSync(path.join(stage, 'data/raw'), { recursive: true })
+    fs.writeFileSync(path.join(stage, hudData), JSON.stringify((await compileHud(src)) ?? null))
+    options?.signal?.throwIfAborted()
     fs.copyFileSync(path.join(directory, 'wordenc'), path.join(stage, 'data/raw/wordenc'))
     fs.mkdirSync(path.join(stage, 'tools/pack'), { recursive: true })
     const log = await new Promise<string>((resolve, reject) => {

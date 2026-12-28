@@ -1,3 +1,4 @@
+import { hudFile, hudPreferences } from '../formats/hud.ts'
 import { DialogueEditor } from './dialogue.tsx'
 import { useExtensions } from './extensions.tsx'
 import { SourcePlay } from './playtest.tsx'
@@ -254,6 +255,7 @@ export function ScriptDialog({ close, destination }: { close: () => void; destin
 export function SourceEditor() {
   const { modalSource, project } = useStudio()
   const { file, line, initial, link } = modalSource!
+  const hudSettings = file === hudFile || file === hudPreferences
   const creating = initial !== undefined
   const [moving, move] = useState(false)
   const [original, load] = useState<string | undefined>(creating ? '' : undefined),
@@ -533,6 +535,11 @@ export function SourceEditor() {
           {creating && 'New file · '}
           {file} • {target}
         </code>
+        {hudSettings && (
+          <button className="right" onClick={() => set({ panel: 'hud', modalSource: undefined, error: '' })}>
+            Open HUD Designer
+          </button>
+        )}
         {creating && (
           <button
             className="right"
@@ -821,7 +828,7 @@ export function SourceEditor() {
           ref={ref}
           wrap="off"
           value={sourceText.slice(bodyStart)}
-          readOnly={!!wood?.changed}
+          readOnly={hudSettings || !!wood?.changed}
           onSelect={(e) =>
             cursor(e.currentTarget.value.slice(0, e.currentTarget.selectionStart).split('\n').length)
           }

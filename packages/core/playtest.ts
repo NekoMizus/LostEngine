@@ -2,7 +2,7 @@ import type { Patch } from './api.ts'
 import type { Point } from '../formats/map.ts'
 
 // A separate inventory lets the worker check that every member arrived in allocation order.
-export type PlayDraft = { patches: Patch[]; files: string[] }
+export type PlayDraft = { patches: Patch[]; files: string[] } | { hudReviewId: string }
 export type PlayOptions = { draft?: PlayDraft; controls?: boolean; debug?: boolean }
 export type LiveEntity = Point & {
   kind: 'npc' | 'player'

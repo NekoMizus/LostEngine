@@ -105,7 +105,7 @@ app.whenReady().then(() => {
       type: 'warning',
       message: mapDraft ? 'Keep your map draft for next time?' : 'Discard unsaved changes?',
       detail: mapDraft
-        ? 'Keep map draft stores edits, linked changes and history locally. Any separate source, art and gameplay drafts will be discarded.'
+        ? 'Keep map draft stores edits, linked changes and history locally. Any separate source, art, HUD and gameplay drafts will be discarded.'
         : '',
       buttons: ['Keep editing', 'Discard', ...(mapDraft ? ['Keep map draft'] : [])],
       defaultId: 0,

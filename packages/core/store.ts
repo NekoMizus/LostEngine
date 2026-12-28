@@ -1,4 +1,5 @@
 import type { AssetKind, LibrarySource, LibraryMode, LibraryInfo } from './import/api.ts'
+import type { HudDraft } from './hud.ts'
 import type { Activity, Design } from './gameplay.ts'
 import type { ArtReview, ArtSelection, ArtLink } from './art.ts'
 import { projectSpawn, spawnPoint, type SpawnDraft, type SpawnTarget } from './spawns.ts'
@@ -91,6 +92,7 @@ export type Panel =
   | 'island'
   | 'dungeon'
   | 'biome'
+  | 'hud'
   | 'gameplay'
   | 'quest'
   | 'square'
@@ -170,6 +172,7 @@ type State = {
   artReview?: ArtReview
   sourceDirty?: boolean
   activity?: Activity
+  hudDraft?: HudDraft
   gameDrafts: Partial<{ [K in Activity]: Extract<Design, { kind: K }> }>
   review?: Review
   result?: BuildResult
@@ -496,8 +499,8 @@ export async function task(
 export function openLibrary(options: NonNullable<State['library']>) {
   if (options.mode === 'import') {
     if (!ready()) return
-    if (Object.keys(get().gameDrafts).length)
-      return report('Finish or discard gameplay drafts before importing.')
+    if (get().hudDraft || Object.keys(get().gameDrafts).length)
+      return report('Finish or discard design drafts before importing.')
   }
   set({ panel: 'library', library: options, error: '', message: '' })
 }
@@ -514,8 +517,8 @@ export async function open(mode: 'default' | 'choose' | 'reload' | number) {
   if (!ready()) return
   if (
     (mode === 'choose' || typeof mode === 'number') &&
-    Object.keys(get().gameDrafts).length &&
-    !confirm('Changing projects or revisions discards gameplay drafts. Continue?')
+    (get().hudDraft || Object.keys(get().gameDrafts).length) &&
+    !confirm('Changing projects or revisions discards design drafts. Continue?')
   )
     return
   await task('Indexing project', () => loadProject(mode))
@@ -639,6 +642,10 @@ export async function loadProject(
     project,
     external: [],
     recovery: undefined,
+    hudDraft:
+      get().project?.root === project.root && get().project?.revision === project.revision
+        ? get().hudDraft
+        : undefined,
     gameDrafts: get().project?.root === project.root && project.revision === 289 ? get().gameDrafts : {},
     region: {},
     map: '',
