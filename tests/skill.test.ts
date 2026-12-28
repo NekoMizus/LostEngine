@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Workspace } from '../packages/core/project.ts'
+import { gameplayScript } from '../packages/core/gameplay-scripts.ts'
 import {
   gameSymbol,
   gameplayError,
@@ -132,6 +133,23 @@ describe('reviewed custom skills', () => {
     vi.restoreAllMocks()
     ws.index.close()
     fs.rmSync(root, { recursive: true, force: true })
+  })
+  it('protects both travel arrivals from landmarks at review and again before saving', () => {
+    const route = 'scripts/general/scripts/travel_swift.rs2'
+    const points = [79, 80, 89, 88].map((x) => ({ x, z: 80, level: 0 }))
+    const text = gameplayScript({ kind: 'travel', name: 'Swift', coins: 0, members: false, points }, [])
+    const original = read(map)
+    write(route, '// $dest = 0_1_1_16_16;\nmes("$dest = 0_1_1_16_16;");\n$dest = 1_1_1_16_16;')
+    const review = ws.previewGameplay(g)
+    write(route, text)
+    expect(() => ws.createGameplay(review.reviewId)).toThrow(/arrival tile/)
+    expect(read(map)).toBe(original)
+    expect(fs.existsSync(file(script))).toBe(false)
+    expect(read(xp)).toBe('0=other\r\n2=lastcombat')
+    write(route, text.replaceAll('$dest = ', '$dest/* stop */=\n'))
+    for (const index of [1, 3])
+      expect(() => ws.previewGameplay({ ...g, points: [points[index]] })).toThrow(/arrival tile/)
+    expect(ws.previewGameplay({ ...g, points: [{ ...points[1], z: 81 }] }).file).toBe(script)
   })
   it('reviews one atomic batch and refuses regeneration even after the script is edited', () => {
     const opts = {

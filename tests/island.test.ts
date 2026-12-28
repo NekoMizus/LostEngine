@@ -24,7 +24,8 @@ import {
   point,
   type Island,
 } from '../packages/core/island.ts'
-import { stationary } from '../packages/core/island-content.ts'
+import { prepareIsland, stationary } from '../packages/core/island-content.ts'
+import { projectFixture } from './team-fixture.ts'
 import { sculpt, sculptFootprint, type SculptMode } from '../packages/core/sculpt.ts'
 import { Workspace } from '../packages/core/project.ts'
 import { readMap, modify, key, emptyTile } from '../packages/formats/map.ts'
@@ -233,6 +234,61 @@ it('preflights linked saves, including stale files, chained ID allocations and b
   }
 })
 
+it('starts empty definition packs at ID zero without inserting an empty row', () => {
+  const f = projectFixture()
+  const file = 'scripts/old.npc'
+  const before = f.read(file)
+  f.write('pack/npc.pack', '')
+  f.write('pack/flo.pack', '')
+  const ws = new Workspace(f.root, 289)
+  try {
+    const { nextIds } = ws.project()
+    const id = nextIds.npc
+    expect(id).toBe(0)
+    expect(nextIds.flo).toBe(0)
+    ws.save({ file, before, after: before + '[first]\n', allocate: { id, symbol: 'first' } })
+    expect(f.read('pack/npc.pack')).toBe('0=first\n')
+  } finally {
+    ws.index.close()
+    f.close()
+  }
+})
+
+it('allows the last 11-bit NPC type and refuses a linked allocation past it without writing', () => {
+  const f = projectFixture()
+  const file = 'scripts/old.npc'
+  const before = f.read(file)
+  const pack = 'pack/npc.pack'
+  const registrations = '0=old\n2046=previous\n'
+  f.write(pack, registrations)
+  const last = { file, before, after: before + '[last]\n', allocate: { id: 2047, symbol: 'last' } }
+  const extra = {
+    file,
+    before: last.after,
+    after: last.after + '[extra]\n',
+    allocate: { id: 2048, symbol: 'extra' },
+  }
+  const ws = new Workspace(f.root, 289)
+  try {
+    expect(ws.project().nextIds.npc).toBe(2047)
+    expect(() => ws.save([last, extra])).toThrow(/NPC.*2047/)
+    expect(f.read(pack)).toBe(registrations)
+    expect(f.read(file)).toBe(before)
+    ws.save(last)
+    expect(f.read(pack)).toBe(registrations + '2047=last\n')
+    expect(() => ws.save(extra)).toThrow(/NPC.*2047/)
+    const other = new Workspace(f.root, 291)
+    try {
+      expect(() => other.checkPatches(extra)).toThrow(/NPC.*2047.*291/)
+    } finally {
+      other.index.close()
+    }
+  } finally {
+    ws.index.close()
+    f.close()
+  }
+})
+
 function islandProject(maps: string[]): Project {
   return {
     root: '',
@@ -249,6 +305,36 @@ function islandProject(maps: string[]): Project {
     nextIds: { npc: 1 },
   }
 }
+
+it('checks the whole island fishing allocation before staging a map draft', async () => {
+  const map = 'm48_46'
+  const project = islandProject([map])
+  const island = generateIsland({ ...defaults, ferry: false })
+  project.catalog = {
+    ...catalog,
+    npc: ['0_48_50_saltfish', '0_50_50_freshfish'].map((symbol, id) => ({
+      symbol,
+      id,
+      kind: 'npc',
+      file: symbol + '.npc',
+      name: 'Fishing spot',
+      line: 1,
+      fields: {},
+    })),
+  }
+  const api = {
+    source: async (file: string) =>
+      file === 'maps/labels.txt'
+        ? ''
+        : '[' + file.split('.')[0] + ']\ncategory=' + (file.includes('saltfish') ? 'saltfish' : 'freshfish'),
+    region: async () => ({}),
+  }
+  project.nextIds.npc = 2047
+  await expect(prepareIsland(api, project, map, ocean, island)).rejects.toThrow(/NPC.*2047/)
+  project.nextIds.npc = 2046
+  const result = await prepareIsland(api, project, map, ocean, island)
+  expect(new Set(readMap(result.text).spawns.map((p) => p.id))).toEqual(new Set([2046, 2047]))
+})
 
 it('rejects a whole stroke if it fills a pool spawn or takes the last dry bank', () => {
   const map = 'm48_46'

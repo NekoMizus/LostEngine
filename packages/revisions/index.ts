@@ -55,6 +55,10 @@ export const sourceProfiles = [225, 244, 245.2, 254, 274, 289, 291].map((revisio
 export function runtimeAdapter(revision: number) {
   return sourceProfiles.find((p) => p.revision === revision)?.runtime
 }
+// All supported JM2 clients read the NPC type in 11 bits. JM2 itself supports wider IDs.
+export function maxDefinitionId(kind: string) {
+  return kind === 'npc' ? 2047 : 32766
+}
 export function mapCodec(revision: number) {
   const codec = sourceProfiles.find((p) => p.revision === revision)?.maps
   if (!codec) throw Error('Map editing is unsupported for revision ' + revision)

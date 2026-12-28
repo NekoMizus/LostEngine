@@ -8,7 +8,6 @@ import { mapCodec } from '../revisions/index.ts'
 import type { Patch, Region } from './api.ts'
 import { creationTarget, readText, walk } from './files.ts'
 import {
-  coord,
   coursePillars,
   gameSymbol,
   gameplayError,
@@ -23,7 +22,7 @@ import {
 } from './gameplay.ts'
 import { gameplayScript } from './gameplay-scripts.ts'
 import type { Workspace } from './project.ts'
-import { allocate } from './design.ts'
+import { allocate, checkTravelArrival } from './design.ts'
 import { prepareBoss } from './create-boss.ts'
 import { skillSources } from './create-skill.ts'
 
@@ -71,11 +70,7 @@ function sources(root: string, g: Gameplay, patches: Patch[]) {
         if (symbols.has(target) || (targets.has(target) && ['proc', 'timer', 'label'].includes(trigger)))
           throw Error('Conflicting handler in ' + file + ' for ' + target)
       }
-      if (
-        file.startsWith('scripts/general/scripts/travel_') &&
-        g.points.some((p, i) => (g.kind !== 'cutscene' || !i) && clean.includes('$dest = ' + coord(p) + ';'))
-      )
-        throw Error('A travel route already uses this arrival tile.')
+      checkTravelArrival(file, clean, g.kind === 'cutscene' ? g.points.slice(0, 1) : g.points)
     } else if (packs.has(kind) || varKinds.includes(kind)) {
       for (const d of sourceDefinitions.read(readText(root, file), file, packs.get(kind) ?? new Map())) {
         if (symbols.has(d.symbol) || variables.includes(d.symbol))

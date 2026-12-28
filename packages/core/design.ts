@@ -2,9 +2,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { sourceDefinitions, type Catalog, type Definition } from '../formats/definitions.ts'
 import { maskComments } from '../formats/dialogue.ts'
+import type { Point } from '../formats/map.ts'
 import { parseIds } from '../packer/build.ts'
+import { maxDefinitionId } from '../revisions/index.ts'
 import type { Patch } from './api.ts'
 import { creationTarget, filePath, readAsset, readText, walk } from './files.ts'
+import { coord } from './gameplay.ts'
 import type { NpcHandler } from '../formats/npc.ts'
 
 export function allocate(root: string, kind: string, symbols: string[], patches: Patch[]) {
@@ -12,9 +15,7 @@ export function allocate(root: string, kind: string, symbols: string[], patches:
   const before = readText(root, file)
   const pack = parseIds(before, kind)
   const id = Math.max(-1, ...pack.values()) + 1
-  // The 289 client reads an 11-bit type in the NPC info packet.
-  const capacity = kind === 'npc' ? 2048 : 32767
-  if (id + symbols.length > capacity) throw Error('No available ' + kind + ' IDs.')
+  if (id + symbols.length - 1 > maxDefinitionId(kind)) throw Error('No available ' + kind + ' IDs.')
   if (symbols.some((s) => pack.has(s))) throw Error('A ' + kind + ' symbol is already registered.')
   const nl = before.includes('\r\n') ? '\r\n' : '\n'
   patches.push({
@@ -28,6 +29,16 @@ export function allocate(root: string, kind: string, symbols: string[], patches:
   return id
 }
 
+// The arrival squares are recorded in the generated route, outside the JM2.
+export function checkTravelArrival(file: string, clean: string, points: Point[]) {
+  if (!points.length || !file.startsWith('scripts/general/scripts/travel_')) return
+  const code = clean.replace(/"(?:\\[^\n]|[^"\\\n])*"/g, ' ')
+  for (const [, dest] of code.matchAll(/\$dest\s*=\s*(\d+_\d+_\d+_\d+_\d+)\s*;/g)) {
+    if (points.some((p) => coord(p) === dest))
+      throw Error('A travel route already uses this arrival tile. Choose another tile. See ' + file)
+  }
+}
+
 // Re-scan on review and on save. Keep exact snapshots only of files the
 // generated design depends on, and never trust renderer-supplied paths.
 export function designSources(
@@ -36,6 +47,7 @@ export function designSources(
   symbol: string,
   variables: string[],
   helpers: string[],
+  points: Point[] = [],
 ) {
   const inputs = new Map<string, string | Uint8Array>()
   const catalog: Catalog = Object.create(null)
@@ -68,6 +80,7 @@ export function designSources(
     if (kind === 'rs2') {
       const clean = maskComments(text)
       if (clean === undefined) throw Error('Check quotes and comments in ' + file)
+      checkTravelArrival(file, clean, points)
       clean.split('\n').forEach((row, i) => {
         const m = /^\s*\[\s*(\w+)\s*,\s*([^\]]+?)\s*\]/.exec(row)
         if (!m) return

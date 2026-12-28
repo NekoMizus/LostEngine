@@ -30,6 +30,8 @@ When a shared change is intended, edit **Fields** directly. **Source** shows the
 
 In revision 289, choose **Assets → NPCs**, select a character and click **Edit definition**. **Editing shared NPC** means saving will change every spawn of this character. To move a single instance, [edit the spawn](objects-and-spawns.md#edit-one-spawn).
 
+The supported game clients can display NPC types 0 through 2047. Once the last ID is assigned, LostEngine blocks new NPC definitions, including copies and NPCs needed for island generation. You can still place existing types.
+
 ### Give Zeke a new hat
 
 1. In a practice copy, search for `zeke` and open **Edit definition**. Choose **Duplicate** and enter `practice_zeke` as the **New symbol**. You can keep the display name Zeke.

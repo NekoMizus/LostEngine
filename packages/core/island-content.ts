@@ -1,5 +1,6 @@
 import { key, modify, origin, type MapChange, type Point, type Square } from '../formats/map.ts'
 import { record } from '../formats/records.ts'
+import { maxDefinitionId } from '../revisions/index.ts'
 import type { Desktop, Patch, Project } from './api.ts'
 import { assetId, boat, islandTerrain, landing, pilot, point, type Island } from './island.ts'
 
@@ -98,6 +99,7 @@ export async function prepareIsland(
     after: labels + (labels.endsWith('\n') ? '' : nl) + '=' + label + nl,
   })
   let next = project.nextIds.npc
+  const max = maxDefinitionId('npc')
   const ids = new Map<Role, number>()
   async function npc(role: Role) {
     const symbol = symbols[role]
@@ -116,6 +118,7 @@ export async function prepareIsland(
         throw Error('Incompatible NPC definition for ' + symbol)
       return existing.id
     }
+    if (next > max) throw Error('This island needs more NPC IDs. The maximum ID is ' + max + '.')
     const template = catalog.npc?.find((d) => d.symbol === templates[role])
     if (!template) throw Error('Missing NPC template ' + templates[role])
     const { file, line } = template

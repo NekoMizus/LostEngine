@@ -35,7 +35,7 @@ definitionCopy(text: string, line: number, symbol: string, destination?: string)
 
 `.loc / .npc / .obj` only. New symbol matches `^\w+$`, unique. Without `destination`, `definitionCopy` returns text with new section from recognized fields. UI appends duplicate to original, keeping edits scoped to copy.
 
-[Patch](workspace.md) includes `allocate: { symbol, id: project.nextIds[kind] }`. Worker checks `[symbol]` in after, pack uniqueness, ID = max + 1 ≤32766. Append pack entry then save source. Attempt pack rollback on save failure. Reload catalog after success.
+[Patch](workspace.md) includes `allocate: { symbol, id: project.nextIds[kind] }`. The worker checks `[symbol]` in the proposed source, pack uniqueness and the next ID after all earlier allocations in the batch. Start an empty pack at 0. `maxDefinitionId(kind)` allows up to 2047 for NPCs (11-bit type across all supported JM2 clients), 32766 for other definition allocations. Save the pack and source together and reload the catalog after success.
 
 ## Visual NPC editor (289)
 

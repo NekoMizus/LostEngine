@@ -19,7 +19,7 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { origin, squareName, type Point } from '../formats/map.ts'
-import { mapCodec } from '../revisions/index.ts'
+import { mapCodec, maxDefinitionId } from '../revisions/index.ts'
 import { sourceDefinitions, type Catalog } from '../formats/definitions.ts'
 import { parseIds, idMap, mapIds, mapNames, MapBuild } from '../packer/build.ts'
 import { filePath, walk, readAsset, readText, saveBatch, scriptFolders, scriptTarget } from './files.ts'
@@ -170,9 +170,9 @@ export class Workspace {
       })
       .filter((p) => this.maps.includes(squareName(p.x, p.z)))
     const nextIds = Object.fromEntries(
-      Object.entries(this.ids).map(([kind, ids]) => [kind, Math.max(...ids) + 1]),
+      Object.entries(this.ids).map(([kind, ids]) => [kind, Math.max(-1, ...ids) + 1]),
     )
-    nextIds.flo = Math.max(...packs.get('flo')!.values()) + 1
+    nextIds.flo = Math.max(-1, ...packs.get('flo')!.values()) + 1
     let itemIndex: Project['itemIndex']
     if (this.revision === 289) {
       const symbols = new Map<string, Set<string>>()
@@ -487,12 +487,17 @@ export class Workspace {
           const pack = 'pack/' + kind + '.pack'
           const text = staged.get(pack)?.after ?? readText(this.root, pack)
           const names = packs.get(kind) ?? idMap(this.root, kind)
-          if (names.has(symbol) || Math.max(...names.values()) + 1 !== id || id > 32766)
+          const max = maxDefinitionId(kind)
+          if (id > max)
+            throw Error(
+              kind.toUpperCase() + ' IDs cannot exceed ' + max + ' in revision ' + this.revision + '.',
+            )
+          if (names.has(symbol) || Math.max(-1, ...names.values()) + 1 !== id)
             throw Error('Symbol or ID unavailable. Reload the project and choose a new symbol.')
           names.set(symbol, id)
           packs.set(kind, names)
           const nl = text.includes('\r\n') ? '\r\n' : '\n'
-          stage(pack, text, text + (text.endsWith('\n') ? '' : nl) + id + '=' + symbol + nl)
+          stage(pack, text, text + (!text || text.endsWith('\n') ? '' : nl) + id + '=' + symbol + nl)
         }
       } else if (file !== 'maps/labels.txt' && !this.maps.some((m) => file === 'maps/' + m + '.jm2'))
         throw Error('Unknown map')

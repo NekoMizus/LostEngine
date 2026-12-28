@@ -15,7 +15,7 @@ sculpt(region: Region, catalog: Catalog, brush: SculptFootprint, isFishing: (id:
 
 - Local plane 0, X-major cells. The generator requires 4,096 full water overlays at `h1 f1` and no other records. Resolve floor IDs by symbol. The seed drives terrain, with the central clearing held flat. Defaults use Robot, width 44, beach 3, hills 24, clearing 12 and seed 289. Organic skips fish.
 - `prepareIsland` creates draft text via separate MAP, LOC and NPC edits. Stage the label, definition allocations, sailing script and Port Sarim map as related patches. The store converts the Port Sarim patch into a pinned map draft. One [undo frame](state.md) includes both maps and supporting patches. Reject another pending island or a ferry with unsaved Port Sarim edits. Other map drafts remain in the batch. [Workspace](workspace.md) checks the entire batch on save. Reload after success.
-- Revision 289 uses `island_saltfish` and `island_freshfish` without a timer or movement enum. Keep category and whirlpool parameters. Two NPC spawns per pool. Reuse compatible definitions.
+- Revision 289 uses `island_saltfish` and `island_freshfish` without a timer or movement enum. Keep category and whirlpool parameters. Two NPC spawns per pool. Reuse compatible definitions. If a new fishing or ferry NPC would exceed ID 2047, reject the entire island before staging drafts.
 - One `island_ferryman` route per project. The stationary Travel NPC uses a dedicated opnpc1 script with a members check. Port Sarim `0_47_50_19_10` → selected island local `31,7`. Island `32,6` → `0_47_50_19_11`. Default square `m48_46`, label `=Codexia,3104,2976,1`. Full compile required.
 
 ## Sculpt terrain

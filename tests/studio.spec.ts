@@ -1741,6 +1741,32 @@ test('Create RuneScript, recover a mixed review, compile and reopen by symbol', 
   }
 })
 
+test('NPC copies stop at the 289 type limit and keep the original draft', async () => {
+  const { app, close, root } = await launchStudio((map) => {
+    fs.appendFileSync(path.resolve(map, '../../pack/npc.pack'), '\n2047=last_type\n')
+  })
+  try {
+    const page = await app.firstWindow()
+    await page.getByLabel('Asset category').selectOption('npc')
+    await page.getByPlaceholder('Search npcs').fill('zeke')
+    await page.getByTitle('zeke • 541').click()
+    await page.getByText('Edit definition').click()
+    const dialog = page.getByRole('dialog')
+    const name = dialog.getByLabel('Name', { exact: true })
+    const review = dialog.getByRole('button', { name: 'Review changes' })
+    await name.fill('Shared draft')
+    await dialog.getByRole('button', { name: 'Duplicate', exact: true }).click()
+    await expect(dialog.getByRole('alert')).toContainText('No NPC IDs remain')
+    await expect(review).toBeDisabled()
+    await dialog.getByRole('button', { name: 'Cancel copy' }).click()
+    await expect(name).toHaveValue('Shared draft')
+    await expect(review).toBeEnabled()
+    expect(fs.readFileSync(path.join(root, 'pack/npc.pack'), 'utf8')).toMatch(/2047=last_type\n$/)
+  } finally {
+    await close()
+  }
+})
+
 test('NPC editor previews and places an independent Zeke copy', async ({}, info) => {
   const { app, root, close, map, restart } = await launchStudio()
   try {
@@ -3232,6 +3258,13 @@ test('Gameplay tools review linked maps and run four designs in a private 289 wo
     await expect(field('Coins each way')).toHaveValue('12')
     await review()
     await save('travel route')
+    await openDesign('Custom skill', 'Surveying')
+    await tile(3222, 3218)
+    await click('Review files')
+    await expect(page.locator('.toast.error')).toContainText('arrival tile')
+    await expect(page.locator('.toast.error')).toContainText('travel_swift.rs2')
+    await expect(button('Pick Landmark')).toContainText('3222, 3218')
+    await click('Discard design')
     await openDesign('Travel route', 'West')
     for (const x of [3213, 3214, 3226, 3227]) await tile(x, 3237)
     await review()

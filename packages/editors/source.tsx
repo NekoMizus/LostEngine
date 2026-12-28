@@ -35,6 +35,7 @@ import { baseDefaults, combatIssues } from '../formats/combat.ts'
 import { NpcEditor } from './npc.tsx'
 import { npcNumberError } from '../formats/npc.ts'
 import { sourceDefinitions } from '../formats/definitions.ts'
+import { maxDefinitionId } from '../revisions/index.ts'
 import { sectionText, definitionCopy, fieldUpdate, setField, record, type Field } from '../formats/records.ts'
 import type { ScriptOptions } from '../core/api.ts'
 import { scriptFilename, scriptTemplate } from '../core/script.ts'
@@ -401,7 +402,7 @@ export function SourceEditor() {
   if (isolated) {
     if (!/^\w+$/.test(symbol)) warning = 'Use letters, digits and underscores for the new symbol.'
     else if (item && symbol.startsWith('cert_')) warning = 'The cert_ prefix is reserved for certificates.'
-    else if (project!.nextIds[kind] > 32766) warning = 'No ' + noun + ' IDs remain.'
+    else if (project!.nextIds[kind] > maxDefinitionId(kind)) warning = 'No ' + noun + ' IDs remain.'
     else if (
       (npc ? project!.npcSymbols : project!.itemIndex?.symbols.get(kind))?.has(symbol) ||
       project!.catalog[kind].some((d) => d.symbol === symbol)

@@ -10,7 +10,7 @@ export function skillSources(root: string, g: Skill, patches: Patch[]) {
   const symbol = gameSymbol(g)
   const variables = [symbol + '_xp']
   const helpers = ['begin', 'complete', 'award', 'level', 'progress'].map((suffix) => symbol + '_' + suffix)
-  const sources = designSources(root, ['loc', 'npc'], symbol, variables, helpers)
+  const sources = designSources(root, ['loc', 'npc'], symbol, variables, helpers, g.points)
   const { definition, pack, handler, handlers, inputs, config } = sources
   const conflict = handlers.find((h) => h.target === '_' && /^[ao]ploc[123]$/.test(h.trigger))
   if (conflict) throw Error('Conflicting global ' + conflict.trigger + ' handler in ' + conflict.file)
