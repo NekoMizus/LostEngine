@@ -1,0 +1,766 @@
+.libContent {
+  display: contents;
+}
+.modal.library {
+  width: min(1480px, 96vw);
+  height: min(1020px, 94vh);
+  max-height: 94vh;
+  padding: 0;
+  overflow: hidden;
+}
+.modal.library:has(.libStart.libPick) {
+  width: min(820px, 90vw);
+  height: auto;
+}
+.modal.library > header {
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--border);
+  margin: 0;
+}
+.lib {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  line-height: 1.45;
+}
+.lib :is(input, select, button) {
+  font-size: 12px;
+}
+.lib :is(button, select):not(.primary, .active, .current) {
+  border-color: #414650;
+}
+.lib input[type='checkbox'],
+.lib input[type='range'] {
+  accent-color: var(--accent);
+}
+.lib input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  cursor: pointer;
+  margin: 0;
+}
+.lib b {
+  font-weight: 590;
+}
+.lib small,
+.lib p,
+.lib span {
+  color: var(--muted);
+}
+.lib :is(h2, h3, p) {
+  margin: 0;
+}
+.lib :is(h2, h3, b, code) {
+  overflow-wrap: anywhere;
+}
+.lib code,
+.lib h3,
+.lib .libPath {
+  user-select: text;
+}
+.libPage:not([hidden]),
+.libFiles {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.libStart,
+.libLoading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 22px;
+  text-align: center;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 32px;
+}
+.libStart.libPick {
+  padding: 45px 42px;
+  min-height: 380px;
+}
+.libIntro {
+  max-width: 620px;
+  display: grid;
+  gap: 10px;
+}
+.libIntro h2 {
+  font-size: 24px;
+  font-weight: 620;
+  letter-spacing: -0.5px;
+}
+.lib .libKicker {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.libActions,
+.libSources,
+.libNote,
+.libToolbar,
+.libHeading,
+.libBulk,
+.libQuery,
+.libFilters,
+.libPager,
+.libControls,
+.libTabs,
+.libSubject,
+.libMatch,
+.libNames > div,
+.libNames form,
+.libDecisions > div,
+.lib label,
+.libWarn,
+.libOk,
+.lib footer > span,
+.libView small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.libSources {
+  width: 100%;
+  align-items: stretch;
+  gap: 12px;
+}
+.libSources button {
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  align-items: start;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+  background: var(--bg);
+  padding: 20px;
+}
+.libSources button svg {
+  width: 24px;
+  height: 24px;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+.libSources button:hover {
+  border-color: var(--accent);
+}
+.libSources button b {
+  font-size: 15px;
+}
+.lib .libNote {
+  font-size: 12px;
+}
+.libSetup {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  border-block: 1px solid var(--border);
+}
+.libSetup > div {
+  min-height: 62px;
+  padding: 12px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.libSetup > div + div {
+  border-top: 1px solid var(--border);
+}
+.libSetup small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.libLoading {
+  position: absolute;
+  inset: 0;
+  background: #1b1e24f5;
+  z-index: 2;
+}
+.libLoading > svg {
+  width: 31px;
+  height: 31px;
+  color: var(--accent);
+  animation: libSpin 1.4s linear infinite;
+}
+@keyframes libSpin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .libLoading > svg {
+    animation: none;
+  }
+}
+.libLoading progress {
+  width: min(420px, 80%);
+  height: 7px;
+  accent-color: var(--accent);
+  border: 0;
+}
+.libError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 18px;
+  background: #492d2c;
+  gap: 15px;
+}
+.libError span {
+  color: #ffd6ca;
+  max-height: 14vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.libToolbar {
+  gap: 14px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  background: #24282f;
+}
+.libToolbar .libPath {
+  flex: 1;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.lib .libOk {
+  color: #91dabb;
+  font-size: 12px;
+  margin-left: auto;
+}
+.libSplit {
+  flex: 1;
+  display: grid;
+  grid-template-columns: clamp(322px, 29vw, 408px) minmax(0, 1fr);
+  min-height: 0;
+}
+.libList,
+.libInspector {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.libList {
+  border-right: 1px solid var(--border);
+  background: #1c1e24;
+}
+.libSearch {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+}
+.libQuery {
+  background: var(--input);
+  padding-inline: 8px;
+  color: var(--muted);
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.libQuery input {
+  flex: 1;
+  background: transparent;
+  border: none;
+}
+.libQuery button:not(.active) {
+  border: 0;
+  padding: 4px;
+}
+.libFilters > * {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+.libBulk {
+  padding: 0 12px 10px;
+  gap: 5px;
+}
+.libBulk button {
+  font-size: 11px;
+  padding: 5px 6px;
+  flex: 1;
+}
+.libRows {
+  flex: 1;
+  overflow: auto;
+  border-block: 1px solid var(--border);
+  scrollbar-gutter: stable;
+}
+.libRows > p {
+  padding: 18px;
+}
+.libRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 12px;
+  border-left: 2px solid transparent;
+}
+.libRow.active {
+  background: var(--tint);
+  border-left-color: var(--accent);
+}
+.libRow:hover:not(.active) {
+  background: var(--hover);
+}
+.lib .libRow button:not(.primary),
+.lib .libFile:not(.primary) {
+  padding: 8px 10px 8px 0;
+  background: none;
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid #30343b;
+}
+.libRow button > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.libRow b,
+.libRow small,
+.libHeading h3,
+.libView > div:first-child span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.libRow b {
+  color: var(--text);
+  font-size: 13px;
+}
+.libRow small {
+  font-size: 11px;
+}
+.lib .libCheck {
+  display: flex;
+  align-items: center;
+  width: 14px;
+  color: var(--muted);
+}
+.libRow.issue :is(svg, b),
+.lib .libWarn,
+.lib .libWarn span,
+.libLinks svg:first-of-type:not(:last-child) {
+  color: #ffb194;
+}
+.lib .libStatus {
+  font-size: 11px;
+  white-space: nowrap;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.libStatus:before {
+  content: '';
+  display: block;
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.libStatus.new {
+  color: #8cdeba;
+}
+.libStatus.updated {
+  color: #97c7ff;
+}
+.libStatus.ambiguous {
+  color: #ffc17e;
+}
+.libStatus.unreadable {
+  color: #ff9988;
+}
+.libPager {
+  justify-content: space-between;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.libPager button,
+.libHeading button,
+.libControls button {
+  padding: 5px 8px;
+}
+.libHeading {
+  padding: 12px 18px;
+  gap: 16px;
+}
+.libHeading > div {
+  flex: 1;
+  min-width: 0;
+}
+.libHeading h3 {
+  font-size: 19px;
+  font-weight: 600;
+}
+.libDetail {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding: 0 18px 16px;
+}
+.libMatch {
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.libMatch input {
+  width: 36%;
+}
+.libMatch select {
+  flex: 1;
+}
+.lib .libReason {
+  margin: 7px 0 11px;
+  font-size: 12px;
+}
+.libWarn {
+  font-size: 12px;
+  padding: 5px 7px;
+  overflow-wrap: anywhere;
+}
+.libNames {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.libNames > div {
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.libNames form {
+  margin: 10px 0 4px;
+}
+.libNames input {
+  flex: 1;
+}
+.libCompare {
+  display: flex;
+  gap: 10px;
+}
+.libView {
+  flex: 1;
+  min-width: 0;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.libView > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.libView > small {
+  padding: 7px 10px;
+  overflow-wrap: anywhere;
+}
+.libCanvas {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: clamp(176px, 30vh, 360px);
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, #343c48 0%, #262b34 62%, #21252c 100%);
+}
+.libView:only-child .libCanvas {
+  height: clamp(230px, 41vh, 460px);
+}
+.libCanvas.transparent {
+  overflow: auto;
+  align-items: safe center;
+  justify-content: safe center;
+  background: repeating-conic-gradient(#282c34 0 25%, #21252c 0 50%) 50%/18px 18px;
+}
+.libCanvas canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.libModel {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+.libModel:active {
+  cursor: grabbing;
+}
+.libSprite,
+.libMap {
+  image-rendering: pixelated;
+}
+.libSprite {
+  flex-shrink: 0;
+}
+.libMap {
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.libOverlay {
+  position: absolute;
+  bottom: 5px;
+  max-width: 100%;
+  padding: 3px 7px;
+  pointer-events: none;
+  background: #101216df;
+  border-radius: 4px;
+}
+.libSwatch {
+  width: 58%;
+  height: 62%;
+  border-radius: 4px;
+}
+.libCanvas .artAudition {
+  display: grid;
+  gap: 12px;
+  text-align: center;
+  padding: 10px;
+  min-width: 0;
+}
+.libCanvas .artRow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.libControls {
+  gap: 5px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.libControls select {
+  max-width: 32%;
+}
+.libControls input {
+  flex: 1;
+  min-width: 62px;
+}
+.libControls small {
+  min-width: 40px;
+  text-align: center;
+}
+.libSubject {
+  padding-top: 8px;
+  font-size: 12px;
+}
+.libTabs {
+  border-bottom: 1px solid var(--border);
+  margin-top: 14px;
+  gap: 3px;
+}
+.libTabs button:not(.primary) {
+  border: 0;
+  border-radius: 0;
+  color: var(--muted);
+  padding: 9px 11px;
+}
+.libTabs button.active {
+  color: var(--text);
+  background: none;
+  border-bottom: 2px solid var(--accent);
+}
+.libFields > *,
+.libProperties > div {
+  display: grid;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.lib .libFields > label,
+.libFields > div {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1.3fr;
+}
+.libFields label {
+  cursor: pointer;
+}
+.libFields label:hover {
+  background: var(--hover);
+}
+.libFields label span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.libFields label:has(:checked) code:last-child {
+  color: #8fdfb5;
+}
+.libFields code {
+  white-space: pre-wrap;
+}
+.libProperties > div {
+  grid-template-columns: minmax(115px, 23%) 1fr;
+}
+.libLinks {
+  display: grid;
+  gap: 2px;
+}
+.libLinks button:not(.primary) {
+  width: 100%;
+  text-align: left;
+  border: 0;
+}
+.libLinks button > span:first-child {
+  flex: 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.libLinks button > span:first-child,
+.libFile span {
+  color: var(--text);
+}
+.libDecisions {
+  padding: 9px 18px;
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+}
+.libDecisions > div {
+  justify-content: flex-end;
+}
+.libDecisions > div > small:first-child {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.libDecisions input {
+  margin-right: auto;
+  max-width: 44%;
+}
+.libDecisions input[aria-invalid='true'] {
+  border-color: #e6957c;
+}
+.libDecisions button {
+  padding-block: 5px;
+}
+.modal.library footer {
+  position: relative;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+  background: #24282f;
+}
+.lib footer > span {
+  margin-right: auto;
+  font-size: 12px;
+}
+.lib .libIssues {
+  position: absolute;
+  bottom: 100%;
+  right: 16px;
+  display: grid;
+  width: min(660px, 85vw);
+  max-height: 55vh;
+  overflow: auto;
+  background: var(--panel);
+  padding: 12px;
+  border: 1px solid #60514b;
+  box-shadow: 0 5px 30px #0006;
+  border-radius: 6px;
+}
+.libIssues > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px;
+}
+.libIssues button:not(.primary) {
+  justify-content: start;
+  border: 0;
+  white-space: normal;
+  text-align: left;
+}
+.lib .libFile:not(.primary) {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  width: 100%;
+  padding: 10px 12px;
+  gap: 3px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.lib .libFile.current {
+  background: var(--tint);
+}
+.libFilePreview {
+  display: flex;
+  overflow: hidden;
+  min-height: 0;
+  min-width: 0;
+}
+.libFilePreview .diff {
+  height: 100%;
+  max-height: none;
+  flex: 1;
+  margin: 0;
+  padding: 14px;
+  border-radius: 0;
+  overflow: auto;
+}
+@media (max-height: 780px) {
+  .libHeading {
+    padding-block: 6px;
+  }
+  .libHeading h3 {
+    font-size: 16px;
+  }
+  .libCanvas {
+    height: 174px;
+  }
+  .lib .libReason {
+    margin-block: 4px;
+  }
+  .libDecisions {
+    gap: 4px;
+    padding-block: 6px;
+  }
+}
+@media (max-width: 1110px) {
+  .libSplit {
+    grid-template-columns: 325px minmax(0, 1fr);
+  }
+  .libHeading {
+    gap: 9px;
+  }
+  .libToolbar {
+    gap: 7px;
+  }
+  .libDecisions,
+  .libDetail,
+  .libHeading {
+    padding-inline: 11px;
+  }
+  .libTabs {
+    gap: 0;
+  }
+  .libTabs button:not(.primary) {
+    padding-inline: 7px;
+  }
+}

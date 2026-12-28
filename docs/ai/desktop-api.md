@@ -20,7 +20,7 @@ interface ContentProvider extends ArtProvider {
   find(symbol: string): Promise<Match[]>
   build(name: string): Promise<BuildResult>
 }
-interface Desktop extends ContentProvider {
+interface Desktop extends ContentProvider, LibraryAPI {
   pickTransfer(): Promise<TransferSource | null>
   matchTransfer(from: string, to: string): Promise<Matches>
   previewTransfer(id: string, choices: Record<string, number>): Promise<TransferReview>
@@ -37,7 +37,7 @@ interface Desktop extends ContentProvider {
   createProject(options: ProjectOptions): Promise<Project>
   cancelProject(): Promise<void>
   saveHistory(): Promise<SavePoint[]>
-  previewRestore(id: number): Promise<RestoreReview>
+  previewRestore(id: number, file?: string): Promise<RestoreReview>
   restore(id: number): Promise<void>
   checkpoint(packet: Checkpoint, closing?: boolean): Promise<void>
   recovery(): Promise<Recovery | undefined>
@@ -101,6 +101,7 @@ interface Desktop extends ContentProvider {
 | `cancelPlay` | Abort the active launch and stop the current world. For a running session prefer the ID-scoped `stop` command. |
 | `pickCacheSource / previewCacheCopy / exportCacheCopy` | Native pickers for source, raw payload and new destination. [Offline 289 cache copy](cache-copy.md). Only the review ID returns from the renderer at export. |
 | `cancelCacheCopy / closeCacheCopy` | Abort validation or staging (returns null), or clear the worker review on close. |
+| `LibraryAPI` | [View, compare and import assets](asset-import.md) in a worker-owned session. |
 | `cacheOpen` | true + latest output → `data/pack` under it. Otherwise picker, cancel → null. Call before [groups/inspect](cache.md). |
 | `scanCache / onScan / cancelScan` | One JS5 [coverage scan](cache.md#coverage) per editor. Subscribe before scanning, dispose and cancel on close. Cancellation returns partial counts. |
 | `reveal()` | Opens latest output folder if present. |

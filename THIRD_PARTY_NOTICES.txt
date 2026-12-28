@@ -63,3 +63,38 @@ Julian Seward, jseward@acm.org
 bzip2/libbzip2 version 1.0.8 of 13 July 2019
 
 --------------------------------------------------------------------------
+
+JS5 names in packages/cache/names/js5.tsv are adapted from names.tsv in
+https://github.com/RuneStar/cache-names (blob 55c8ed550d5e7d011190189e1f9d244ef0636a6c)
+and https://github.com/Joshua-F/cache-names (blob 5ffe6e1d0596336b4b6c148b875ee06dd1f09e67).
+Duplicate names, map coordinates and unnamed records are omitted.
+
+The bundled ZIP reader uses yauzl and pend under the same MIT license.
+
+MIT License
+
+cache-names · Copyright (c) 2018-2021, Hunter WB <hunterwb.com>
+yauzl · Copyright (c) 2014 Josh Wolfe
+pend · Copyright (c) 2014 Andrew Kelley
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The model names and content fingerprints in packages/cache/names/377.tsv
+use LostCityRS/Content revision 377-wip at f54873eb05a4cce65495f13c8d047f475d9623ed
+under the Lost City MIT license above. No model data is included.

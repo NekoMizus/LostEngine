@@ -1,3 +1,6 @@
+import { AssetLibrary } from '../../packages/core/import/library.ts'
+import { Progress } from '../../packages/core/import/catalog.ts'
+import { detail } from '../../packages/core/import/view.ts'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -33,6 +36,7 @@ import { scanCache } from '../../packages/cache/scan.ts'
 import { LegacyCopy } from '../../packages/cache/copy.ts'
 import { DiskCache } from '../../packages/cache/disk.ts'
 import { applyDraft, PlayInputs, removeStage } from './play-build.ts'
+const library = new AssetLibrary(workerData.userData, workerData.temporary, __dirname)
 let ws: Workspace
 let transfer: MapTransfer | undefined
 let cache: DiskCache
@@ -120,6 +124,7 @@ function activate(next: Workspace, project: Project) {
     world = undefined
   }
   discardGame()
+  library.close()
   transfer = undefined
   closeReleases()
   watcher?.close()
@@ -146,6 +151,10 @@ parentPort!.on('message', (request) => {
       'previewGame',
       'release',
       'createProject',
+      'pickLibrary',
+      'scanLibrary',
+      'reviewAssets',
+      'applyAssets',
       'scanCache',
       'previewCacheCopy',
       'exportCacheCopy',
@@ -159,8 +168,69 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
     let value
     const signal = builds.get(id)?.signal
     if (op !== 'scanCache') signal?.throwIfAborted()
+    const progress = new Progress(signal, (library) => parentPort!.postMessage({ library }))
     switch (op) {
+      case 'pickLibrary': {
+        const file =
+          arg.source === 'project' ? ws?.root : arg.source === 'cache' ? cache?.info.root : arg.file
+        if (!file) throw Error('Choose a project or cache first.')
+        value = await library.open(
+          arg.source,
+          arg.mode,
+          file,
+          ws,
+          progress,
+          arg.source === 'folder' ? copyProfile(workerData.userData, file) : undefined,
+        )
+        break
+      }
+      case 'closeLibrary':
+        library.close(arg)
+        break
+      case 'pickKeys':
+        value = library.pickKeys(arg.id, arg.file)
+        break
+      case 'installNames':
+        value = library.install(arg.id, arg.file, arg.profile)
+        break
+      case 'scanLibrary':
+        await library.scan(arg.id, arg.profile, progress)
+        break
+      case 'libraryPage':
+        value = library.selection(arg.id).page(arg.filter, arg.offset)
+        break
+      case 'libraryTargets': {
+        const { comparison } = library.selection(arg.id)
+        value = comparison.candidates(comparison.get(arg.key), arg.query)
+        break
+      }
+      case 'assetDetail':
+        value = await detail(library.selection(arg.id), arg.key, arg.target, arg.subject)
+        break
+      case 'identifyAsset':
+        library.identify(arg.id, arg.key, arg.name)
+        break
+      case 'chooseAssets':
+        library.choose(arg.id, arg.change)
+        break
+      case 'reviewAssets':
+        value = await library.review(arg, progress)
+        break
+      case 'reviewFiles':
+        value = library.files(arg.id, arg.offset, arg.query)
+        break
+      case 'applyAssets':
+        value = await library.apply(arg, ws, backups, progress)
+        previous = undefined
+        world = undefined
+        try {
+          rememberProfile(workerData.userData, ws)
+        } catch (e) {
+          console.warn('Imported files but could not record the project revision.', e)
+        }
+        break
       case 'shutdown':
+        library.shutdown()
         watcher?.close()
         ws?.index.close()
         break
@@ -207,14 +277,26 @@ async function processRequest({ id, op, arg }: { id: number; op: string; arg: an
         value = saveHistory(backups, ws)
         break
       case 'previewRestore':
+        if (arg.file !== undefined) {
+          if (typeof arg.file !== 'string' || !Number.isSafeInteger(arg.id) || reviewed !== arg.id)
+            throw Error('Review this restore point again.')
+          value = previewRestore(backups, ws, arg.id, arg.file)
+          break
+        }
         reviewed = undefined
-        value = previewRestore(backups, ws, arg)
-        reviewed = arg
+        value = previewRestore(backups, ws, arg.id)
+        reviewed = arg.id
         break
       case 'restore':
         if (!Number.isSafeInteger(arg) || reviewed !== arg) throw Error('Review this restore point again.')
         reviewed = undefined
         restore(backups, ws, arg)
+        try {
+          rememberProfile(workerData.userData, ws)
+        } catch (e) {
+          console.warn('Restored files but could not record the project revision.', e)
+        }
+        world = undefined
         previous = undefined
         break
       case 'checkpoint':

@@ -21,7 +21,7 @@ function time(duration: number) {
     : Math.floor(duration / 60) + ' min ' + Math.floor(duration % 60) + ' s'
 }
 
-function Audition({ file, reviewing }: { file: AudioFile; reviewing: boolean }) {
+export function Audition({ file, reviewing }: { file: AudioFile; reviewing: boolean }) {
   const [volume, adjust] = useState(0.2),
     [playing, play] = useState(false)
   const audio = useRef<{ ctx: AudioContext; gain: GainNode; source: AudioBufferSourceNode }>(null)

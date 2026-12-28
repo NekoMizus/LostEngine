@@ -43,6 +43,7 @@
     "seek-bzip": "^2.0.0",
     "three": "^0.180.0",
     "ws": "8.20.0",
+    "yauzl": "^3.4.0",
     "zustand": "^5.0.8"
   },
   "devDependencies": {
@@ -51,6 +52,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.180.0",
+    "@types/yauzl": "^3.4.0",
     "electron": "^41.10.0",
     "esbuild": "^0.27.0",
     "prettier": "^3.6.0",

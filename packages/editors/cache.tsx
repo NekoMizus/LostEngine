@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { FolderOpen, Database } from 'lucide-react'
-import { task, useStudio } from '../core/store.ts'
+import { task, useStudio, openLibrary } from '../core/store.ts'
 import { SearchBar } from '../ui/widgets.tsx'
 import type { Js5Profile } from '../cache/definitions.ts'
 import { archiveName, CoveragePanel } from './coverage.tsx'
 import type { CacheFile, CacheInfo, CacheGroup } from '../cache/disk.ts'
 export function CacheBrowser() {
+  const project = useStudio((s) => s.project)
   const latest = useStudio((s) => s.result)
   const [info, setInfo] = useState<CacheInfo>(),
     [archive, setArchive] = useState(-1)
@@ -30,6 +31,10 @@ export function CacheBrowser() {
       (f.definition ?? f.partial)?.name.toLowerCase().includes(fileFilter.toLowerCase()),
   )
   const modern = info?.revision === 500
+  // Configs and texture groups have individually addressable files.
+  // Frames, widgets and map layers are viewed as assembled assets.
+  const individual = modern && (archive === 2 || archive === 9 || (archive >= 16 && archive <= 22))
+  const assetQuery = group < 0 ? '' : archive + '/' + group + (file && individual ? '/' + file.id : '')
   function open(last = false) {
     void task('Reading cache', async () => {
       const result = await window.studio.cacheOpen(last)
@@ -83,6 +88,36 @@ export function CacheBrowser() {
           <FolderOpen />
           Open cache
         </button>
+        <button
+          disabled={running}
+          onClick={() =>
+            openLibrary({
+              mode: 'browse',
+              fromCache: true,
+              source: info ? 'cache' : undefined,
+              profile: modern ? profile : undefined,
+              query: assetQuery,
+            })
+          }
+        >
+          Asset viewer
+        </button>
+        {project && info && (
+          <button
+            disabled={running}
+            onClick={() =>
+              openLibrary({
+                mode: 'import',
+                fromCache: true,
+                source: 'cache',
+                profile: modern ? profile : undefined,
+                query: assetQuery,
+              })
+            }
+          >
+            Import assets
+          </button>
+        )}
         {latest?.full && (
           <button disabled={running} onClick={() => open(true)}>
             <Database />

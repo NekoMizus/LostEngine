@@ -1,3 +1,4 @@
+import type { AssetKind, LibrarySource, LibraryMode, LibraryInfo } from './import/api.ts'
 import type { Activity, Design } from './gameplay.ts'
 import type { ArtReview, ArtSelection, ArtLink } from './art.ts'
 import { projectSpawn, spawnPoint, type SpawnDraft, type SpawnTarget } from './spawns.ts'
@@ -86,6 +87,7 @@ export type Panel =
   | 'problems'
   | 'cache'
   | 'cacheCopy'
+  | 'library'
   | 'island'
   | 'dungeon'
   | 'biome'
@@ -154,6 +156,15 @@ type State = {
   undoStack: Frame[]
   redoStack: Frame[]
   panel: Panel
+  library?: {
+    mode: LibraryMode
+    source?: LibrarySource
+    query?: string
+    kind?: AssetKind
+    profile?: LibraryInfo['profile']
+    fromCache?: boolean
+  }
+  publishing?: boolean
   modalSource?: { file: string; line: number; initial?: string; link?: ArtLink }
   art?: ArtSelection
   artReview?: ArtReview
@@ -481,6 +492,17 @@ export async function task(
   } finally {
     set({ busy: '', cancelPlay: undefined, cancelProject: undefined, cancelCacheCopy: undefined })
   }
+}
+export function openLibrary(options: NonNullable<State['library']>) {
+  if (options.mode === 'import') {
+    if (!ready()) return
+    if (Object.keys(get().gameDrafts).length)
+      return report('Finish or discard gameplay drafts before importing.')
+  }
+  set({ panel: 'library', library: options, error: '', message: '' })
+}
+export function closeLibrary() {
+  if (!get().publishing) set({ panel: get().library?.fromCache ? 'cache' : null, library: undefined })
 }
 export function ready() {
   if (!dirty()) return true

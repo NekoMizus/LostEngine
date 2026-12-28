@@ -46,6 +46,8 @@ import { Assets } from '../../packages/renderer/assets.ts'
 import { AssetContext, IconButton } from '../../packages/ui/widgets.tsx'
 import {
   useStudio,
+  openLibrary,
+  closeLibrary,
   openArt,
   closeArt,
   closeQuest,
@@ -112,6 +114,41 @@ function reviewFiles(patches: Patch[]) {
   }
   return [...files.values()]
 }
+// Replacing a whole square or a long pack can make a line diff quadratic.
+// Keep both versions available when the edit distance exceeds the budget.
+function TextChanges({ before, after }: Patch) {
+  const patch = useMemo(
+    () => structuredPatch('', '', before, after, '', '', { context: 2, maxEditLength: 1200, timeout: 160 }),
+    [before, after],
+  )
+  if (!patch)
+    return (
+      <>
+        {before && (
+          <>
+            <p>Current text</p>
+            <pre className="del">{before}</pre>
+          </>
+        )}
+        {after && (
+          <>
+            <p>Proposed text</p>
+            <pre className="add">{after}</pre>
+          </>
+        )}
+      </>
+    )
+  return patch.hunks.map((h, i) => (
+    <div key={i}>
+      <code>@@ line {h.oldStart}</code>
+      {h.lines.map((l, j) => (
+        <pre key={j} className={l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}>
+          {l}
+        </pre>
+      ))}
+    </div>
+  ))
+}
 function diff(patches: Patch[]) {
   return (
     <div className="diff">
@@ -131,16 +168,7 @@ function diff(patches: Patch[]) {
               to pack/{patch.file.split('.').at(-1)}.pack
             </p>
           ))}
-          {structuredPatch('', '', patch.before, patch.after, '', '', { context: 2 }).hunks.map((h, i) => (
-            <div key={i}>
-              <code>@@ line {h.oldStart}</code>
-              {h.lines.map((l, j) => (
-                <pre key={j} className={l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}>
-                  {l}
-                </pre>
-              ))}
-            </div>
-          ))}
+          <TextChanges {...patch} />
         </div>
       ))}
     </div>
@@ -157,9 +185,10 @@ const projectPanels = {
   extensions: 'Extensions',
   releases: 'Server releases',
 }
+const Library = lazy(() => import('../../packages/editors/import/library.tsx'))
 const Projects = lazy(() => import('../../packages/editors/projects.tsx'))
 function Modal() {
-  const { panel, review, result, project, activity, art, artReview, busy } = useStudio()
+  const { panel, review, result, project, activity, art, artReview, busy, library, publishing } = useStudio()
   if (!panel) return null
   const title = {
     ...projectPanels,
@@ -179,9 +208,11 @@ function Modal() {
     problems: 'Project diagnostics',
     open: 'Open project',
     cache: 'Cache browser',
+    library: library?.mode === 'import' ? 'Import assets' : 'Asset viewer',
   }[panel]
   const editingSource = panel === 'source' || (panel === 'review' && review?.kind === 'source')
   function close() {
+    if (panel === 'library') return closeLibrary()
     if (panel === 'art') return closeArt()
     if (panel === 'quest') return closeQuest()
     if (panel === 'shared' && review) return set({ panel: 'review' })
@@ -193,13 +224,14 @@ function Modal() {
         <header>
           {title}
           {panel !== 'source' && panel !== 'recover' && (
-            <IconButton title="Close" click={close}>
+            <IconButton title="Close" disabled={publishing} click={close}>
               <X />
             </IconButton>
           )}
         </header>
         <Suspense>
           {Object.hasOwn(projectPanels, panel) && <Projects close={close} diff={diff} />}
+          {panel === 'library' && library && <Library options={library} diff={diff} />}
           {panel === 'art' && project && art && (
             <ArtEditor project={project} selection={art} review={artReview} diff={diff} />
           )}
@@ -245,7 +277,11 @@ function Modal() {
             <SourceEditor />
           </div>
         )}
-        {panel === 'cache' && <CacheBrowser />}
+        {(panel === 'cache' || (panel === 'library' && library?.fromCache)) && (
+          <div className="cacheHost" hidden={panel !== 'cache'}>
+            <CacheBrowser />
+          </div>
+        )}
         {panel === 'game' && <GameExport close={close} />}
         {panel === 'build' && result && (
           <>
@@ -396,6 +432,8 @@ function Menu() {
   const groups: Record<string, [string, () => unknown, boolean?][]> = {
     File: [
       ['New project', newProject],
+      ['Asset viewer', () => openLibrary({ mode: 'browse' })],
+      ['Import assets', () => openLibrary({ mode: 'import' }), !!s.project],
       ['Browse cache', () => set({ panel: 'cache' })],
       ['Export cache copy', () => set({ panel: 'cacheCopy', error: '' })],
       ['Open Content folder', () => open('choose')],
@@ -813,6 +851,10 @@ function keys(e: KeyboardEvent) {
   if ((s.panel || s.busy) && e.key === 'Tab') return cycleFocus(e)
   if (s.busy) return
   if (s.panel) {
+    if (s.panel === 'library') {
+      if (e.key === 'Escape') closeLibrary()
+      return
+    }
     if (s.panel === 'recover') return
     if (e.key === 'Escape' && s.panel === 'shared' && s.review) return set({ panel: 'review' })
     if (e.key === 'Escape' && s.panel === 'art') return closeArt()
@@ -947,6 +989,10 @@ function App() {
               <button className="primary" onClick={() => open('choose')}>
                 <FolderOpen />
                 Open Content folder
+              </button>
+              <button onClick={() => openLibrary({ mode: 'browse' })}>
+                <Layers />
+                Asset viewer
               </button>
             </>
           )}

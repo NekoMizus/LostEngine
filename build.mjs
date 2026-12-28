@@ -17,6 +17,7 @@ import path from 'node:path'
 import { runtimes } from './packages/revisions/index.ts'
 import { checkEngine, checkClient, compilerDigest } from './packages/packer/runtime.ts'
 import { runtime, gameFiles } from './runtime.mjs'
+fs.cpSync('packages/cache/names', 'dist/names', { recursive: true })
 async function compiler(engine, target) {
   await build({
     stdin: {

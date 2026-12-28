@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { backedSave, saveHistory, previewRestore, restore } from '../packages/core/backups.ts'
+import { backedSave, saveHistory, previewRestore, restore, publish } from '../packages/core/backups.ts'
 import { Workspace } from '../packages/core/project.ts'
 import { exampleMap, mapFile, projectFixture } from './team-fixture.ts'
 
@@ -370,4 +370,28 @@ it('preserves raw binary data and provides a byte summary', () => {
   })
   restore(storage, ws, saved.id)
   expect(fs.readFileSync(full(file))).toEqual(before)
+})
+
+it('reads large import diffs on demand but rechecks every path for the actual restore', () => {
+  const { ws, storage, write, full } = f
+  const changes = Array.from({ length: 22 }, (_, i) => ({
+    file: 'scripts/new' + i + '.obj',
+    before: null,
+    after: Buffer.from('[item_' + i + ']\n'),
+  }))
+  publish(storage, ws, changes)
+  const [batch] = saveHistory(storage, ws)
+  const preview = previewRestore(storage, ws, batch.id)
+  expect(preview.files.length).toBe(22)
+  expect(preview.patches).toEqual([])
+  expect(previewRestore(storage, ws, batch.id, changes[9].file).patches).toEqual([
+    { file: changes[9].file, before: '[item_9]\n', after: '' },
+  ])
+  expect(() => previewRestore(storage, ws, batch.id, 'scripts/old.rs2')).toThrow(/unavailable/)
+  write(changes[5].file, 'changed')
+  expect(() => restore(storage, ws, batch.id)).toThrow(/changed outside/)
+  expect(fs.existsSync(full(changes[9].file))).toBe(true)
+  write(changes[5].file, changes[5].after)
+  restore(storage, ws, batch.id)
+  for (const c of changes) expect(fs.existsSync(full(c.file))).toBe(false)
 })

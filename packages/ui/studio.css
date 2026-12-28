@@ -3524,3 +3524,7 @@ kbd {
   width: 2px;
   background: var(--accent);
 }
+
+.cacheHost:not([hidden]) {
+  display: contents;
+}

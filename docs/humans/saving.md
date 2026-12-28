@@ -53,7 +53,7 @@ If a file changed, **Inspect** compares the recovered edits with the baseline an
 ## Restore a saved batch
 
 1. Save a map edit or an entire island and reopen the project. Choose **File → Save history**. Select the save by time and affected path.
-2. Check the proposed changes. A restore can remove files added in the original save. Binary assets show byte counts. For an island, verify the list includes the affected maps, label, scripts and ID registrations.
+2. Check the proposed changes. A restore can remove files added in the original save. Binary assets and large text files show byte counts. For batches over 20 files, search by path and choose **Show changes** to inspect a text file. Filtering the list keeps the entire batch selected for restore. For an island, verify the list includes the affected maps, label, scripts and ID registrations.
 3. Choose **Restore batch**. The editor restores the original bytes and reloads the project. Reopen **Save history** to find a new entry marked **Restored**. Restoring that entry reverses the restore.
 
 LostEngine keeps up to 20 successful batches for each folder and revision. When the history fills up, it removes the oldest entry that you’ve already reversed. This lets you work back through all 20 saves. If you haven’t reversed any entries, the oldest save drops out.

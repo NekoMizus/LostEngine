@@ -13,6 +13,8 @@ npm start
 
 On first launch the editor looks for `.ai/LostCity/Content`. Choose **File → New project** to [copy local Content or start an empty landscape](docs/humans/projects.md). Use **File → Open Content folder** for an existing checkout. **Save file writes directly to the selected folder.** [Save history and draft recovery](docs/humans/saving.md) are local to this editor.
 
+Choose **File → Asset viewer** to [explore Content, disk caches and OpenRS2 ZIPs](docs/humans/asset-import.md). With a project open, **Import assets** compares revisions and saves selected changes with a backup.
+
 ## Make a first edit
 
 1. On revision 289, start in Lumbridge with the tree at `3225, 3232` selected. Left-drag to pan, right-drag to orbit and scroll to zoom.

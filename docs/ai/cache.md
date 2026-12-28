@@ -1,6 +1,6 @@
 # Cache API
 
-Read-only. `packages/cache/disk.ts` · `DiskCache implements CacheProvider`. Renderer uses [Desktop](desktop-api.md). Offline 289 exports use the separate [cache copy](cache-copy.md) API.
+Read-only. `packages/cache/disk.ts` · `DiskCache implements CacheProvider`. Renderer uses [Desktop](desktop-api.md). [Asset imports](asset-import.md) read the same disk layout and write to Content. Offline 289 exports use the separate [cache copy](cache-copy.md) API.
 
 ```ts
 new DiskCache(dir: string)
@@ -17,7 +17,7 @@ type CacheFile = {
 }
 ```
 
-- `main_file_cache.dat2` → JS5, default profile 500. `info.revision` identifies the default reader only. Otherwise `.dat` → legacy 289. Numbered `main_file_cache.idxN`, N <255. Index entries 6 bytes, sectors 520 bytes (8 header + 512 payload). No extended group IDs.
+- `main_file_cache.dat2` → JS5, default profile 500. `info.revision` identifies the default reader only. Otherwise `.dat` → legacy 289. Numbered `main_file_cache.idxN`, N <255. Index entries 6 bytes, sectors 520 bytes (8 header + 512 payload, or 10 header + 510 payload for JS5 group IDs above 65535).
 - Legacy archive 0 → JAG entries keyed by hash. Others → gzip excluding trailing 2 bytes.
 - JS5 needs `.idx255`. Read the reference table at (255, archive), verify group length and CRC before unpacking and splitting. Invalid group → throw. Unknown opcode → stop that file. Keep completed fields in `partial`. Preview up to 32 bytes in hex, starting at `previewOffset ?? 0`. Record offsets are zero-based within the unpacked file.
 
@@ -56,6 +56,6 @@ Unreadable groups were in archive 5. No unsupported containers. Unsupported file
 ```ts
 jagFiles(raw: Buffer): { hash: number; data: Buffer }[]
 unpackJs5(bytes: Buffer): Buffer
-readIndex(data: Buffer): Map<number, { crc: number; version: number; files: number[] }>
+readIndex(data: Buffer): Map<number, { crc: number; version: number; files: number[]; name?: number; names?: number[] }>
 splitGroup(data: Buffer, files: number[]): Buffer[]
 ```

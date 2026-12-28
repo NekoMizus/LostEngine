@@ -55,7 +55,7 @@ export function pngSize(bytes: Buffer) {
 }
 
 // Validate chunk boundaries and maximum DEFLATE output before invoking Jimp.
-function checkPng(bytes: Buffer) {
+export function checkPng(bytes: Buffer) {
   const { width, height } = pngSize(bytes)
   const depth = bytes[24],
     color = bytes[25]

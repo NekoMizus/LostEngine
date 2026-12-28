@@ -1,3 +1,4 @@
+import type { LibraryAPI } from './import/api.ts'
 import type { TransferSource, Matches, TransferReview } from './transfer.ts'
 import type { Checkpoint, Recovery } from './checkpoint.ts'
 import type { Template, ProjectOptions } from './landscape.ts'
@@ -87,7 +88,7 @@ export interface ContentProvider extends ArtProvider {
   find(symbol: string): Promise<Match[]>
   build(name: string): Promise<BuildResult>
 }
-export interface Desktop extends ContentProvider {
+export interface Desktop extends ContentProvider, LibraryAPI {
   pickTransfer(): Promise<TransferSource | null>
   matchTransfer(from: string, to: string): Promise<Matches>
   previewTransfer(id: string, choices: Record<string, number>): Promise<TransferReview>
@@ -104,7 +105,7 @@ export interface Desktop extends ContentProvider {
   createProject(options: ProjectOptions): Promise<Project>
   cancelProject(): Promise<void>
   saveHistory(): Promise<SavePoint[]>
-  previewRestore(id: number): Promise<RestoreReview>
+  previewRestore(id: number, file?: string): Promise<RestoreReview>
   restore(id: number): Promise<void>
   checkpoint(packet: Checkpoint, closing?: boolean): Promise<void>
   recovery(): Promise<Recovery | undefined>

@@ -38,6 +38,18 @@ export class Reader {
     this.pos += n
     return this.data.subarray(this.pos - n, this.pos)
   }
+  s() {
+    return this.data.readInt8(this.pos++)
+  }
+  short() {
+    return (this.u16() << 16) >> 16
+  }
+  smart() {
+    return this.data[this.pos] < 128 ? this.u8() : this.u16() - 32768
+  }
+  end() {
+    if (this.pos !== this.data.length) throw Error('Unexpected trailing data at ' + this.pos)
+  }
   wide() {
     return this.data[this.pos] < 128 ? this.u16() : this.i32() & 0x7fffffff
   }
@@ -80,9 +92,9 @@ export function readIndex(data: Buffer) {
     })
   }
   const count = num()
-  if (count > 65536) throw new UnsupportedContainer('Unsupported extended group IDs')
+  if (count > 1000000) throw new UnsupportedContainer('Unsupported extended group IDs')
   const ids = deltas(count)
-  if (flags & 1) r.bytes(ids.length * 4)
+  const names = flags & 1 ? ids.map(() => r.i32()) : undefined
   const crc = ids.map(() => r.i32())
   if (flags & 8) r.bytes(ids.length * 4)
   if (flags & 2) r.bytes(ids.length * 64)
@@ -90,10 +102,14 @@ export function readIndex(data: Buffer) {
   const version = ids.map(() => r.i32())
   const counts = ids.map(num)
   if (counts.reduce((s, n) => s + n, 0) > 1000000) throw Error('Index too large')
-  const groups = new Map(
-    ids.map((id, i) => [id, { crc: crc[i], version: version[i], files: deltas(counts[i]) }]),
+  const groups = new Map<
+    number,
+    { crc: number; version: number; files: number[]; name?: number; names?: number[] }
+  >()
+  ids.forEach((id, i) =>
+    groups.set(id, { crc: crc[i], version: version[i], files: deltas(counts[i]), name: names?.[i] }),
   )
-  if (flags & 1) for (const g of groups.values()) r.bytes(g.files.length * 4)
+  if (flags & 1) for (const g of groups.values()) g.names = g.files.map(() => r.i32())
   if (r.pos !== data.length) throw Error('Unexpected JS5 index data')
   return groups
 }

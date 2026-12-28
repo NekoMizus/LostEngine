@@ -32,9 +32,14 @@ app.whenReady().then(() => {
     latest = '',
     opening = false
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
+  let libraryJob: AbortController | undefined
   let scan: AbortController | undefined
   let cacheJob: AbortController | undefined
-  worker.on('message', ({ id, value, error, changes, progress }) => {
+  worker.on('message', ({ id, value, error, changes, progress, library }) => {
+    if (library) {
+      if (!window.isDestroyed()) window.webContents.send('library', library)
+      return
+    }
     if (progress) {
       if (!window.isDestroyed()) window.webContents.send('scan', progress)
       return
@@ -154,6 +159,8 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('studio', async (e, op, arg) => {
     if (e.senderFrame !== window.webContents.mainFrame) throw Error('Project unavailable')
+    if (op === 'cancelLibrary') return libraryJob?.abort()
+    if (op === 'closeLibrary') return send(op, arg)
     if (op === 'cancelProject') return creation?.abort()
     if (op === 'checkpoint') {
       if (closing && !arg.closing) return
@@ -170,6 +177,64 @@ app.whenReady().then(() => {
     if (op === 'closeCacheCopy') return send(op, null)
     if (op === 'closeTransfer') return send(op, null)
     if (opening) throw Error('Project unavailable')
+    if (
+      ['pickLibrary', 'scanLibrary', 'reviewAssets', 'applyAssets', 'pickKeys', 'installNames'].includes(op)
+    ) {
+      if (libraryJob) throw Error('Wait for the asset operation to finish.')
+      if (
+        ((op === 'pickLibrary' && arg.mode === 'import') || op === 'reviewAssets' || op === 'applyAssets') &&
+        dirty
+      )
+        throw Error('Save or discard open edits before importing.')
+      const job = (libraryJob = new AbortController())
+      try {
+        if (op === 'pickLibrary') {
+          const { source, mode } = arg
+          if (!['project', 'cache', 'folder', 'zip'].includes(source)) throw Error('Unknown asset source.')
+          if (source === 'project' || source === 'cache') return await send(op, { source, mode }, job.signal)
+          const chosen = await dialog.showOpenDialog(
+            window,
+            source === 'zip'
+              ? {
+                  title: 'Open a cache ZIP',
+                  properties: ['openFile'],
+                  filters: [{ name: 'OpenRS2 cache', extensions: ['zip'] }],
+                }
+              : { title: 'Choose a Content or cache folder', properties: ['openDirectory'] },
+          )
+          return chosen.canceled
+            ? null
+            : await send(op, { source, mode, file: chosen.filePaths[0] }, job.signal)
+        }
+        if (op === 'pickKeys' || op === 'installNames') {
+          const keys = op === 'pickKeys'
+          const chosen = await dialog.showOpenDialog(
+            window,
+            !keys && arg.kind === 'folder'
+              ? {
+                  title: 'Choose reference Content',
+                  properties: ['openDirectory'],
+                }
+              : {
+                  title: keys ? 'Open matching OpenRS2 group keys' : 'Open a name dictionary',
+                  properties: ['openFile'],
+                  filters: [
+                    {
+                      name: keys ? 'Keys' : 'Dictionary',
+                      extensions: keys ? ['json'] : ['tsv', 'txt', 'pack', 'java'],
+                    },
+                  ],
+                },
+          )
+          return chosen.canceled
+            ? null
+            : await send(op, { id: arg.id, profile: arg.profile, file: chosen.filePaths[0] }, job.signal)
+        }
+        return await send(op, arg, job.signal)
+      } finally {
+        libraryJob = undefined
+      }
+    }
     if (op === 'pickTemplate' || op === 'pickParent' || op === 'installExtension' || op === 'pickTransfer') {
       opening = true
       try {

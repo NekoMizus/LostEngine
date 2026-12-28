@@ -20,7 +20,7 @@ export type RestoreReview = {
   files: { file: string; from: number | null; to: number | null; binary: boolean }[]
 }
 type Binding = { kind: keyof Ids; id: number; symbol: string }
-type Change = { file: string; before: Buffer | null; after: Buffer | null; bindings?: Binding[] }
+export type Change = { file: string; before: Buffer | null; after: Buffer | null; bindings?: Binding[] }
 type Project = { root: string; revision: number }
 const mapFile = /^maps\/m\d+_\d+\.jm2$/
 const kinds = ['loc', 'npc', 'obj'] as const
@@ -38,7 +38,8 @@ function matches(a: Buffer | null, b: Buffer | null) {
 // Even paths read back from editor storage must stay inside the original source roots.
 function target(root: string, file: string) {
   if (
-    !/^(?:scripts|pack|maps|models|textures|sprites|synth|songs|jingles)\//.test(file) ||
+    (!/^(?:scripts|pack|maps|models|textures|sprites|synth|songs|jingles|fonts|title)\//.test(file) &&
+      file !== 'binary/title.jpg') ||
     file.split('/').some((part) => !part || /[\\:\0]|[. ]$/.test(part))
   )
     throw Error('Invalid backup path.')
@@ -296,7 +297,7 @@ function checkRestoreMaps({ root, revision }: Project, changes: Change[]) {
     if (files.has(file)) continue
     const text = readText(root, file)
     // Skip most squares without parsing terrain. Padded IDs still contain the digits.
-    if (!candidates.some((id) => text.includes(id))) continue
+    if (candidates.length < 32 && !candidates.some((id) => text.includes(id))) continue
     let square
     try {
       square = codec.parse(text)
@@ -317,13 +318,14 @@ function checkRestoreMaps({ root, revision }: Project, changes: Change[]) {
   }
 }
 
-function reverse(storage: string, { root, revision }: Project, id: number) {
+function reverse(storage: string, { root, revision }: Project, id: number, previewFile?: string) {
   return database(storage, (db) => {
     const changes: Change[] = []
     const bindings = db.prepare('SELECT kind,id,symbol FROM removed_ids WHERE batch=? AND file=?')
     const rows = db.prepare(`SELECT file,bytes,digest,expected FROM batches JOIN originals ON batch=id
-      WHERE ${scope} AND id=? AND state='saved' ORDER BY originals.rowid DESC`)
-    for (const row of rows.iterate(root, revision, id)) {
+      WHERE ${scope} AND id=? AND state='saved' ${previewFile === undefined ? '' : 'AND file=?'}
+      ORDER BY originals.rowid DESC`)
+    for (const row of rows.iterate(root, revision, id, ...(previewFile === undefined ? [] : [previewFile]))) {
       const file = String(row.file)
       const before = current(root, file)
       if ((before && fingerprint(before)) !== row.expected)
@@ -336,23 +338,38 @@ function reverse(storage: string, { root, revision }: Project, id: number) {
       changes.push(change)
     }
     if (!changes.length) throw Error('Restore point unavailable for this project and revision.')
-    checkRestoreMaps({ root, revision }, changes)
+    if (previewFile === undefined) checkRestoreMaps({ root, revision }, changes)
     return changes
   })
 }
 
-export function previewRestore(storage: string, project: Project, id: number): RestoreReview {
+export function previewRestore(
+  storage: string,
+  project: Project,
+  id: number,
+  previewFile?: string,
+): RestoreReview {
   const patches: Patch[] = []
-  const files = reverse(storage, project, id).map(({ file, before, after }) => {
-    const binary = !/^(scripts|maps|pack)\//.test(file)
-    if (!binary) patches.push({ file, before: before?.toString() ?? '', after: after?.toString() ?? '' })
+  // Large imports can touch tens of thousands of files. Validate the whole
+  // batch up front, then return text on demand for one journaled path.
+  const changes = reverse(storage, project, id, previewFile)
+  const files = changes.map(({ file, before, after }) => {
+    const binary = !/^(scripts|maps|pack)\/|\.opt$/.test(file)
+    if (!binary && changes.length <= 20 && (before?.length ?? 0) + (after?.length ?? 0) <= 512 * 1024)
+      patches.push({ file, before: before?.toString() ?? '', after: after?.toString() ?? '' })
     return { file, binary, from: before?.length ?? null, to: after?.length ?? null }
   })
   return { patches, files }
 }
 
 export function restore(storage: string, project: Project, id: number) {
-  const changes = reverse(storage, project, id)
+  publish(storage, project, reverse(storage, project, id), id)
+}
+
+// Publish a worker-generated batch only after its originals are committed.
+// Import and restore use the same stale-file guards and reverse-order rollback.
+export function publish(storage: string, project: Project, changes: Change[], id?: number) {
+  if (!changes.length) throw Error('There are no changes to save.')
   journal(
     storage,
     project,
@@ -376,7 +393,7 @@ export function restore(storage: string, project: Project, id: number) {
             failed.push(file)
           }
         }
-        if (failed.length) throw Error('Restore failed. Check ' + failed.join(', '))
+        if (failed.length) throw Error((id ? 'Restore' : 'Import') + ' failed. Check ' + failed.join(', '))
         throw e
       }
     },

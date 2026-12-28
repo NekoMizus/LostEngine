@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { decryptGroup } from './keys.ts'
 import path from 'node:path'
 import { crc32, gunzipSync } from 'node:zlib'
 import { filePath } from '../core/files.ts'
@@ -64,7 +65,8 @@ export class DiskCache implements CacheProvider {
     if (!Number.isInteger(archive) || (archive !== 255 && !this.info.archives.includes(archive)))
       throw Error('Unknown archive')
     const file = filePath(this.info.root, 'main_file_cache.idx' + archive)
-    if (fs.statSync(file).size > 6 * 65536) throw new UnsupportedContainer('Unsupported extended group IDs')
+    if (fs.statSync(file).size > (this.info.revision === 289 ? 6 * 65536 : 16 * 1024 ** 2))
+      throw new UnsupportedContainer('Unsupported extended group IDs')
     const idx = fs.readFileSync(file)
     if (idx.length % 6) throw Error('Truncated cache index')
     return idx
@@ -84,22 +86,24 @@ export class DiskCache implements CacheProvider {
     const fd = fs.openSync(this.data, 'r')
     try {
       const block = Buffer.alloc(520)
-      for (let pos = 0; pos < bytes.length; pos += 512) {
-        const n = Math.min(512, bytes.length - pos)
+      const header = id > 65535 ? 10 : 8
+      const payload = 520 - header
+      for (let pos = 0; pos < bytes.length; pos += payload) {
+        const n = Math.min(payload, bytes.length - pos)
         if (
           !sector ||
-          fs.readSync(fd, block, 0, n + 8, sector * 520) !== n + 8 ||
-          block.readUInt16BE() !== id ||
-          block.readUInt16BE(2) !== pos / 512 ||
-          block[7] !== archive + Number(this.info.revision === 289)
+          fs.readSync(fd, block, 0, n + header, sector * 520) !== n + header ||
+          block.readUIntBE(0, header - 6) !== id ||
+          block.readUInt16BE(header - 6) !== pos / payload ||
+          block[header - 1] !== archive + Number(this.info.revision === 289)
         )
           throw Error('Invalid cache sector ' + sector)
         if (visited) {
           if (visited[sector] !== 0) throw Error('Repeated or out-of-range cache sector ' + sector)
           visited[sector] = 1
         }
-        block.copy(bytes, pos, 8, 8 + n)
-        sector = block.readUIntBE(4, 3)
+        block.copy(bytes, pos, header, header + n)
+        sector = block.readUIntBE(header - 4, 3)
       }
       if (visited && sector) throw Error('Nonzero final sector link for group ' + id)
     } finally {
@@ -116,16 +120,15 @@ export class DiskCache implements CacheProvider {
       throw new ContainerFailure(error, raw)
     }
   }
-  *records(
+  payloads(
     archive: number,
     id: number,
-    profile: Js5Profile,
     index: Buffer,
     reference: ReturnType<typeof readIndex>,
-  ): Generator<CacheFile> {
+    key?: number[],
+  ) {
     let raw
     const group = reference.get(id)
-    let files
     try {
       raw = this.raw(archive, id, index)
       if (!group) throw Error('Group missing from reference table')
@@ -133,10 +136,21 @@ export class DiskCache implements CacheProvider {
       const length = raw.readUInt32BE(1) + (raw[0] ? 9 : 5)
       if (raw.length !== length && raw.length !== length + 2) throw Error('Invalid JS5 container length')
       if ((crc32(raw.subarray(0, length)) | 0) !== group.crc) throw Error('Group checksum mismatch')
-      files = splitGroup(unpackJs5(raw), group.files)
+      const bytes = raw.subarray(0, length)
+      const files = splitGroup(unpackJs5(key ? decryptGroup(bytes, key) : bytes), group.files)
+      return { group, files }
     } catch (error) {
       throw new ContainerFailure(error, raw)
     }
+  }
+  *records(
+    archive: number,
+    id: number,
+    profile: Js5Profile,
+    index: Buffer,
+    reference: ReturnType<typeof readIndex>,
+  ): Generator<CacheFile> {
+    const { group, files } = this.payloads(archive, id, index, reference)
     const layout = definitionLayout(profile, archive, id)
     for (const [i, data] of files.entries()) {
       const result = file(group.files[i], data)

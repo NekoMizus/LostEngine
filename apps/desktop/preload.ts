@@ -2,6 +2,27 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { Desktop } from '../../packages/core/api.ts'
 const call = (op: string, arg?: unknown) => ipcRenderer.invoke('studio', op, arg)
 const studio: Desktop = {
+  pickLibrary: (source, mode) => call('pickLibrary', { source, mode }),
+  pickKeys: (id) => call('pickKeys', { id }),
+  installNames: (id, kind, profile) => call('installNames', { id, kind, profile }),
+  scanLibrary: (id, profile) => call('scanLibrary', { id, profile }),
+  libraryPage: (id, filter, offset) => call('libraryPage', { id, filter, offset }),
+  libraryTargets: (id, key, query) => call('libraryTargets', { id, key, query }),
+  assetDetail: (id, key, target, subject) => call('assetDetail', { id, key, target, subject }),
+  identifyAsset: (id, key, name) => call('identifyAsset', { id, key, name }),
+  chooseAssets: (id, change) => call('chooseAssets', { id, change }),
+  reviewAssets: (id) => call('reviewAssets', id),
+  reviewFiles: (id, offset, query) => call('reviewFiles', { id, offset, query }),
+  applyAssets: (id) => call('applyAssets', id),
+  closeLibrary: (id) => call('closeLibrary', id),
+  cancelLibrary: () => call('cancelLibrary'),
+  onLibrary(listener) {
+    const update = (_: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value)
+    ipcRenderer.on('library', update)
+    return () => {
+      ipcRenderer.removeListener('library', update)
+    }
+  },
   pickTransfer: () => call('pickTransfer'),
   matchTransfer: (from, to) => call('matchTransfer', { from, to }),
   previewTransfer: (id, choices) => call('previewTransfer', { id, choices }),
@@ -18,7 +39,7 @@ const studio: Desktop = {
   createProject: (options) => call('createProject', options),
   cancelProject: () => call('cancelProject'),
   saveHistory: () => call('saveHistory'),
-  previewRestore: (id) => call('previewRestore', id),
+  previewRestore: (id, file) => call('previewRestore', { id, file }),
   restore: (id) => call('restore', id),
   checkpoint: (packet, closing) => call('checkpoint', { packet, closing }),
   recovery: () => call('recovery'),

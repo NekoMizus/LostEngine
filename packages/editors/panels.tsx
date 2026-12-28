@@ -1,10 +1,11 @@
+import { categories, type AssetKind } from '../core/import/api.ts'
 import { treeSchema, treeTable } from '../formats/progression.ts'
 import { gemSchema, gemTable } from '../formats/recipe.ts'
 import { SpawnInspector } from './spawn.tsx'
 import { Prefabs } from './prefabs.tsx'
 import { AnimationPreview } from './animation.tsx'
 import { sourceProfiles } from '../revisions/index.ts'
-import { open, newSquare, newQuest, openArt } from '../core/store.ts'
+import { open, newSquare, newQuest, openArt, openLibrary } from '../core/store.ts'
 import { useState, useContext, useMemo, useEffect, useRef } from 'react'
 import {
   Plus,
@@ -360,6 +361,8 @@ export function Browser() {
   }, [kind])
   const [refs, setRefs] = useState<Match[]>([])
   const focus = active ?? catalog.loc.find((d) => d.id === current?.id)
+  const viewerKind =
+    kind === 'if' ? 'interface' : Object.hasOwn(categories, kind) ? (kind as AssetKind) : undefined
   useEffect(() => {
     let live = true
     if (tab === 'References' && focus) {
@@ -416,6 +419,26 @@ export function Browser() {
                 ))}
             </select>
             <SearchBar value={q} change={search} hint={'Search ' + kinds[kind].toLowerCase()} />
+            <button
+              onClick={() =>
+                openLibrary({
+                  mode: 'browse',
+                  source: 'project',
+                  kind: viewerKind,
+                  query:
+                    !viewerKind || focus?.kind !== kind
+                      ? ''
+                      : kind === 'if'
+                        ? focus.file
+                        : focus.id >= 0
+                          ? '#' + focus.id
+                          : focus.symbol,
+                })
+              }
+            >
+              Asset viewer
+            </button>
+            <button onClick={() => openLibrary({ mode: 'import' })}>Import assets</button>
             <small className="right">{filtered.length.toLocaleString('en-US')}</small>
             <IconButton title="Previous assets" disabled={offset === 0} click={() => next(-size)}>
               <ChevronLeft />

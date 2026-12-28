@@ -114,6 +114,15 @@ const units = new Map([
   ['oz', 28.3495],
   ['lb', 453.592],
 ])
+export function weightInGrams(v: string) {
+  const match = /^(-?(?:\d+(?:\.\d*)?|\.\d+))(kg|g|oz|lb)$/.exec(v)
+  if (match) return Number(match[1]) * units.get(match[2])!
+}
+export function weightError(v: string) {
+  const grams = weightInGrams(v)
+  if (grams === undefined) return 'Include a number and g, kg, oz or lb.'
+  if (grams < -32768 || grams > 32767) return 'Weight must fit -32768 to 32767 grams.'
+}
 function valueError(key: string, v: string, index: ItemIndex) {
   if (key === 'param') return paramError(v, index)
   if (models.includes(key)) {
@@ -124,10 +133,7 @@ function valueError(key: string, v: string, index: ItemIndex) {
   } else if (positions.includes(key)) {
     if (!slots.includes(v)) return 'Unknown equipment slot · ' + v
   } else if (key === 'weight') {
-    const match = /^(-?(?:\d+(?:\.\d*)?|\.\d+))(kg|g|oz|lb)$/.exec(v)
-    if (!match) return 'Include a number and g, kg, oz or lb.'
-    const grams = Number(match[1]) * units.get(match[2])!
-    if (grams < -32768 || grams > 32767) return 'Weight must fit -32768 to 32767 grams.'
+    return weightError(v)
   } else if (key.startsWith('recol')) {
     if (!/^recol[1-9][sd]$/.test(key) || !integer(v, 0, 32767))
       return 'Use recol1s/d through recol9s/d and colors 0–32767.'

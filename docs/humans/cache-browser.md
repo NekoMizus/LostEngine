@@ -2,6 +2,8 @@
 
 A cache is a collection of files prepared for the game. You can browse it without changing anything. To edit the world, open its [Content folder](installation.md) instead.
 
+For a visual preview, choose **Asset viewer** from the cache browser. With a project open, **Import assets** compares a cache with the saved project. Use [File → Asset viewer](asset-import.md) to open a cache ZIP directly or supply map keys.
+
 ## Inspect a local build
 
 1. [Compile a revision 289 project](building-and-playing.md).

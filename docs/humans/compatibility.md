@@ -10,6 +10,8 @@ A revision is a version of the game data. Check the number beside **World** befo
 | 291 | Edit and pack maps, edit sources, compile and play with the [verified 291 setup](building-and-playing.md#when-compile-or-play-is-unavailable). The Art and Gameplay designers, empty landscape, local game export and server releases require 289. |
 | 225, 244, 245.2, 254 and 274 | Edit and pack JM2 maps. Create and edit RuneScript files. |
 
+All seven versions can [view and import compatible assets](asset-import.md) from other Content folders, legacy caches and JS5 caches. Availability depends on the asset format and destination limits.
+
 The original 289 example has 534 map squares. Historical checks compare terrain and scenery. Full compilation compares all four streams per square, or 2,136 streams for that example. The 291 example has 542 squares and 2,168 verified streams. Other listed revisions have been checked against available historical map checksums and model files.
 
 ### If the number looks wrong

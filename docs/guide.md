@@ -6,6 +6,8 @@
 
 [Set up the editor](humans/installation.md) and [check the revision](humans/compatibility.md). Choose **File → New project** to [copy a template or start an empty landscape](humans/projects.md). Use **File → Open Content folder** for existing sources and **File → Browse cache** for [read-only archives](humans/cache-browser.md). For JS5, select the reading profile and [scan coverage](humans/cache-browser.md#measure-js5-coverage) to find unsupported records. Use **File → Export cache copy** for a [verified offline replacement](humans/cache-browser.md#export-a-legacy-cache-copy) of one 289 gzip group.
 
+Choose **File → Asset viewer** to [browse Content, disk caches or OpenRS2 ZIPs](humans/asset-import.md). Use **File → Import assets** to compare revisions and save approved changes with a restorable backup. See the [asset library API](ai/asset-import.md) for dictionary formats and selection rules.
+
 Use **File → Transfer map square** to [match symbols and replace one square in another project](humans/projects.md#transfer-a-map-square). Check that four streams packed, then review the square before saving.
 
 Use **File** to [restore a saved batch](humans/saving.md#restore-a-saved-batch), [inspect Git changes](humans/projects.md#compare-saved-changes-in-git), [merge a shared square](humans/projects.md#merge-a-shared-square) or [install an NPC or item inspector](humans/projects.md#install-an-inspector). Choose **Keep map draft** when closing to [resume after restart](humans/saving.md#resume-a-map-draft).
@@ -89,4 +91,4 @@ Open `index.html` in the temporary `html` folder. Check both sections and try se
 
 ### Credits
 
-The screenshots show LostEngine running LostCityRS Content revision 289. Game assets shown in the editor belong to Jagex Ltd. See `THIRD_PARTY_NOTICES.txt` in the repository for the Lost City and bzip2 notices.
+The screenshots show LostEngine running LostCityRS Content revision 289. Game assets shown in the editor belong to Jagex Ltd. See `THIRD_PARTY_NOTICES.txt` in the repository for the Lost City, bzip2 and cache dictionary notices.

@@ -1,11 +1,114 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { History, RefreshCw, RotateCcw } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { ChevronLeft, ChevronRight, History, RefreshCw, RotateCcw } from 'lucide-react'
 import type { SavePoint, RestoreReview } from '../core/backups.ts'
 import type { Patch } from '../core/api.ts'
 import { dirty, open, review, useStudio } from '../core/store.ts'
 import { discardRecovery, restoreSave, resumeDraft } from '../core/team.ts'
 
 export type Diff = (patches: Patch[]) => ReactNode
+
+function RestorePaths({
+  point,
+  preview,
+  diff,
+  onError,
+}: {
+  point: SavePoint
+  preview?: RestoreReview
+  diff: Diff
+  onError: (message: string) => void
+}) {
+  const [query, search] = useState('')
+  const [offset, page] = useState(0)
+  const [selected, select] = useState('')
+  const [patch, load] = useState<Patch>()
+  const files = useMemo(() => new Map(preview?.files.map((f) => [f.file, f])), [preview])
+  const paths = useMemo(
+    () => point.paths.filter((p) => p.toLowerCase().includes(query.trim().toLowerCase())),
+    [point, query],
+  )
+  const large = point.paths.length > 20
+  useEffect(() => {
+    if (!selected) return
+    let live = true
+    window.studio.previewRestore(point.id, selected).then(
+      (result) => {
+        if (live) load(result.patches[0])
+      },
+      (e) => {
+        if (live) onError(e.message.replace(/^.*?Error: /, ''))
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [selected, point.id])
+  const move = (n: number) => {
+    page(n)
+    select('')
+  }
+  return (
+    <>
+      {large && (
+        <div className="teamRow">
+          <input
+            type="search"
+            aria-label="Search saved files"
+            placeholder="Search file paths"
+            value={query}
+            onChange={(e) => {
+              search(e.target.value)
+              move(0)
+            }}
+          />
+          <button aria-label="Previous saved files" disabled={!offset} onClick={() => move(offset - 20)}>
+            <ChevronLeft />
+          </button>
+          {paths.length
+            ? offset + 1 + '–' + Math.min(offset + 20, paths.length) + ' of ' + paths.length
+            : 'No matches'}
+          <button
+            aria-label="Next saved files"
+            disabled={offset + 20 >= paths.length}
+            onClick={() => move(offset + 20)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+      {paths.slice(offset, offset + 20).map((path) => {
+        const file = files.get(path)
+        const tooBig = file && (file.to ?? 0) + (file.from ?? 0) > 512 * 1024
+        return (
+          <div key={path}>
+            <div className="historyPath">
+              <code>{path}</code>
+              {file && (
+                <small>
+                  {file.to === null ? 'Remove added file' : file.from === null ? 'Recreate file' : 'Replace'}
+                  {file.binary ? ' · Binary' : tooBig ? ' · Large file' : ''} · {file.from ?? 0} →{' '}
+                  {file.to ?? 0} bytes
+                </small>
+              )}
+              {large && file && !file.binary && !tooBig && (
+                <button
+                  onClick={() => {
+                    load(undefined)
+                    select(selected === path ? '' : path)
+                  }}
+                >
+                  {selected === path ? 'Hide changes' : 'Show changes'}
+                </button>
+              )}
+            </div>
+            {selected === path && (patch ? diff([patch]) : <p>Loading changes…</p>)}
+          </div>
+        )
+      })}
+      {preview && preview.patches.length > 0 && diff(preview.patches)}
+    </>
+  )
+}
 
 export function SaveHistory({ diff }: { diff: Diff }) {
   const [points, load] = useState<SavePoint[]>()
@@ -100,24 +203,18 @@ export function SaveHistory({ diff }: { diff: Diff }) {
           </div>
           <section className="teamScroll">
             <strong>Restore preview · #{point?.id}</strong>
-            {point?.paths.map((path) => {
-              const file = preview?.files.find((f) => f.file === path)
-              return (
-                <div className="historyPath" key={path}>
-                  <code>{path}</code>
-                  {file && (
-                    <small>
-                      {file.to === null
-                        ? 'Remove added file'
-                        : file.from === null
-                          ? 'Recreate file'
-                          : 'Replace'}
-                      {file.binary ? ' · Binary' : ''} · {file.from ?? 0} → {file.to ?? 0} bytes
-                    </small>
-                  )}
-                </div>
-              )
-            })}
+            {point && (
+              <RestorePaths
+                key={point.id}
+                point={point}
+                preview={preview}
+                diff={diff}
+                onError={(message) => {
+                  show(undefined)
+                  fail(message)
+                }}
+              />
+            )}
             {point?.state !== 'saved' && (
               <p>
                 This batch did not finish. Check these files on disk. Only successful saves can be restored.
@@ -128,7 +225,6 @@ export function SaveHistory({ diff }: { diff: Diff }) {
                 {error}
               </p>
             )}
-            {preview && preview.patches.length > 0 && diff(preview.patches)}
           </section>
         </div>
       ) : (

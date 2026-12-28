@@ -23,6 +23,14 @@ export type Synth = { duration: number; tones: Tone[]; loop: Pair }
 export function readSynth(bytes: Uint8Array): Synth {
   if (!(bytes instanceof Uint8Array) || bytes.length > 65535)
     throw Error('Expected a synth file up to 65535 bytes.')
+  const { synth, size } = synthRecord(bytes)
+  if (size !== bytes.length) throw Error('Unexpected trailing synth data.')
+  return synth
+}
+
+// Legacy sounds.dat stores consecutive, self-delimiting synth records.
+export function synthRecord(bytes: Uint8Array, withFilters = true, validate = true) {
+  const offsets: number[] = []
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
   let p = 0
   function take(n: number) {
@@ -67,7 +75,9 @@ export function readSynth(bytes: Uint8Array): Synth {
     const vibrato = modulation(),
       tremolo = modulation(),
       gate = modulation()
-    for (const wave of [pitch, vibrato?.speed, tremolo?.speed]) if (wave) integer(wave.form, 1, 4, 'Waveform')
+    if (validate)
+      for (const wave of [pitch, vibrato?.speed, tremolo?.speed])
+        if (wave) integer(wave.form, 1, 4, 'Waveform')
     const voices: Tone['voices'] = []
     for (let gain = smart(); gain; gain = smart()) {
       if (voices.length >= 5) throw Error('At most five harmonics per tone.')
@@ -75,9 +85,22 @@ export function readSynth(bytes: Uint8Array): Synth {
     }
     const echo = smart(),
       feedback = smart(),
-      length = integer(word(), 1, 10000, 'Tone length in ms'),
+      length = !validate ? word() : integer(word(), 1, 10000, 'Tone length in ms'),
       start = word()
-    return { pitch, volume, vibrato, tremolo, gate, voices, echo, feedback, length, start, filter: filter() }
+    offsets.push(p)
+    return {
+      pitch,
+      volume,
+      vibrato,
+      tremolo,
+      gate,
+      voices,
+      echo,
+      feedback,
+      length,
+      start,
+      filter: withFilters ? filter() : undefined,
+    }
   }
   const tones: Tone[] = []
   for (let i = 0; i < 10; i++) {
@@ -85,11 +108,29 @@ export function readSynth(bytes: Uint8Array): Synth {
     if (value) tones.push(value)
   }
   const loop = pair()
-  if (p !== bytes.length) throw Error('Unexpected trailing synth data.')
+  if (p > 65535) throw Error('Synth record too large.')
   const duration = Math.max(0, ...tones.map((t) => t.start + t.length))
-  integer(duration, 1, 19998, 'Sound duration in ms')
-  if (loop[0] > loop[1] || loop[1] > duration) throw Error('Invalid synth loop.')
-  return { tones, loop, duration: duration / 1000 }
+  if (validate) integer(duration, 1, 19998, 'Sound duration in ms')
+  if (validate && (loop[0] > loop[1] || loop[1] > duration)) throw Error('Invalid synth loop.')
+  return { size: p, offsets, synth: { tones, loop, duration: duration / 1000 } }
+}
+
+// Before revision 274 each tone ended immediately after its start time.
+export function convertSynth(bytes: Uint8Array, withFilters: boolean) {
+  const { offsets, size } = synthRecord(bytes, !withFilters)
+  if (size !== bytes.length) throw Error('Unexpected trailing synth data.')
+  const converted = new Uint8Array(size + offsets.length * (withFilters ? 1 : -1))
+  let prev = 0,
+    at = 0
+  for (const offset of offsets) {
+    converted.set(bytes.subarray(prev, offset), at)
+    at += offset - prev
+    if (withFilters) at++
+    else if (bytes[offset]) throw Error('This client cannot play filtered sounds.')
+    prev = offset + (withFilters ? 0 : 1)
+  }
+  converted.set(bytes.subarray(prev), at)
+  return converted
 }
 
 // One pass at the client's sample rate. The audition does not repeat loop points.

@@ -311,6 +311,9 @@ test('Resume a linked island, save, restart and restore every touched Content fi
     expect(read()).toEqual(originals)
     await page.locator('button.save').click()
     await button(page, 'Save all changes').click()
+    // The draft already shows the island label before the worker has saved it.
+    await expect(page.locator('.modal.review')).toHaveCount(0, { timeout: 15000 })
+    await ready(page)
     await expect(page.locator('.mapName')).toContainText('Codexia', { timeout: 15000 })
     expect(read().every((bytes, i) => !bytes.equals(originals[i]))).toBe(true)
     page = await restart()
